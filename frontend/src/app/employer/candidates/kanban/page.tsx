@@ -30,6 +30,8 @@ import {
   Download,
   Eye,
   Send,
+  UserX,
+  XCircle,
 } from 'lucide-react';
 
 function EmployerKanbanContent() {
@@ -177,6 +179,7 @@ function EmployerKanbanContent() {
     { code: 'SHORTLISTED', title: 'Shortlisted', color: 'bg-emerald-500', badgeClass: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20' },
     { code: 'INTERVIEW', title: 'Interview', color: 'bg-amber-500', badgeClass: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20' },
     { code: 'OFFERED', title: 'Offered', color: 'bg-purple-500', badgeClass: 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/20' },
+    { code: 'REJECTED', title: 'Rejected', color: 'bg-rose-500', badgeClass: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20' },
   ];
 
   const moveStage = async (appId: string, newStage: string) => {
@@ -627,6 +630,22 @@ function EmployerKanbanContent() {
                               <Eye className="w-3 h-3" />
                               <span>Evaluate</span>
                             </button>
+
+                            {c.stage !== 'REJECTED' ? (
+                              <button
+                                type="button"
+                                onClick={() => moveStage(c.id, 'REJECTED')}
+                                className="px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-[11px] font-bold flex items-center gap-1 shadow-2xs transition-colors cursor-pointer"
+                                title="Reject Candidate Profile"
+                              >
+                                <UserX className="w-3 h-3 text-rose-500" />
+                                <span>Reject</span>
+                              </button>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
+                                Rejected
+                              </span>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -644,9 +663,9 @@ function EmployerKanbanContent() {
           </div>
         ) : (
           /* ========================================================= */
-          /* KANBAN BOARD: 5 STAGES COLUMNS GRID                      */
+          /* KANBAN BOARD: 6 STAGES COLUMNS GRID                      */
           /* ========================================================= */
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-4 overflow-x-auto pb-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 overflow-x-auto pb-6">
             {stages.map((stg) => {
               const stageCandidates = filteredCandidates.filter((c) => c.stage === stg.code);
               return (
@@ -698,15 +717,31 @@ function EmployerKanbanContent() {
                               <HelpCircle className="w-3 h-3" /> View Profile
                             </button>
 
-                            <select
-                              value={c.stage}
-                              onChange={(e) => moveStage(c.id, e.target.value)}
-                              className="text-[10px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded px-1.5 py-0.5 text-slate-700 dark:text-slate-200 outline-none cursor-pointer font-semibold"
-                            >
-                              {stages.map((s) => (
-                                <option key={s.code} value={s.code}>{s.title}</option>
-                              ))}
-                            </select>
+                            <div className="flex items-center gap-1">
+                              {c.stage !== 'REJECTED' && (
+                                <button
+                                  type="button"
+                                  onClick={() => moveStage(c.id, 'REJECTED')}
+                                  className="p-1 rounded-md text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 transition-colors"
+                                  title="Reject Candidate"
+                                >
+                                  <UserX className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <select
+                                value={c.stage}
+                                onChange={(e) => moveStage(c.id, e.target.value)}
+                                className={`text-[10px] rounded px-1.5 py-0.5 outline-none cursor-pointer font-bold border transition-colors ${
+                                  c.stage === 'REJECTED'
+                                    ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400'
+                                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                                }`}
+                              >
+                                {stages.map((s) => (
+                                  <option key={s.code} value={s.code}>{s.title}</option>
+                                ))}
+                              </select>
+                            </div>
                           </div>
                         </div>
                       ))
@@ -895,7 +930,47 @@ function EmployerKanbanContent() {
               </div>
             )}
 
-            <div className="flex-shrink-0 p-4 sm:p-5 border-t theme-border flex justify-end bg-slate-50/50 dark:bg-slate-900/50">
+            <div className="flex-shrink-0 p-4 sm:p-5 border-t theme-border flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-900/50">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs theme-muted font-bold">Stage:</span>
+                <select
+                  value={selectedCandidate.stage}
+                  onChange={(e) => {
+                    const newStage = e.target.value;
+                    moveStage(selectedCandidate.id, newStage);
+                    setSelectedCandidate({ ...selectedCandidate, stage: newStage });
+                  }}
+                  className={`text-xs rounded-xl px-2.5 py-1.5 font-bold outline-none cursor-pointer border shadow-2xs ${
+                    selectedCandidate.stage === 'REJECTED'
+                      ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400'
+                      : 'bg-white dark:bg-slate-800 border theme-border text-slate-800 dark:text-slate-200'
+                  }`}
+                >
+                  {stages.map((s) => (
+                    <option key={s.code} value={s.code}>{s.title}</option>
+                  ))}
+                </select>
+
+                {selectedCandidate.stage !== 'REJECTED' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      moveStage(selectedCandidate.id, 'REJECTED');
+                      setSelectedCandidate({ ...selectedCandidate, stage: 'REJECTED' });
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 font-bold text-xs hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                    title="Reject this candidate"
+                  >
+                    <UserX className="w-3.5 h-3.5 text-rose-500" />
+                    <span>Reject Candidate</span>
+                  </button>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 font-extrabold text-xs flex items-center gap-1">
+                    <UserX className="w-3.5 h-3.5" /> Candidate Rejected
+                  </span>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={() => setSelectedCandidate(null)}
