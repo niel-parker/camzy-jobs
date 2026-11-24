@@ -29,7 +29,6 @@ export default function EmployerBillingPage() {
   const [plans, setPlans] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [isVerifyingStripe, setIsVerifyingStripe] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -38,6 +37,29 @@ export default function EmployerBillingPage() {
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
 
   const effectiveTenantId = user?.tenantId || subscription?.tenantId || '895c2926-0596-4115-a3e5-03a9d8fe042d';
+
+  // Load Razorpay Checkout Script Dynamically
+  const loadRazorpayScript = (): Promise<boolean> => {
+    return new Promise((resolve) => {
+      if (typeof window === 'undefined') return resolve(false);
+      if ((window as any).Razorpay) return resolve(true);
+      const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(true));
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.async = true;
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  };
+
+  useEffect(() => {
+    loadRazorpayScript();
+  }, []);
 
   const loadBillingData = async () => {
     setLoading(true);
@@ -63,61 +85,15 @@ export default function EmployerBillingPage() {
     loadBillingData();
   }, [sdk, effectiveTenantId]);
 
-  // Handle Stripe Redirect Return (?session_id=cs_test_...&success=true)
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const sessionId = params.get('session_id');
-    const isSuccess = params.get('success');
-    const isCanceled = params.get('canceled');
-
-    if (sessionId && isSuccess === 'true') {
-      setIsVerifyingStripe(true);
-      sdk.verifyStripeSession(sessionId)
-        .then((res: any) => {
-          if (res?.success) {
-            setNotification({
-              type: 'success',
-              message: '🎉 Stripe Payment Succeeded! Your subscription plan has been activated.',
-            });
-            if (res.transaction) setSelectedInvoice(res.transaction);
-            loadBillingData();
-          } else {
-            setNotification({
-              type: 'error',
-              message: res?.message || 'Stripe payment verification pending. Please check again in a moment.',
-            });
-          }
-        })
-        .catch((err: any) => {
-          setNotification({
-            type: 'error',
-            message: err?.message || 'Failed to verify Stripe payment session.',
-          });
-        })
-        .finally(() => {
-          setIsVerifyingStripe(false);
-          // Clean query parameters from browser URL
-          window.history.replaceState({}, '', window.location.pathname);
-        });
-    } else if (isCanceled === 'true') {
-      setNotification({
-        type: 'error',
-        message: 'Stripe checkout was canceled. No charges were made.',
-      });
-      window.history.replaceState({}, '', window.location.pathname);
-    }
-  }, [sdk]);
-
-  // Direct Stripe Hosted Checkout Initiator (Instant 1-Click Redirect)
-  const handleInitiateStripeCheckout = async (params: {
+  // Razorpay Standard Checkout Initiator
+  const handleInitiateRazorpayCheckout = async (params: {
     planCodeOrId?: string;
     billingCycle?: 'monthly' | 'yearly';
     topupType?: string;
     title?: string;
     price?: number;
   }) => {
-    // If selecting a completely Free plan, activate directly without Stripe
+    // If selecting a completely Free plan, activate directly without payment gateway
     if (params.price === 0 && params.planCodeOrId) {
       setIsProcessing(true);
       try {
@@ -147,27 +123,110 @@ export default function EmployerBillingPage() {
 
     setIsProcessing(true);
     try {
-      const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
-      const res = await sdk.createStripeCheckoutSession({
+      const scriptLoaded = await loadRazorpayScript();
+      if (!scriptLoaded) {
+        throw new Error('Could not load Razorpay payment gateway SDK. Please check your internet connection.');
+      }
+
+      // 1. Create order on backend via Razorpay SDK endpoint
+      const orderData = await sdk.createRazorpayOrder({
         tenantId: effectiveTenantId,
         planCodeOrId: params.planCodeOrId,
         billingCycle: params.billingCycle || billingCycle,
-        topupType: params.topupType,
-        successUrl: `${origin}/employer/billing?success=true&session_id={CHECKOUT_SESSION_ID}`,
-        cancelUrl: `${origin}/employer/billing?canceled=true`,
+        topupType: params.topupType as any,
       });
 
-      if (res?.checkoutUrl) {
-        // Instant top-level redirect to official Stripe hosted checkout
-        window.location.href = res.checkoutUrl;
-      } else {
-        throw new Error('No Stripe Checkout URL received from payment service');
+      if (!orderData || !orderData.orderId) {
+        throw new Error('Failed to create Razorpay payment order');
       }
+
+      // Close modal before opening standard Razorpay popup
+      setCheckoutModal(null);
+
+      // 2. Open official Razorpay Checkout popup
+      const options = {
+        key: orderData.keyId || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || 'rzp_test_U2L0ePNOfvdsZr',
+        amount: orderData.amount, // amount in paise
+        currency: orderData.currency || 'INR',
+        name: 'Camzy Jobs',
+        description: orderData.description || params.title || 'Subscription Payment',
+        image: '/brand/camzy-jobs-logo.png',
+        order_id: orderData.orderId,
+        handler: async function (response: {
+          razorpay_payment_id: string;
+          razorpay_order_id: string;
+          razorpay_signature: string;
+        }) {
+          setIsProcessing(true);
+          try {
+            const verifyRes = await sdk.verifyRazorpayPayment({
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+              tenantId: effectiveTenantId,
+              planCodeOrId: params.planCodeOrId,
+              billingCycle: params.billingCycle || billingCycle,
+              topupType: params.topupType,
+            });
+
+            if (verifyRes?.success) {
+              setNotification({
+                type: 'success',
+                message: '🎉 Payment Successful! Your subscription plan has been activated.',
+              });
+              if (verifyRes.transaction) {
+                setSelectedInvoice(verifyRes.transaction);
+              }
+              await loadBillingData();
+            } else {
+              setNotification({
+                type: 'error',
+                message: verifyRes?.message || 'Payment verification failed.',
+              });
+            }
+          } catch (vErr: any) {
+            console.error('Razorpay verification error:', vErr);
+            setNotification({
+              type: 'error',
+              message: vErr?.message || 'Failed to verify payment with server.',
+            });
+          } finally {
+            setIsProcessing(false);
+          }
+        },
+        prefill: {
+          name: [user?.firstName, user?.lastName].filter(Boolean).join(' ') || (user as any)?.name || (user as any)?.companyName || 'Employer',
+          email: user?.email || '',
+          contact: (user as any)?.phone || (user as any)?.mobileNumber || '',
+        },
+        notes: orderData.notes || {},
+        theme: {
+          color: '#0f172a',
+        },
+        modal: {
+          ondismiss: function () {
+            setIsProcessing(false);
+          },
+        },
+      };
+
+      const rzp = new (window as any).Razorpay(options);
+      rzp.on('payment.failed', function (failRes: any) {
+        console.error('Razorpay payment failed:', failRes);
+        setIsProcessing(false);
+        setNotification({
+          type: 'error',
+          message: failRes?.error?.description || 'Payment failed or was declined.',
+        });
+      });
+
+      rzp.open();
+      setIsProcessing(false);
     } catch (err: any) {
-      console.error('Stripe checkout error:', err);
+      console.error('Razorpay checkout error:', err);
       setNotification({
         type: 'error',
-        message: err?.message || 'Failed to initialize Stripe checkout. Please try again.',
+        message: err?.message || 'Failed to initialize Razorpay checkout. Please try again.',
       });
       setIsProcessing(false);
     }
@@ -264,8 +323,8 @@ export default function EmployerBillingPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
-                Stripe Payments & Monetization
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
+                Razorpay Verified Gateway
               </span>
               <span className="text-xs font-semibold theme-muted">Company Billing Center</span>
             </div>
@@ -286,18 +345,6 @@ export default function EmployerBillingPage() {
           </button>
         </div>
 
-        {/* Stripe Verification Loader Overlay */}
-        {isVerifyingStripe && (
-          <div className="p-4 rounded-2xl bg-indigo-600 text-white flex items-center justify-between shadow-lg animate-in fade-in">
-            <div className="flex items-center gap-3">
-              <Loader2 className="w-5 h-5 animate-spin" />
-              <div>
-                <p className="font-extrabold text-sm">Verifying Stripe Payment Session...</p>
-                <p className="text-xs text-indigo-100">Synchronizing subscription quotas and generating paid invoice.</p>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Status notification toast */}
         {notification && (
@@ -334,7 +381,7 @@ export default function EmployerBillingPage() {
                 onClick={() => handleOpenPlanCheckout(plan)}
                 className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-xs shrink-0 shadow-md transition-all cursor-pointer flex items-center gap-1.5"
               >
-                <span>Renew with Stripe</span>
+                <span>Renew with Razorpay</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
@@ -450,20 +497,20 @@ export default function EmployerBillingPage() {
           </div>
         </div>
 
-        {/* Quota Top-Up Packs (Instant Purchase with Stripe) */}
+        {/* Quota Top-Up Packs (Instant Purchase with Razorpay) */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-lg font-black theme-text flex items-center gap-2">
                 <Zap className="w-5 h-5 text-amber-500" /> Quota Top-Up Add-ons
               </h2>
-              <p className="text-xs theme-muted">Instant candidate resume downloads or job posting slots powered by Stripe Checkout.</p>
+              <p className="text-xs theme-muted">Instant candidate resume downloads or job posting slots powered by Razorpay Standard Checkout.</p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* +50 Resumes */}
-            <div className="p-5 rounded-2xl border theme-border theme-surface space-y-3 shadow-sm hover:border-indigo-500/50 transition-all flex flex-col justify-between">
+            <div className="p-5 rounded-2xl border theme-border theme-surface space-y-3 shadow-sm hover:border-sky-500/50 transition-all flex flex-col justify-between">
               <div>
                 <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase">
                   Resume Boost
@@ -476,20 +523,20 @@ export default function EmployerBillingPage() {
               </div>
               <button
                 type="button"
-                onClick={() => handleInitiateStripeCheckout({
+                onClick={() => handleInitiateRazorpayCheckout({
                   topupType: 'RESUME_50',
                   title: '+50 Candidate Resume Downloads',
                   price: 29,
                 })}
                 disabled={isProcessing}
-                className="w-full py-2.5 px-3 rounded-xl bg-[#635BFF] hover:bg-[#5249f3] text-white font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]"
+                className="w-full py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]"
               >
-                <Zap className="w-3.5 h-3.5" /> Buy via Stripe (₹29)
+                <Zap className="w-3.5 h-3.5" /> Buy via Razorpay (₹29)
               </button>
             </div>
 
             {/* +150 Resumes */}
-            <div className="p-5 rounded-2xl border theme-border theme-surface space-y-3 shadow-sm hover:border-indigo-500/50 transition-all flex flex-col justify-between">
+            <div className="p-5 rounded-2xl border theme-border theme-surface space-y-3 shadow-sm hover:border-sky-500/50 transition-all flex flex-col justify-between">
               <div>
                 <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase">
                   Best Value
@@ -502,22 +549,22 @@ export default function EmployerBillingPage() {
               </div>
               <button
                 type="button"
-                onClick={() => handleInitiateStripeCheckout({
+                onClick={() => handleInitiateRazorpayCheckout({
                   topupType: 'RESUME_150',
                   title: '+150 Candidate Resume Downloads',
                   price: 69,
                 })}
                 disabled={isProcessing}
-                className="w-full py-2.5 px-3 rounded-xl bg-[#635BFF] hover:bg-[#5249f3] text-white font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]"
+                className="w-full py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]"
               >
-                <Zap className="w-3.5 h-3.5" /> Buy via Stripe (₹69)
+                <Zap className="w-3.5 h-3.5" /> Buy via Razorpay (₹69)
               </button>
             </div>
 
             {/* +5 Job Slots */}
-            <div className="p-5 rounded-2xl border theme-border theme-surface space-y-3 shadow-sm hover:border-indigo-500/50 transition-all flex flex-col justify-between">
+            <div className="p-5 rounded-2xl border theme-border theme-surface space-y-3 shadow-sm hover:border-sky-500/50 transition-all flex flex-col justify-between">
               <div>
-                <span className="px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[10px] font-black uppercase">
+                <span className="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400 text-[10px] font-black uppercase">
                   Job Expansion
                 </span>
                 <h3 className="text-sm font-black theme-text mt-1.5">+5 Job Posting Slots</h3>
@@ -528,20 +575,20 @@ export default function EmployerBillingPage() {
               </div>
               <button
                 type="button"
-                onClick={() => handleInitiateStripeCheckout({
+                onClick={() => handleInitiateRazorpayCheckout({
                   topupType: 'JOBS_5',
                   title: '+5 Active Job Slots',
                   price: 49,
                 })}
                 disabled={isProcessing}
-                className="w-full py-2.5 px-3 rounded-xl bg-[#635BFF] hover:bg-[#5249f3] text-white font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]"
+                className="w-full py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]"
               >
-                <Briefcase className="w-3.5 h-3.5" /> Buy via Stripe (₹49)
+                <Briefcase className="w-3.5 h-3.5" /> Buy via Razorpay (₹49)
               </button>
             </div>
 
             {/* +2 Recruiter Seats */}
-            <div className="p-5 rounded-2xl border theme-border theme-surface space-y-3 shadow-sm hover:border-indigo-500/50 transition-all flex flex-col justify-between">
+            <div className="p-5 rounded-2xl border theme-border theme-surface space-y-3 shadow-sm hover:border-sky-500/50 transition-all flex flex-col justify-between">
               <div>
                 <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-black uppercase">
                   Team Seats
@@ -554,15 +601,15 @@ export default function EmployerBillingPage() {
               </div>
               <button
                 type="button"
-                onClick={() => handleInitiateStripeCheckout({
+                onClick={() => handleInitiateRazorpayCheckout({
                   topupType: 'SEATS_2',
                   title: '+2 Recruiter Team Seats Add-on',
                   price: 39,
                 })}
                 disabled={isProcessing}
-                className="w-full py-2.5 px-3 rounded-xl bg-[#635BFF] hover:bg-[#5249f3] text-white font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]"
+                className="w-full py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]"
               >
-                <Users className="w-3.5 h-3.5" /> Add via Stripe (₹39)
+                <Users className="w-3.5 h-3.5" /> Add via Razorpay (₹39)
               </button>
             </div>
           </div>
@@ -576,7 +623,7 @@ export default function EmployerBillingPage() {
                 <Sparkles className="w-5 h-5 text-indigo-500" /> Available Subscription Plans
               </h2>
               <p className="text-xs theme-muted">
-                Admin-managed packages updated in real time. Pay securely via Stripe hosted checkout.
+                Admin-managed packages updated in real time. Pay securely via Razorpay Standard Checkout.
               </p>
             </div>
 
@@ -684,21 +731,21 @@ export default function EmployerBillingPage() {
                     {isCurrent ? (
                       <button
                         type="button"
-                        onClick={() => handleInitiateStripeCheckout({
+                        onClick={() => handleInitiateRazorpayCheckout({
                           planCodeOrId: p.code || p.id,
                           billingCycle,
                           title: p.name,
                           price: effectivePrice,
                         })}
                         disabled={isProcessing}
-                        className="w-full py-2.5 px-4 rounded-xl border border-[#635BFF]/40 bg-[#635BFF]/10 text-[#635BFF] hover:bg-[#635BFF]/20 font-black text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                        className="w-full py-2.5 px-4 rounded-xl border border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-400 hover:bg-sky-500/20 font-black text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
                       >
-                        <RefreshCw className="w-3.5 h-3.5" /> {isExpired ? 'Renew with Stripe' : 'Renew / Extend via Stripe'}
+                        <RefreshCw className="w-3.5 h-3.5" /> {isExpired ? 'Renew with Razorpay' : 'Renew / Extend via Razorpay'}
                       </button>
                     ) : (
                       <button
                         type="button"
-                        onClick={() => handleInitiateStripeCheckout({
+                        onClick={() => handleInitiateRazorpayCheckout({
                           planCodeOrId: p.code || p.id,
                           billingCycle,
                           title: p.name,
@@ -707,7 +754,7 @@ export default function EmployerBillingPage() {
                         disabled={isProcessing}
                         className={`w-full py-2.5 px-4 rounded-xl font-black text-xs transition-all shadow-sm cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 ${
                           priceMonthly > (plan?.priceMonthly || 0)
-                            ? 'bg-[#635BFF] hover:bg-[#5249f3] text-white shadow-[#635BFF]/20 shadow-md'
+                            ? 'bg-sky-600 hover:bg-sky-700 text-white shadow-sky-600/20 shadow-md'
                             : 'border theme-border theme-text hover:bg-slate-100 dark:hover:bg-slate-800'
                         }`}
                       >
@@ -731,7 +778,7 @@ export default function EmployerBillingPage() {
                 <FileText className="w-4 h-4 text-indigo-500" /> Billing Transactions & Invoices
               </h3>
               <p className="text-xs theme-muted">
-                Complete audit trail of all Stripe subscription charges, quota top-ups, and downloadable tax receipts.
+                Complete audit trail of all subscription charges, quota top-ups, and downloadable tax receipts.
               </p>
             </div>
             <span className="text-xs font-bold theme-muted">
@@ -780,7 +827,7 @@ export default function EmployerBillingPage() {
                           {txn.type.replace('_', ' ')}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 theme-muted">{txn.paymentMethod || 'Stripe Card (Verified)'}</td>
+                      <td className="py-3.5 px-4 theme-muted">{txn.paymentMethod || 'Razorpay (Verified)'}</td>
                       <td className="py-3.5 px-4 font-black theme-text">₹{Number(txn.amount).toFixed(2)}</td>
                       <td className="py-3.5 px-4">
                         <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-extrabold border border-emerald-500/20">
@@ -805,24 +852,24 @@ export default function EmployerBillingPage() {
         </div>
       </div>
 
-      {/* Stripe Payment Checkout Modal */}
+      {/* Razorpay Payment Checkout Modal */}
       {checkoutModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 md:p-6 overflow-y-auto animate-in fade-in duration-200">
           <div className="relative w-full max-w-2xl max-h-[92vh] my-auto flex flex-col bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
             {/* Header */}
             <div className="flex-shrink-0 px-6 py-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-[#635BFF]/20 text-[#635BFF] border border-[#635BFF]/30">
+                <div className="p-2 rounded-xl bg-sky-500/20 text-sky-400 border border-sky-500/30">
                   <Lock className="w-4 h-4" />
                 </div>
                 <div>
                   <h3 className="font-extrabold text-sm flex items-center gap-2">
-                    <span>Stripe Secure Payment & Plan Activation</span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#635BFF] text-white text-[9px] font-black tracking-wider uppercase">
-                      Stripe Verified
+                    <span>Razorpay Standard Checkout & Plan Activation</span>
+                    <span className="px-2 py-0.5 rounded-full bg-sky-600 text-white text-[9px] font-black tracking-wider uppercase">
+                      Razorpay Verified
                     </span>
                   </h3>
-                  <p className="text-[11px] text-slate-400">256-Bit SSL Encrypted • PCI-DSS Level 1 Certified • Instant Activation</p>
+                  <p className="text-[11px] text-slate-400">256-Bit SSL Encrypted • RBI & PCI-DSS Compliant • Instant Activation</p>
                 </div>
               </div>
               <button
@@ -840,7 +887,7 @@ export default function EmployerBillingPage() {
               <div className="p-4 rounded-2xl border theme-border bg-slate-50 dark:bg-slate-800/40 space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] font-black uppercase tracking-wider text-indigo-500">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-sky-600 dark:text-sky-400">
                       {checkoutModal.type === 'PLAN' ? 'Selected Subscription Tier' : 'Selected Quota Add-on'}
                     </span>
                     <h4 className="text-base font-black theme-text">{checkoutModal.title}</h4>
@@ -853,7 +900,7 @@ export default function EmployerBillingPage() {
                         onClick={() => setCheckoutModal({ ...checkoutModal, billingCycle: 'monthly' })}
                         className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
                           checkoutModal.billingCycle === 'monthly'
-                            ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                            ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm'
                             : 'text-slate-600 dark:text-slate-300'
                         }`}
                       >
@@ -864,7 +911,7 @@ export default function EmployerBillingPage() {
                         onClick={() => setCheckoutModal({ ...checkoutModal, billingCycle: 'yearly' })}
                         className={`px-3 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
                           checkoutModal.billingCycle === 'yearly'
-                            ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                            ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm'
                             : 'text-slate-600 dark:text-slate-300'
                         }`}
                       >
@@ -896,7 +943,7 @@ export default function EmployerBillingPage() {
 
                 <div className="pt-2 border-t theme-border flex items-center justify-between text-xs">
                   <span className="theme-muted font-bold">Total Amount Payable:</span>
-                  <span className="text-xl font-black text-indigo-600 dark:text-indigo-400">
+                  <span className="text-xl font-black text-sky-600 dark:text-sky-400">
                     ₹{checkoutModal.billingCycle === 'yearly' 
                       ? (checkoutModal.priceYearly * 12).toLocaleString('en-IN') 
                       : checkoutModal.priceMonthly.toLocaleString('en-IN')}
@@ -907,31 +954,31 @@ export default function EmployerBillingPage() {
                 </div>
               </div>
 
-              {/* Stripe Payment Gateway (Sole Official Payment Method) */}
-              <div className="p-5 rounded-2xl border-2 border-[#635BFF]/30 bg-[#635BFF]/5 space-y-4">
+              {/* Razorpay Standard Payment Gateway */}
+              <div className="p-5 rounded-2xl border-2 border-sky-500/30 bg-sky-500/5 space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="p-3 rounded-2xl bg-[#635BFF] text-white shadow-md">
+                    <div className="p-3 rounded-2xl bg-sky-600 text-white shadow-md">
                       <CreditCard className="w-6 h-6" />
                     </div>
                     <div>
-                      <h5 className="font-black text-sm text-[#635BFF] flex items-center gap-2">
-                        <span>Official Stripe Hosted Checkout</span>
-                        <span className="px-2 py-0.5 rounded-full bg-[#635BFF] text-white text-[9px] font-black tracking-wider uppercase">
-                          PCI-DSS Level 1
+                      <h5 className="font-black text-sm text-sky-600 dark:text-sky-400 flex items-center gap-2">
+                        <span>Official Razorpay Standard Checkout</span>
+                        <span className="px-2 py-0.5 rounded-full bg-sky-600 text-white text-[9px] font-black tracking-wider uppercase">
+                          PCI-DSS Certified
                         </span>
                       </h5>
                       <p className="text-xs theme-muted mt-0.5 leading-relaxed">
-                        Instant activation upon payment completion. Accepts all major debit/credit cards, Netbanking, UPI, Apple Pay, and Google Pay with 3D Secure verification.
+                        Instant activation upon payment completion. Accepts UPI (Google Pay, PhonePe, Paytm), all Indian Netbanking, and Credit/Debit Cards with 3D Secure OTP verification.
                       </p>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#635BFF]/20 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                  <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border theme-border shadow-2xs">Credit & Debit Cards</span>
-                  <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border theme-border shadow-2xs">Visa / Mastercard / Amex / RuPay</span>
-                  <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border theme-border shadow-2xs">Google Pay / Apple Pay</span>
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-sky-500/20 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                  <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border theme-border shadow-2xs">UPI (Google Pay, PhonePe, Paytm)</span>
+                  <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border theme-border shadow-2xs">Credit & Debit Cards (RuPay / Visa / MC)</span>
+                  <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border theme-border shadow-2xs">Net Banking (50+ Banks)</span>
                   <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border theme-border shadow-2xs">Instant Quota Sync</span>
                 </div>
               </div>
@@ -950,7 +997,7 @@ export default function EmployerBillingPage() {
 
               <button
                 type="button"
-                onClick={() => handleInitiateStripeCheckout({
+                onClick={() => handleInitiateRazorpayCheckout({
                   planCodeOrId: checkoutModal.planCode,
                   billingCycle: checkoutModal.billingCycle,
                   topupType: checkoutModal.topupType,
@@ -958,17 +1005,17 @@ export default function EmployerBillingPage() {
                   price: checkoutModal.billingCycle === 'yearly' ? checkoutModal.priceYearly : checkoutModal.priceMonthly,
                 })}
                 disabled={isProcessing}
-                className="px-6 py-2.5 rounded-xl bg-[#635BFF] hover:bg-[#5249f3] disabled:opacity-50 text-white font-extrabold text-xs shadow-lg shadow-[#635BFF]/30 transition-all flex items-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-[0.98]"
+                className="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-extrabold text-xs shadow-lg shadow-sky-600/30 transition-all flex items-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-[0.98]"
               >
                 {isProcessing ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Connecting to Stripe...</span>
+                    <span>Preparing Razorpay...</span>
                   </>
                 ) : (
                   <>
                     <Lock className="w-3.5 h-3.5" />
-                    <span>Proceed to Stripe Checkout (₹{checkoutModal.billingCycle === 'yearly' 
+                    <span>Proceed to Razorpay Checkout (₹{checkoutModal.billingCycle === 'yearly' 
                       ? (checkoutModal.priceYearly * 12).toLocaleString('en-IN') 
                       : checkoutModal.priceMonthly.toLocaleString('en-IN')})</span>
                     <ExternalLink className="w-3.5 h-3.5 ml-1" />
@@ -980,19 +1027,19 @@ export default function EmployerBillingPage() {
         </div>
       )}
 
-      {/* Fullscreen Stripe Redirection Overlay */}
+      {/* Fullscreen Razorpay Loading Overlay */}
       {isProcessing && (
         <div className="fixed inset-0 z-[100] bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-white text-center animate-in fade-in">
-          <div className="p-4 rounded-3xl bg-[#635BFF] text-white shadow-2xl mb-4 animate-pulse">
+          <div className="p-4 rounded-3xl bg-sky-600 text-white shadow-2xl mb-4 animate-pulse">
             <Lock className="w-10 h-10" />
           </div>
-          <h3 className="text-xl font-black tracking-tight">Connecting to Stripe Secure Checkout...</h3>
+          <h3 className="text-xl font-black tracking-tight">Connecting to Razorpay Secure Gateway...</h3>
           <p className="text-xs text-slate-300 mt-1 max-w-sm">
-            Redirecting you to Stripe&apos;s encrypted payment checkout page. Please do not close or refresh this tab.
+            Opening Razorpay standard checkout popup. Please complete payment in the prompt window.
           </p>
-          <div className="flex items-center gap-2 mt-5 text-xs text-indigo-200">
-            <Loader2 className="w-4 h-4 animate-spin text-[#635BFF]" />
-            <span>Redirecting to checkout.stripe.com...</span>
+          <div className="flex items-center gap-2 mt-5 text-xs text-sky-200">
+            <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
+            <span>Processing with Razorpay...</span>
           </div>
         </div>
       )}
@@ -1055,7 +1102,7 @@ export default function EmployerBillingPage() {
                 </div>
                 <div>
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">PAYMENT DETAILS</span>
-                  <p className="font-extrabold text-slate-900 text-sm mt-0.5">{selectedInvoice.paymentMethod || 'Stripe Card (Verified)'}</p>
+                  <p className="font-extrabold text-slate-900 text-sm mt-0.5">{selectedInvoice.paymentMethod || 'Razorpay (Verified)'}</p>
                   <p className="text-slate-600 text-[11px]">Currency: {selectedInvoice.currency || 'INR'}</p>
                   <p className="text-slate-600 text-[11px]">Type: {selectedInvoice.type}</p>
                 </div>

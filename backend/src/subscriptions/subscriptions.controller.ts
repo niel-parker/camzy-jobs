@@ -1,15 +1,14 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags, ApiResponse } from '@nestjs/swagger';
 import { SubscriptionsService } from './subscriptions.service';
-import { StripeService } from './stripe.service';
-import { PlanCode } from './entities/subscription-plan.entity';
+import { RazorpayService, CreateRazorpayOrderDto, VerifyRazorpayPaymentDto } from './razorpay.service';
 
 @ApiTags('Subscriptions & Company Monetization')
 @Controller('api/v1/subscriptions')
 export class SubscriptionsController {
   constructor(
     private readonly subscriptionsService: SubscriptionsService,
-    private readonly stripeService: StripeService,
+    private readonly razorpayService: RazorpayService,
   ) {}
 
   @Get('plans')
@@ -31,7 +30,7 @@ export class SubscriptionsController {
   }
 
   @Post('upgrade')
-  @ApiOperation({ summary: 'Upgrade company subscription plan and generate paid invoice' })
+  @ApiOperation({ summary: 'Upgrade company subscription plan directly (for free starter tier)' })
   async upgradePlan(
     @Body() body: { tenantId?: string; planCode: string; billingCycle?: 'monthly' | 'yearly'; paymentMethod?: string },
   ) {
@@ -66,31 +65,28 @@ export class SubscriptionsController {
     );
   }
 
-  @Post('checkout')
-  @ApiOperation({ summary: 'Create Stripe Checkout Session for company plan upgrade' })
-  @ApiResponse({ status: 201, description: 'Hosted Stripe Checkout session URL generated' })
-  createCheckoutSession(
-    @Body() body: {
-      tenantId?: string;
-      planCodeOrId?: string;
-      billingCycle?: 'monthly' | 'yearly';
-      topupType?: 'RESUME_50' | 'RESUME_150' | 'JOBS_5' | 'SEATS_2';
-      successUrl?: string;
-      cancelUrl?: string;
-    },
+  // --- Razorpay Payment Gateway Endpoints ---
+
+  @Post('razorpay/create-order')
+  @ApiOperation({ summary: 'Create Razorpay standard checkout order for subscription or quota topup' })
+  @ApiResponse({ status: 201, description: 'Razorpay order generated with orderId and keyId' })
+  async createRazorpayOrder(@Body() body: CreateRazorpayOrderDto) {
+    return await this.razorpayService.createOrder(body);
+  }
+
+  @Post('razorpay/verify-payment')
+  @ApiOperation({ summary: 'Verify Razorpay payment signature (HMAC-SHA256) and activate plan/quotas' })
+  @ApiResponse({ status: 200, description: 'Payment verified and plan/quota provisioned' })
+  async verifyRazorpayPayment(@Body() body: VerifyRazorpayPaymentDto) {
+    return await this.razorpayService.verifyPayment(body);
+  }
+
+  @Post('razorpay/webhook')
+  @ApiOperation({ summary: 'Razorpay Webhook listener for asynchronous payment capture' })
+  async handleRazorpayWebhook(
+    @Body() body: any,
+    @Headers('x-razorpay-signature') signature: string,
   ) {
-    return this.stripeService.createCheckoutSession(body);
-  }
-
-  @Get('verify-session')
-  @ApiOperation({ summary: 'Verify and fulfill Stripe Checkout Session' })
-  async verifySession(@Query('sessionId') sessionId: string) {
-    return await this.stripeService.verifyAndFulfillSession(sessionId);
-  }
-
-  @Post('webhook')
-  @ApiOperation({ summary: 'Stripe Webhook Listener for automated billing & quota resets' })
-  handleStripeWebhook(@Body() body: { type: string; data: any }) {
-    return this.stripeService.handleWebhookEvent(body);
+    return await this.razorpayService.handleWebhook(body, signature);
   }
 }

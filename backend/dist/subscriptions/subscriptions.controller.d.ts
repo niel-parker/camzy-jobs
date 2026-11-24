@@ -1,9 +1,9 @@
 import { SubscriptionsService } from './subscriptions.service';
-import { StripeService } from './stripe.service';
+import { RazorpayService, CreateRazorpayOrderDto, VerifyRazorpayPaymentDto } from './razorpay.service';
 export declare class SubscriptionsController {
     private readonly subscriptionsService;
-    private readonly stripeService;
-    constructor(subscriptionsService: SubscriptionsService, stripeService: StripeService);
+    private readonly razorpayService;
+    constructor(subscriptionsService: SubscriptionsService, razorpayService: RazorpayService);
     findAllPlans(): Promise<import("./entities/subscription-plan.entity").SubscriptionPlan[]>;
     getCurrentSubscription(tenantId?: string): Promise<{
         id: string;
@@ -194,22 +194,17 @@ export declare class SubscriptionsController {
         remaining: number;
         message: string;
     }>;
-    createCheckoutSession(body: {
-        tenantId?: string;
-        planCodeOrId?: string;
-        billingCycle?: 'monthly' | 'yearly';
-        topupType?: 'RESUME_50' | 'RESUME_150' | 'JOBS_5' | 'SEATS_2';
-        successUrl?: string;
-        cancelUrl?: string;
-    }): Promise<{
-        checkoutUrl: string;
-        sessionId: string;
+    createRazorpayOrder(body: CreateRazorpayOrderDto): Promise<{
+        orderId: string;
+        amount: number;
+        currency: string;
+        keyId: string;
+        name: string;
+        description: string;
+        notes: Record<string, string>;
     }>;
-    verifySession(sessionId: string): Promise<any>;
-    handleStripeWebhook(body: {
-        type: string;
-        data: any;
-    }): Promise<{
+    verifyRazorpayPayment(body: VerifyRazorpayPaymentDto): Promise<any>;
+    handleRazorpayWebhook(body: any, signature: string): Promise<{
         status: string;
     }>;
 }

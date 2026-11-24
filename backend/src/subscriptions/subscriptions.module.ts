@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { SubscriptionsController } from './subscriptions.controller';
 import { SubscriptionsService } from './subscriptions.service';
-import { StripeService } from './stripe.service';
+import { RazorpayService } from './razorpay.service';
 import { SubscriptionPlan } from './entities/subscription-plan.entity';
 import { TenantSubscription } from './entities/tenant-subscription.entity';
 import { BillingTransaction } from './entities/billing-transaction.entity';
@@ -22,7 +22,7 @@ import { User } from '../users/entities/user.entity';
     ]),
   ],
   controllers: [SubscriptionsController],
-  providers: [SubscriptionsService, StripeService],
-  exports: [SubscriptionsService, StripeService],
+  providers: [SubscriptionsService, RazorpayService],
+  exports: [SubscriptionsService, RazorpayService],
 })
 export class SubscriptionsModule {}

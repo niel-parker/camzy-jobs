@@ -271,7 +271,7 @@ export default function AdminPaymentHistoryPage() {
                     Billed Client Organization
                   </span>
                   <h4 className="text-base font-extrabold theme-text">{selectedInvoice.tenantName}</h4>
-                  <p className="text-xs theme-muted">Payment Method: {selectedInvoice.paymentMethod || 'Corporate Card (Stripe)'}</p>
+                  <p className="text-xs theme-muted">Payment Method: {selectedInvoice.paymentMethod || 'Razorpay (Verified)'}</p>
                 </div>
 
                 {/* Line Item Table */}

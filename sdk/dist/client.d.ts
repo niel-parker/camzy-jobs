@@ -139,18 +139,29 @@ export declare class JobPortalSdk {
     upgradeSubscriptionPlan(planCode: string, billingCycle?: 'monthly' | 'yearly', tenantId?: string, paymentMethod?: string): Promise<any>;
     purchaseQuotaTopup(topupType: string, tenantId?: string, paymentMethod?: string): Promise<any>;
     trackResumeDownload(candidateId?: string, tenantId?: string): Promise<any>;
-    createStripeCheckoutSession(payload: {
+    createRazorpayOrder(payload: {
+        tenantId?: string;
+        planCodeOrId?: string;
+        billingCycle?: 'monthly' | 'yearly';
+        topupType?: 'RESUME_50' | 'RESUME_150' | 'JOBS_5' | 'SEATS_2';
+    }): Promise<{
+        orderId: string;
+        amount: number;
+        currency: string;
+        keyId: string;
+        name: string;
+        description: string;
+        notes: Record<string, string>;
+    }>;
+    verifyRazorpayPayment(payload: {
+        razorpay_order_id: string;
+        razorpay_payment_id: string;
+        razorpay_signature: string;
         tenantId?: string;
         planCodeOrId?: string;
         billingCycle?: 'monthly' | 'yearly';
         topupType?: string;
-        successUrl?: string;
-        cancelUrl?: string;
-    }): Promise<{
-        sessionId: string;
-        checkoutUrl: string;
-    }>;
-    verifyStripeSession(sessionId: string): Promise<any>;
+    }): Promise<any>;
     getAdminTransactions(): Promise<any[]>;
     getLocations(params?: {
         q?: string;

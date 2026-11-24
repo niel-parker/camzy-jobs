@@ -320,15 +320,18 @@ class JobPortalSdk {
             body: JSON.stringify({ candidateId, tenantId }),
         });
     }
-    // --- Stripe Hosted Checkout & Verification ---
-    async createStripeCheckoutSession(payload) {
-        return this.request('/subscriptions/checkout', {
+    // --- Razorpay Payment Gateway Integration ---
+    async createRazorpayOrder(payload) {
+        return this.request('/subscriptions/razorpay/create-order', {
             method: 'POST',
             body: JSON.stringify(payload),
         });
     }
-    async verifyStripeSession(sessionId) {
-        return this.request(`/subscriptions/verify-session?sessionId=${encodeURIComponent(sessionId)}`);
+    async verifyRazorpayPayment(payload) {
+        return this.request('/subscriptions/razorpay/verify-payment', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+        });
     }
     async getAdminTransactions() {
         return this.request('/admin/transactions');

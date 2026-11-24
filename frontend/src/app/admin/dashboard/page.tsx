@@ -410,7 +410,7 @@ export default function SuperAdminDashboardPage() {
                             </span>
                           </td>
                           <td className="py-3.5 px-4 font-black theme-text">₹{Number(txn.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                          <td className="py-3.5 px-4 theme-muted text-[11px]">{txn.paymentMethod || 'Stripe Card (•••• 4242)'}</td>
+                          <td className="py-3.5 px-4 theme-muted text-[11px]">{txn.paymentMethod || 'Razorpay (•••• 4242)'}</td>
                           <td className="py-3.5 px-4">
                             <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-extrabold border border-emerald-500/20">
                               {txn.status || 'PAID'}
@@ -604,7 +604,7 @@ export default function SuperAdminDashboardPage() {
                 <div>
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">TRANSACTION TYPE</span>
                   <p className="font-extrabold text-slate-900 text-sm mt-0.5">{selectedInvoice.type}</p>
-                  <p className="text-slate-600 text-[11px]">Gateway: {selectedInvoice.paymentMethod || 'Stripe Corporate'}</p>
+                  <p className="text-slate-600 text-[11px]">Gateway: {selectedInvoice.paymentMethod || 'Razorpay Gateway'}</p>
                 </div>
               </div>
 

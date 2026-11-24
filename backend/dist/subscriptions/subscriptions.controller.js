@@ -16,11 +16,11 @@ exports.SubscriptionsController = void 0;
 const common_1 = require("@nestjs/common");
 const swagger_1 = require("@nestjs/swagger");
 const subscriptions_service_1 = require("./subscriptions.service");
-const stripe_service_1 = require("./stripe.service");
+const razorpay_service_1 = require("./razorpay.service");
 let SubscriptionsController = class SubscriptionsController {
-    constructor(subscriptionsService, stripeService) {
+    constructor(subscriptionsService, razorpayService) {
         this.subscriptionsService = subscriptionsService;
-        this.stripeService = stripeService;
+        this.razorpayService = razorpayService;
     }
     async findAllPlans() {
         return await this.subscriptionsService.findAllPlans();
@@ -40,14 +40,14 @@ let SubscriptionsController = class SubscriptionsController {
     async trackResumeDownload(body) {
         return await this.subscriptionsService.trackResumeDownload(body.tenantId || 'techcorp-global', body.candidateId);
     }
-    createCheckoutSession(body) {
-        return this.stripeService.createCheckoutSession(body);
+    async createRazorpayOrder(body) {
+        return await this.razorpayService.createOrder(body);
     }
-    async verifySession(sessionId) {
-        return await this.stripeService.verifyAndFulfillSession(sessionId);
+    async verifyRazorpayPayment(body) {
+        return await this.razorpayService.verifyPayment(body);
     }
-    handleStripeWebhook(body) {
-        return this.stripeService.handleWebhookEvent(body);
+    async handleRazorpayWebhook(body, signature) {
+        return await this.razorpayService.handleWebhook(body, signature);
     }
 };
 exports.SubscriptionsController = SubscriptionsController;
@@ -76,7 +76,7 @@ __decorate([
 ], SubscriptionsController.prototype, "getTransactions", null);
 __decorate([
     (0, common_1.Post)('upgrade'),
-    (0, swagger_1.ApiOperation)({ summary: 'Upgrade company subscription plan and generate paid invoice' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Upgrade company subscription plan directly (for free starter tier)' }),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),
@@ -99,34 +99,36 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], SubscriptionsController.prototype, "trackResumeDownload", null);
 __decorate([
-    (0, common_1.Post)('checkout'),
-    (0, swagger_1.ApiOperation)({ summary: 'Create Stripe Checkout Session for company plan upgrade' }),
-    (0, swagger_1.ApiResponse)({ status: 201, description: 'Hosted Stripe Checkout session URL generated' }),
+    (0, common_1.Post)('razorpay/create-order'),
+    (0, swagger_1.ApiOperation)({ summary: 'Create Razorpay standard checkout order for subscription or quota topup' }),
+    (0, swagger_1.ApiResponse)({ status: 201, description: 'Razorpay order generated with orderId and keyId' }),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),
-    __metadata("design:returntype", void 0)
-], SubscriptionsController.prototype, "createCheckoutSession", null);
-__decorate([
-    (0, common_1.Get)('verify-session'),
-    (0, swagger_1.ApiOperation)({ summary: 'Verify and fulfill Stripe Checkout Session' }),
-    __param(0, (0, common_1.Query)('sessionId')),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
     __metadata("design:returntype", Promise)
-], SubscriptionsController.prototype, "verifySession", null);
+], SubscriptionsController.prototype, "createRazorpayOrder", null);
 __decorate([
-    (0, common_1.Post)('webhook'),
-    (0, swagger_1.ApiOperation)({ summary: 'Stripe Webhook Listener for automated billing & quota resets' }),
+    (0, common_1.Post)('razorpay/verify-payment'),
+    (0, swagger_1.ApiOperation)({ summary: 'Verify Razorpay payment signature (HMAC-SHA256) and activate plan/quotas' }),
+    (0, swagger_1.ApiResponse)({ status: 200, description: 'Payment verified and plan/quota provisioned' }),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),
-    __metadata("design:returntype", void 0)
-], SubscriptionsController.prototype, "handleStripeWebhook", null);
+    __metadata("design:returntype", Promise)
+], SubscriptionsController.prototype, "verifyRazorpayPayment", null);
+__decorate([
+    (0, common_1.Post)('razorpay/webhook'),
+    (0, swagger_1.ApiOperation)({ summary: 'Razorpay Webhook listener for asynchronous payment capture' }),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Headers)('x-razorpay-signature')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", Promise)
+], SubscriptionsController.prototype, "handleRazorpayWebhook", null);
 exports.SubscriptionsController = SubscriptionsController = __decorate([
     (0, swagger_1.ApiTags)('Subscriptions & Company Monetization'),
     (0, common_1.Controller)('api/v1/subscriptions'),
     __metadata("design:paramtypes", [subscriptions_service_1.SubscriptionsService,
-        stripe_service_1.StripeService])
+        razorpay_service_1.RazorpayService])
 ], SubscriptionsController);
 //# sourceMappingURL=subscriptions.controller.js.map

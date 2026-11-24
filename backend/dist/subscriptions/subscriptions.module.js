@@ -11,7 +11,7 @@ const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const subscriptions_controller_1 = require("./subscriptions.controller");
 const subscriptions_service_1 = require("./subscriptions.service");
-const stripe_service_1 = require("./stripe.service");
+const razorpay_service_1 = require("./razorpay.service");
 const subscription_plan_entity_1 = require("./entities/subscription-plan.entity");
 const tenant_subscription_entity_1 = require("./entities/tenant-subscription.entity");
 const billing_transaction_entity_1 = require("./entities/billing-transaction.entity");
@@ -34,8 +34,8 @@ exports.SubscriptionsModule = SubscriptionsModule = __decorate([
             ]),
         ],
         controllers: [subscriptions_controller_1.SubscriptionsController],
-        providers: [subscriptions_service_1.SubscriptionsService, stripe_service_1.StripeService],
-        exports: [subscriptions_service_1.SubscriptionsService, stripe_service_1.StripeService],
+        providers: [subscriptions_service_1.SubscriptionsService, razorpay_service_1.RazorpayService],
+        exports: [subscriptions_service_1.SubscriptionsService, razorpay_service_1.RazorpayService],
     })
 ], SubscriptionsModule);
 //# sourceMappingURL=subscriptions.module.js.map

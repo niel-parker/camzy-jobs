@@ -425,23 +425,40 @@ export class JobPortalSdk {
     });
   }
 
-  // --- Stripe Hosted Checkout & Verification ---
-  async createStripeCheckoutSession(payload: {
+  // --- Razorpay Payment Gateway Integration ---
+  async createRazorpayOrder(payload: {
     tenantId?: string;
     planCodeOrId?: string;
     billingCycle?: 'monthly' | 'yearly';
-    topupType?: string;
-    successUrl?: string;
-    cancelUrl?: string;
-  }): Promise<{ sessionId: string; checkoutUrl: string }> {
-    return this.request('/subscriptions/checkout', {
+    topupType?: 'RESUME_50' | 'RESUME_150' | 'JOBS_5' | 'SEATS_2';
+  }): Promise<{
+    orderId: string;
+    amount: number;
+    currency: string;
+    keyId: string;
+    name: string;
+    description: string;
+    notes: Record<string, string>;
+  }> {
+    return this.request('/subscriptions/razorpay/create-order', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   }
 
-  async verifyStripeSession(sessionId: string): Promise<any> {
-    return this.request(`/subscriptions/verify-session?sessionId=${encodeURIComponent(sessionId)}`);
+  async verifyRazorpayPayment(payload: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+    tenantId?: string;
+    planCodeOrId?: string;
+    billingCycle?: 'monthly' | 'yearly';
+    topupType?: string;
+  }): Promise<any> {
+    return this.request('/subscriptions/razorpay/verify-payment', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   }
 
   async getAdminTransactions(): Promise<any[]> {
