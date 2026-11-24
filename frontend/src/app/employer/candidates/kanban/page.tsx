@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, Suspense } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useTheme } from '../../../../context/ThemeContext';
 import { DashboardLayout } from '../../../../components/DashboardLayout';
 import { SearchableSelect } from '../../../../components/SearchableSelect';
@@ -31,8 +32,11 @@ import {
   Send,
 } from 'lucide-react';
 
-export default function EmployerKanbanPage() {
+function EmployerKanbanContent() {
   const { user, sdk } = useTheme();
+  const searchParams = useSearchParams();
+  const queryJobId = searchParams.get('jobId') || searchParams.get('job');
+
   const [selectedCandidate, setSelectedCandidate] = useState<any | null>(null);
   const [candidateProfileData, setCandidateProfileData] = useState<any | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(false);
@@ -43,9 +47,16 @@ export default function EmployerKanbanPage() {
   // View & Filter States
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedJobFilter, setSelectedJobFilter] = useState('ALL');
+  const [selectedJobFilter, setSelectedJobFilter] = useState(queryJobId || 'ALL');
   const [selectedStageFilter, setSelectedStageFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'rating' | 'name'>('newest');
+
+  // Sync URL search param ?jobId=... to selectedJobFilter
+  useEffect(() => {
+    if (queryJobId) {
+      setSelectedJobFilter(queryJobId);
+    }
+  }, [queryJobId]);
 
   // Candidate Email / Outreach State
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
@@ -182,20 +193,42 @@ export default function EmployerKanbanPage() {
     }
   };
 
-  // Distinct jobs for filter dropdown - strictly based on this company's jobs
-  const uniqueJobs = useMemo(() => {
-    const map = new Map<string, string>();
+  // Distinct jobs for filter dropdown with candidate counts
+  const jobOptions = useMemo(() => {
+    const map = new Map<string, { id: string; title: string; count: number }>();
     companyJobs.forEach((j) => {
-      if (j.title) map.set(j.title, j.title);
+      if (j.id && j.title) {
+        map.set(j.id, { id: j.id, title: j.title, count: 0 });
+      }
     });
-    // In case there are candidates for an archived or inactive posting of this company
     candidates.forEach((c) => {
-      if (c.jobTitle && !map.has(c.jobTitle)) {
-        map.set(c.jobTitle, c.jobTitle);
+      if (c.jobId && map.has(c.jobId)) {
+        map.get(c.jobId)!.count += 1;
+      } else if (c.jobTitle) {
+        const existing = Array.from(map.values()).find(
+          (item) => item.title.toLowerCase() === c.jobTitle.toLowerCase()
+        );
+        if (existing) {
+          existing.count += 1;
+        } else {
+          map.set(c.jobId || c.jobTitle, {
+            id: c.jobId || c.jobTitle,
+            title: c.jobTitle,
+            count: 1,
+          });
+        }
       }
     });
     return Array.from(map.values());
   }, [companyJobs, candidates]);
+
+  // Find active job details if a filter is active
+  const activeJob = useMemo(() => {
+    if (selectedJobFilter === 'ALL') return null;
+    return jobOptions.find(
+      (j) => j.id === selectedJobFilter || j.title.toLowerCase() === selectedJobFilter.toLowerCase()
+    ) || null;
+  }, [selectedJobFilter, jobOptions]);
 
   // Filtered and sorted candidates
   const filteredCandidates = useMemo(() => {
@@ -212,9 +245,17 @@ export default function EmployerKanbanPage() {
             return false;
           }
         }
-        // Job filter
-        if (selectedJobFilter !== 'ALL' && c.jobTitle !== selectedJobFilter) {
-          return false;
+        // Job filter: match by jobId or jobTitle
+        if (selectedJobFilter !== 'ALL') {
+          const targetId = activeJob ? activeJob.id : selectedJobFilter;
+          const targetTitle = activeJob ? activeJob.title.toLowerCase() : selectedJobFilter.toLowerCase();
+
+          const matchesId = c.jobId && (c.jobId === targetId || c.jobId === selectedJobFilter);
+          const matchesTitle = c.jobTitle && (c.jobTitle.toLowerCase() === targetTitle || c.jobTitle.toLowerCase() === selectedJobFilter.toLowerCase());
+
+          if (!matchesId && !matchesTitle) {
+            return false;
+          }
         }
         // Stage filter
         if (selectedStageFilter !== 'ALL' && c.stage !== selectedStageFilter) {
@@ -237,7 +278,7 @@ export default function EmployerKanbanPage() {
         }
         return 0;
       });
-  }, [candidates, searchQuery, selectedJobFilter, selectedStageFilter, sortBy]);
+  }, [candidates, searchQuery, selectedJobFilter, selectedStageFilter, sortBy, activeJob]);
 
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return 'Recently';
@@ -356,16 +397,19 @@ export default function EmployerKanbanPage() {
 
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
             {/* Job Filter Dropdown */}
-            <div className="w-52">
+            <div className="w-56">
               <SearchableSelect
-                value={selectedJobFilter}
+                value={activeJob ? activeJob.id : selectedJobFilter}
                 onChange={(val) => setSelectedJobFilter(val || 'ALL')}
-                placeholder={`All Jobs (${uniqueJobs.length})`}
+                placeholder={`All Jobs (${candidates.length})`}
                 searchPlaceholder="Search jobs..."
                 icon={<Briefcase className="w-3.5 h-3.5 text-indigo-500" />}
                 options={[
-                  { value: 'ALL', label: `All Jobs (${uniqueJobs.length})` },
-                  ...uniqueJobs.map((j) => ({ value: j, label: j })),
+                  { value: 'ALL', label: `All Jobs (${candidates.length})` },
+                  ...jobOptions.map((j) => ({
+                    value: j.id,
+                    label: `${j.title} (${j.count})`,
+                  })),
                 ]}
               />
             </div>
@@ -398,6 +442,34 @@ export default function EmployerKanbanPage() {
             </select>
           </div>
         </div>
+
+        {/* Active Job Filter Indicator Bar */}
+        {selectedJobFilter !== 'ALL' && (
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/80 text-xs shadow-xs animate-in fade-in">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-indigo-600 text-white shadow-xs">
+                <Briefcase className="w-3.5 h-3.5" />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="theme-muted font-medium">Filtering applicants for:</span>
+                <span className="font-extrabold text-indigo-700 dark:text-indigo-300">
+                  {activeJob?.title || selectedJobFilter}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black">
+                  {filteredCandidates.length} applicant{filteredCandidates.length === 1 ? '' : 's'}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedJobFilter('ALL')}
+              className="inline-flex items-center gap-1.5 font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-200 transition-colors cursor-pointer bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl border theme-border shadow-2xs hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              <span>View all jobs ({candidates.length})</span>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Loading State */}
         {loading ? (
@@ -931,5 +1003,13 @@ export default function EmployerKanbanPage() {
         </div>
       )}
     </DashboardLayout>
+  );
+}
+
+export default function EmployerKanbanPage() {
+  return (
+    <Suspense fallback={<div className="p-16 text-center text-slate-500 text-xs animate-pulse">Loading ATS Kanban...</div>}>
+      <EmployerKanbanContent />
+    </Suspense>
   );
 }

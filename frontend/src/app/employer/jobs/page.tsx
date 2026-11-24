@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { DashboardLayout } from '../../../components/DashboardLayout';
 import { 
   Briefcase, Plus, Sparkles, Users, Loader2, Pencil, Trash2, X, Check, 
@@ -18,6 +19,7 @@ import { SearchableSelect } from '../../../components/SearchableSelect';
 export default function EmployerJobListingsPage() {
   const { user, sdk } = useTheme();
   const [jobs, setJobs] = useState<JobListing[]>([]);
+  const [applicantCounts, setApplicantCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [jobTab, setJobTab] = useState<'active' | 'expired' | 'all'>('active');
   const [page, setPage] = useState(1);
@@ -63,14 +65,28 @@ export default function EmployerJobListingsPage() {
     setLoading(true);
     try {
       const effectiveTenantId = user?.tenantId || '895c2926-0596-4115-a3e5-03a9d8fe042d';
-      const data: any = await sdk.getJobListings({ tenantId: effectiveTenantId });
+      const [data, applicationsData]: [any, any] = await Promise.all([
+        sdk.getJobListings({ tenantId: effectiveTenantId }),
+        sdk.getAtsApplications({ tenantId: effectiveTenantId }).catch(() => []),
+      ]);
       const companyOnly = Array.isArray(data)
         ? data.filter((j: any) => j.tenantId === effectiveTenantId || j.companyName?.toLowerCase().includes('camzy') || j.companyName?.toLowerCase().includes('techcorp'))
         : [];
       setJobs(companyOnly.length > 0 ? companyOnly : (Array.isArray(data) ? data : []));
+
+      // Calculate applicant count per job
+      const counts: Record<string, number> = {};
+      if (Array.isArray(applicationsData)) {
+        for (const app of applicationsData) {
+          if (app.jobId) counts[app.jobId] = (counts[app.jobId] || 0) + 1;
+          if (app.jobTitle) counts[app.jobTitle] = (counts[app.jobTitle] || 0) + 1;
+        }
+      }
+      setApplicantCounts(counts);
     } catch (err) {
       console.error('Error fetching company jobs:', err);
       setJobs([]);
+      setApplicantCounts({});
     } finally {
       setLoading(false);
     }
@@ -351,6 +367,7 @@ export default function EmployerJobListingsPage() {
                     .map((job) => {
                     const isExpired = job.status === 'EXPIRED' || job.isExpired || (job.expiresAt ? new Date(job.expiresAt).getTime() <= Date.now() : false);
                     const daysRemaining = getDaysRemaining(job.expiresAt);
+                    const applicantCount = applicantCounts[job.id] ?? (job.title ? applicantCounts[job.title] : 0) ?? 0;
 
                     return (
                       <tr key={job.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
@@ -430,12 +447,21 @@ export default function EmployerJobListingsPage() {
                         </td>
 
                         <td className="py-4 px-4 whitespace-nowrap">
-                          <a
-                            href="/employer/candidates/kanban"
-                            className="inline-flex items-center text-indigo-600 dark:text-indigo-400 font-bold hover:underline"
+                          <Link
+                            href={`/employer/candidates/kanban?jobId=${encodeURIComponent(job.id)}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200/60 dark:border-indigo-800/60 transition-all hover:scale-[1.02] active:scale-[0.98] shadow-2xs group cursor-pointer"
+                            title={`View ${applicantCount} applicant${applicantCount === 1 ? '' : 's'} for ${job.title}`}
                           >
-                            <Users className="h-4 w-4 mr-1" /> View Applicants
-                          </a>
+                            <Users className="h-3.5 w-3.5 text-indigo-500 group-hover:scale-110 transition-transform" />
+                            <span>View Applicants</span>
+                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
+                              applicantCount > 0
+                                ? 'bg-indigo-600 text-white'
+                                : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                            }`}>
+                              ({applicantCount})
+                            </span>
+                          </Link>
                         </td>
 
                         <td className="py-4 px-4 theme-muted whitespace-nowrap">
