@@ -26,6 +26,10 @@ async function bootstrap() {
   if (!fs.existsSync(logosDir)) {
     fs.mkdirSync(logosDir, { recursive: true });
   }
+  const gstDir = path.join(uploadsDir, 'gst');
+  if (!fs.existsSync(gstDir)) {
+    fs.mkdirSync(gstDir, { recursive: true });
+  }
   app.use('/uploads', express.static(uploadsDir));
   // Fallback for missing uploaded resume files so downloads never 404
   app.use('/uploads/resumes', (req, res, next) => {

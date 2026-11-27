@@ -5,7 +5,8 @@ import { DashboardLayout } from '../../../components/DashboardLayout';
 import { useTheme } from '../../../context/ThemeContext';
 import { 
   Building2, Lock, Save, Globe, FileText, Upload, CheckCircle2, 
-  AlertCircle, Loader2, Sparkles, ShieldCheck, Briefcase, Info, ExternalLink, Trash2 
+  AlertCircle, Loader2, Sparkles, ShieldCheck, Briefcase, Info, ExternalLink, Trash2,
+  FileCheck, FileSpreadsheet, Eye, Download
 } from 'lucide-react';
 import { resolveMediaUrl } from '../../../utils/media';
 
@@ -17,6 +18,9 @@ interface CompanyProfileData {
   logoUrl?: string;
   website?: string;
   taxId?: string;
+  cin?: string;
+  gstNumber?: string;
+  gstCertificateUrl?: string;
   industry?: string;
   description?: string;
   isVerified?: boolean;
@@ -33,6 +37,9 @@ export default function EmployerCompanyProfilePage() {
     logoUrl: '',
     website: 'https://techcorp.example.com',
     taxId: '27AAPFU0939F1ZV',
+    cin: '',
+    gstNumber: '',
+    gstCertificateUrl: '',
     industry: 'Software & Technology',
     description: 'TechCorp Global is a premier enterprise technology and cloud solutions provider delivering next-generation digital transformation.',
     isVerified: true,
@@ -41,6 +48,7 @@ export default function EmployerCompanyProfilePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [isUploadingGst, setIsUploadingGst] = useState(false);
   const [imgError, setImgError] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -90,6 +98,9 @@ export default function EmployerCompanyProfilePage() {
             logoUrl: tenant.logoUrl || '',
             website: tenant.website || '',
             taxId: tenant.taxId || '',
+            cin: (tenant as any).cin || '',
+            gstNumber: (tenant as any).gstNumber || tenant.taxId || '',
+            gstCertificateUrl: (tenant as any).gstCertificateUrl || '',
             industry: tenant.industry || 'Software & Technology',
             description: tenant.description || '',
             isVerified: tenant.isVerified ?? true,
@@ -116,7 +127,6 @@ export default function EmployerCompanyProfilePage() {
       return;
     }
 
-    // 1. Instant local optimistic preview so the user IMMEDIATELY sees their chosen image!
     const objectUrl = URL.createObjectURL(file);
     setImgError(false);
     setCompany((prev) => ({ ...prev, logoUrl: objectUrl }));
@@ -143,11 +153,53 @@ export default function EmployerCompanyProfilePage() {
     }
   };
 
+  const handleGstCertificateUpload = async (file: File) => {
+    if (!file) return;
+
+    if (file.size > 10 * 1024 * 1024) {
+      setErrorMessage('GST certificate file exceeds the 10MB maximum limit. Please upload a smaller file.');
+      return;
+    }
+
+    setIsUploadingGst(true);
+    setErrorMessage(null);
+
+    try {
+      const targetId = await resolveTenantId();
+      if (!targetId) {
+        throw new Error('Unable to find an active company profile to attach this certificate. Please reload.');
+      }
+
+      const res = await sdk.uploadCompanyGstCertificate(targetId, file);
+      const newUrl = res.url || res.fullUrl;
+      setCompany((prev) => ({ ...prev, id: targetId, gstCertificateUrl: newUrl }));
+      setSuccessMessage('GST Certificate uploaded successfully!');
+      setTimeout(() => setSuccessMessage(null), 3500);
+    } catch (err: any) {
+      console.error('GST certificate upload failed:', err);
+      setErrorMessage(err.message || 'Failed to upload GST certificate.');
+    } finally {
+      setIsUploadingGst(false);
+    }
+  };
+
   const handleSaveProfile = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    setIsSaving(true);
     setErrorMessage(null);
     setSuccessMessage(null);
+
+    // Validation: CIN and GST NO both required
+    if (!company.cin || !company.cin.trim()) {
+      setErrorMessage('CIN (Corporate Identification Number) is required.');
+      return;
+    }
+
+    if (!company.gstNumber || !company.gstNumber.trim()) {
+      setErrorMessage('GST NO (Goods and Services Tax Number) is required.');
+      return;
+    }
+
+    setIsSaving(true);
 
     try {
       const targetId = await resolveTenantId();
@@ -159,7 +211,10 @@ export default function EmployerCompanyProfilePage() {
       const payload = {
         type: company.type,
         website: company.website,
-        taxId: company.taxId,
+        taxId: company.gstNumber?.trim() || company.taxId,
+        cin: company.cin?.trim(),
+        gstNumber: company.gstNumber?.trim(),
+        gstCertificateUrl: company.gstCertificateUrl || null,
         industry: company.industry,
         description: company.description,
         // Do not save temporary blob URLs to database
@@ -411,7 +466,7 @@ export default function EmployerCompanyProfilePage() {
                 </div>
 
                 {/* Official Website */}
-                <div>
+                <div className="sm:col-span-2">
                   <label className="block font-bold theme-text mb-1.5 flex items-center gap-1">
                     <Globe className="w-3.5 h-3.5 text-indigo-500" />
                     <span>Official Website URL</span>
@@ -438,22 +493,6 @@ export default function EmployerCompanyProfilePage() {
                   </div>
                 </div>
 
-                {/* Tax ID / GSTIN */}
-                <div>
-                  <label className="block font-bold theme-text mb-1.5 flex items-center gap-1">
-                    <FileText className="w-3.5 h-3.5 text-indigo-500" />
-                    <span>Company Tax ID / GSTIN</span>
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. 27AAPFU0939F1ZV / EIN-123456"
-                    value={company.taxId || ''}
-                    onChange={(e) => setCompany({ ...company, taxId: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border theme-border theme-surface theme-text font-mono font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none uppercase"
-                  />
-                  <p className="text-[10px] theme-muted mt-1">Used for B2B billing invoices and compliance badge verification.</p>
-                </div>
-
                 {/* Description */}
                 <div className="sm:col-span-2">
                   <label className="block font-bold theme-text mb-1.5">About Company / Organization Overview</label>
@@ -465,6 +504,169 @@ export default function EmployerCompanyProfilePage() {
                     className="w-full px-3.5 py-2.5 rounded-xl border theme-border theme-surface theme-text font-medium leading-relaxed focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                   />
                   <p className="text-[10px] theme-muted mt-1">This overview is displayed on all your job postings and company public directory page.</p>
+                </div>
+              </div>
+            </div>
+
+            {/* STATUTORY & COMPLIANCE SECTION */}
+            <div className="theme-surface border theme-border rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
+              <div className="flex items-center justify-between pb-2 border-b theme-border">
+                <div className="space-y-0.5">
+                  <h3 className="text-sm font-black theme-text uppercase tracking-wider flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-emerald-500" /> Statutory Compliance & Tax Registration
+                  </h3>
+                  <p className="text-[11px] theme-muted">Provide your organization's legal registration identifiers and optional GST certificate</p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                  Mandatory Verification Fields
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 text-xs">
+                {/* CIN (Required) */}
+                <div className="space-y-1.5">
+                  <label className="block font-bold theme-text flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <FileCheck className="w-4 h-4 text-indigo-500" />
+                      <span>Corporate Identification Number (CIN)</span>
+                      <span className="text-rose-500 font-black">*</span>
+                    </span>
+                    <span className="text-[10px] uppercase font-bold text-rose-500 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded">
+                      Required
+                    </span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. U72200MH2018PTC312345 / L17110MH1973PLC019786"
+                    value={company.cin || ''}
+                    onChange={(e) => setCompany({ ...company, cin: e.target.value.toUpperCase() })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border theme-border theme-surface theme-text font-mono font-bold tracking-wider focus:ring-2 focus:ring-indigo-500 focus:outline-none uppercase"
+                  />
+                  <p className="text-[10px] theme-muted">21-digit corporate identification number registered under Ministry of Corporate Affairs (MCA).</p>
+                </div>
+
+                {/* GST NO (Required) */}
+                <div className="space-y-1.5">
+                  <label className="block font-bold theme-text flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <FileText className="w-4 h-4 text-indigo-500" />
+                      <span>GST Number (GST NO)</span>
+                      <span className="text-rose-500 font-black">*</span>
+                    </span>
+                    <span className="text-[10px] uppercase font-bold text-rose-500 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded">
+                      Required
+                    </span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. 27AAPFU0939F1ZV"
+                    value={company.gstNumber || company.taxId || ''}
+                    onChange={(e) => {
+                      const val = e.target.value.toUpperCase();
+                      setCompany({ ...company, gstNumber: val, taxId: val });
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border theme-border theme-surface theme-text font-mono font-bold tracking-wider focus:ring-2 focus:ring-indigo-500 focus:outline-none uppercase"
+                  />
+                  <p className="text-[10px] theme-muted">15-digit Goods and Services Tax Identification Number (GSTIN) used for B2B billing invoices.</p>
+                </div>
+
+                {/* GST Certificate Upload (Optional) */}
+                <div className="sm:col-span-2 space-y-2 pt-2 border-t theme-border">
+                  <div className="flex items-center justify-between">
+                    <label className="block font-bold theme-text flex items-center gap-1.5">
+                      <FileSpreadsheet className="w-4 h-4 text-indigo-500" />
+                      <span>Upload GST Certificate</span>
+                      <span className="text-[11px] font-semibold text-slate-400 font-sans">(Optional)</span>
+                    </label>
+                    <span className="text-[10px] font-semibold theme-muted">
+                      Accepted: PDF, PNG, JPG, WEBP (Max 10MB)
+                    </span>
+                  </div>
+
+                  {company.gstCertificateUrl ? (
+                    <div className="p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                          <CheckCircle2 className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <p className="font-bold text-xs theme-text flex items-center gap-1.5">
+                            <span>GST Registration Certificate Uploaded</span>
+                            <span className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
+                              Active
+                            </span>
+                          </p>
+                          <p className="text-[11px] font-mono theme-muted truncate max-w-sm sm:max-w-md">
+                            {company.gstCertificateUrl.split('/').pop()}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <a
+                          href={resolveMediaUrl(company.gstCertificateUrl)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 theme-text font-bold text-xs flex items-center gap-1.5 transition-all"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-indigo-500" /> View Document
+                        </a>
+
+                        <label
+                          htmlFor="gst-cert-upload"
+                          className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-sm transition-all"
+                        >
+                          <Upload className="w-3.5 h-3.5" /> Replace
+                        </label>
+
+                        <button
+                          type="button"
+                          onClick={() => setCompany((prev) => ({ ...prev, gstCertificateUrl: '' }))}
+                          className="px-2.5 py-1.5 rounded-xl border border-rose-200 dark:border-rose-900/40 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer"
+                          title="Remove certificate"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Remove
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <label
+                        htmlFor="gst-cert-upload"
+                        className="border-2 border-dashed theme-border hover:border-indigo-500 dark:hover:border-indigo-400 rounded-2xl p-6 flex flex-col items-center justify-center gap-2 cursor-pointer transition-all bg-slate-50/50 dark:bg-slate-900/30 group"
+                      >
+                        <div className="p-3 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 group-hover:scale-110 transition-transform">
+                          {isUploadingGst ? (
+                            <Loader2 className="w-6 h-6 animate-spin" />
+                          ) : (
+                            <Upload className="w-6 h-6" />
+                          )}
+                        </div>
+                        <div className="text-center">
+                          <p className="text-xs font-bold theme-text">
+                            {isUploadingGst ? 'Uploading Certificate Document...' : 'Click to upload or drag and drop GST certificate'}
+                          </p>
+                          <p className="text-[10px] theme-muted mt-0.5">
+                            Form GST REG-06 or official registration document (PDF, PNG, JPG up to 10MB)
+                          </p>
+                        </div>
+                      </label>
+                    </div>
+                  )}
+
+                  <input
+                    type="file"
+                    id="gst-cert-upload"
+                    accept="application/pdf,image/png,image/jpeg,image/jpg,image/webp"
+                    onChange={(e) => {
+                      if (e.target.files && e.target.files[0]) {
+                        handleGstCertificateUpload(e.target.files[0]);
+                      }
+                    }}
+                    className="hidden"
+                  />
                 </div>
               </div>
 

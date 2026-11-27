@@ -59,6 +59,18 @@ __decorate([
 __decorate([
     (0, typeorm_1.Column)({ nullable: true, length: 100 }),
     __metadata("design:type", String)
+], Tenant.prototype, "cin", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, length: 100 }),
+    __metadata("design:type", String)
+], Tenant.prototype, "gstNumber", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, length: 500 }),
+    __metadata("design:type", String)
+], Tenant.prototype, "gstCertificateUrl", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, length: 100 }),
+    __metadata("design:type", String)
 ], Tenant.prototype, "industry", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: 'text', nullable: true }),

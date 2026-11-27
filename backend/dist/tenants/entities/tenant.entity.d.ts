@@ -18,6 +18,9 @@ export declare class Tenant {
     logoUrl: string;
     website: string;
     taxId: string;
+    cin: string;
+    gstNumber: string;
+    gstCertificateUrl: string;
     industry: string;
     description: string;
     status: TenantStatus;

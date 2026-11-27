@@ -16,4 +16,13 @@ export declare class TenantsController {
         url: string;
         fullUrl: string;
     }>;
+    uploadGstCertificate(id: string, file: Express.Multer.File, req: any): Promise<{
+        success: boolean;
+        filename: string;
+        originalName: string;
+        size: number;
+        mimeType: string;
+        url: string;
+        fullUrl: string;
+    }>;
 }

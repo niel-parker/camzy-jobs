@@ -60,6 +60,25 @@ let TenantsController = class TenantsController {
             fullUrl,
         };
     }
+    async uploadGstCertificate(id, file, req) {
+        if (!file) {
+            throw new common_1.BadRequestException('No certificate file uploaded or invalid format.');
+        }
+        const relativeUrl = `/uploads/gst/${file.filename}`;
+        const host = req.get('host') || 'localhost:4000';
+        const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+        const fullUrl = `${protocol}://${host}${relativeUrl}`;
+        await this.tenantsService.update(id, { gstCertificateUrl: relativeUrl });
+        return {
+            success: true,
+            filename: file.filename,
+            originalName: file.originalname,
+            size: file.size,
+            mimeType: file.mimetype,
+            url: relativeUrl,
+            fullUrl,
+        };
+    }
 };
 exports.TenantsController = TenantsController;
 __decorate([
@@ -129,6 +148,41 @@ __decorate([
     __metadata("design:paramtypes", [String, Object, Object]),
     __metadata("design:returntype", Promise)
 ], TenantsController.prototype, "uploadLogo", null);
+__decorate([
+    (0, common_1.Post)(':id/upload-gst'),
+    (0, swagger_1.ApiOperation)({ summary: 'Upload company GST certificate document (PDF, PNG, JPG - Max 10MB)' }),
+    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file', {
+        storage: (0, multer_1.diskStorage)({
+            destination: (req, file, cb) => {
+                const uploadPath = path.join(process.cwd(), 'uploads', 'gst');
+                if (!fs.existsSync(uploadPath)) {
+                    fs.mkdirSync(uploadPath, { recursive: true });
+                }
+                cb(null, uploadPath);
+            },
+            filename: (req, file, cb) => {
+                const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e6);
+                const ext = path.extname(file.originalname).toLowerCase() || '.pdf';
+                const cleanName = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
+                cb(null, `gst_${cleanName}-${uniqueSuffix}${ext}`);
+            },
+        }),
+        fileFilter: (req, file, cb) => {
+            const allowedMimes = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg', 'image/webp'];
+            if (!allowedMimes.includes(file.mimetype.toLowerCase()) && !file.mimetype.startsWith('image/')) {
+                return cb(new common_1.BadRequestException('Only PDF and image files (PDF, PNG, JPG, JPEG, WEBP) are allowed for GST certificate.'), false);
+            }
+            cb(null, true);
+        },
+        limits: { fileSize: 10 * 1024 * 1024 },
+    })),
+    __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, common_1.UploadedFile)()),
+    __param(2, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object, Object]),
+    __metadata("design:returntype", Promise)
+], TenantsController.prototype, "uploadGstCertificate", null);
 exports.TenantsController = TenantsController = __decorate([
     (0, swagger_1.ApiTags)('Companies & Tenants'),
     (0, common_1.Controller)('api/v1/tenants'),

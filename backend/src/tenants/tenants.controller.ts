@@ -102,4 +102,64 @@ export class TenantsController {
       fullUrl,
     };
   }
+
+  @Post(':id/upload-gst')
+  @ApiOperation({ summary: 'Upload company GST certificate document (PDF, PNG, JPG - Max 10MB)' })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: diskStorage({
+        destination: (req, file, cb) => {
+          const uploadPath = path.join(process.cwd(), 'uploads', 'gst');
+          if (!fs.existsSync(uploadPath)) {
+            fs.mkdirSync(uploadPath, { recursive: true });
+          }
+          cb(null, uploadPath);
+        },
+        filename: (req, file, cb) => {
+          const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e6);
+          const ext = path.extname(file.originalname).toLowerCase() || '.pdf';
+          const cleanName = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
+          cb(null, `gst_${cleanName}-${uniqueSuffix}${ext}`);
+        },
+      }),
+      fileFilter: (req, file, cb) => {
+        const allowedMimes = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg', 'image/webp'];
+        if (!allowedMimes.includes(file.mimetype.toLowerCase()) && !file.mimetype.startsWith('image/')) {
+          return cb(
+            new BadRequestException('Only PDF and image files (PDF, PNG, JPG, JPEG, WEBP) are allowed for GST certificate.'),
+            false,
+          );
+        }
+        cb(null, true);
+      },
+      limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
+    }),
+  )
+  async uploadGstCertificate(
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Req() req: any,
+  ) {
+    if (!file) {
+      throw new BadRequestException('No certificate file uploaded or invalid format.');
+    }
+
+    const relativeUrl = `/uploads/gst/${file.filename}`;
+    const host = req.get('host') || 'localhost:4000';
+    const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+    const fullUrl = `${protocol}://${host}${relativeUrl}`;
+
+    // Update tenant gstCertificateUrl directly in database
+    await this.tenantsService.update(id, { gstCertificateUrl: relativeUrl });
+
+    return {
+      success: true,
+      filename: file.filename,
+      originalName: file.originalname,
+      size: file.size,
+      mimeType: file.mimetype,
+      url: relativeUrl,
+      fullUrl,
+    };
+  }
 }

@@ -48,6 +48,12 @@ let TenantsService = class TenantsService {
             tenant.website = updateData.website;
         if (updateData.taxId !== undefined)
             tenant.taxId = updateData.taxId;
+        if (updateData.cin !== undefined)
+            tenant.cin = updateData.cin;
+        if (updateData.gstNumber !== undefined)
+            tenant.gstNumber = updateData.gstNumber;
+        if (updateData.gstCertificateUrl !== undefined)
+            tenant.gstCertificateUrl = updateData.gstCertificateUrl;
         if (updateData.industry !== undefined)
             tenant.industry = updateData.industry;
         if (updateData.description !== undefined)

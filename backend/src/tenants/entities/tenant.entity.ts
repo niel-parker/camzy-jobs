@@ -38,6 +38,15 @@ export class Tenant {
   taxId: string;
 
   @Column({ nullable: true, length: 100 })
+  cin: string;
+
+  @Column({ nullable: true, length: 100 })
+  gstNumber: string;
+
+  @Column({ nullable: true, length: 500 })
+  gstCertificateUrl: string;
+
+  @Column({ nullable: true, length: 100 })
   industry: string;
 
   @Column({ type: 'text', nullable: true })
