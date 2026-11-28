@@ -33,6 +33,12 @@ lerna-debug.log*
 *.db
 job_portal_db_dump.sql
 
+# Runtime User Uploads
+backend/uploads/avatars/
+backend/uploads/gst/
+backend/uploads/resumes/*
+!backend/uploads/resumes/sample-resume.pdf
+
 # OS & System Files
 .DS_Store
 .DS_Store?
