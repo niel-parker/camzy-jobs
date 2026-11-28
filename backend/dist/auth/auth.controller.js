@@ -45,6 +45,13 @@ let AuthController = class AuthController {
     async submitContactUs(body) {
         return await this.authService.submitContactUs(body);
     }
+    async requestPasswordResetOtp(body) {
+        const target = body.email || body.identifier || body.phone || '';
+        return await this.authService.requestPasswordResetOtp(target);
+    }
+    async resetPassword(body) {
+        return await this.authService.resetPassword(body);
+    }
     async registerCandidate(body) {
         return await this.authService.registerCandidate(body);
     }
@@ -108,6 +115,22 @@ __decorate([
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", Promise)
 ], AuthController.prototype, "submitContactUs", null);
+__decorate([
+    (0, common_1.Post)('forgot-password/request-otp'),
+    (0, swagger_1.ApiOperation)({ summary: 'Request password reset verification code' }),
+    __param(0, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "requestPasswordResetOtp", null);
+__decorate([
+    (0, common_1.Post)('forgot-password/reset'),
+    (0, swagger_1.ApiOperation)({ summary: 'Verify OTP and set new account password' }),
+    __param(0, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "resetPassword", null);
 __decorate([
     (0, common_1.Post)('register/candidate'),
     (0, swagger_1.ApiOperation)({ summary: 'Register new job candidate account into database' }),

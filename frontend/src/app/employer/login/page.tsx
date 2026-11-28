@@ -383,10 +383,10 @@ function EmployerLoginContent() {
     }
     setForgotLoading(true);
     try {
-      const res = await sdk.requestOtp(forgotEmail.toLowerCase().trim());
+      const res = await sdk.requestPasswordResetOtp(forgotEmail.toLowerCase().trim());
       if (res.otpCode) setDemoForgotOtp(res.otpCode);
       setForgotStep('VERIFY');
-      setForgotMsg('Verification code sent to your registered email.');
+      setForgotMsg(res.message || 'Verification code sent to your registered email.');
     } catch (err: any) {
       setForgotError(err.message || 'Failed to send password reset code.');
     } finally {
@@ -408,17 +408,24 @@ function EmployerLoginContent() {
     }
     setForgotLoading(true);
     try {
-      await sdk.verifyOtp(forgotEmail.toLowerCase().trim(), forgotOtp.trim());
-      setForgotMsg('Password verified! You can now log in with your updated credentials.');
+      const res = await sdk.resetPassword({
+        email: forgotEmail.toLowerCase().trim(),
+        otp: forgotOtp.trim(),
+        newPassword: forgotNewPassword,
+      });
+      setForgotMsg(res.message || 'Password verified! You can now log in with your updated credentials.');
+      setLoginIdentifier(forgotEmail.trim());
+      setLoginPassword(forgotNewPassword);
       setTimeout(() => {
         setIsForgotPasswordOpen(false);
         setForgotStep('REQUEST');
         setForgotEmail('');
         setForgotOtp('');
         setForgotNewPassword('');
-      }, 1500);
+        setDemoForgotOtp(null);
+      }, 2000);
     } catch (err: any) {
-      setForgotError(err.message || 'Invalid reset OTP code.');
+      setForgotError(err.message || 'Invalid or expired reset OTP code.');
     } finally {
       setForgotLoading(false);
     }

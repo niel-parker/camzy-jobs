@@ -798,6 +798,18 @@ class JobPortalSdk {
             body: JSON.stringify(data),
         });
     }
+    async requestPasswordResetOtp(emailOrPhone) {
+        return this.request('/auth/forgot-password/request-otp', {
+            method: 'POST',
+            body: JSON.stringify({ email: emailOrPhone, identifier: emailOrPhone }),
+        });
+    }
+    async resetPassword(data) {
+        return this.request('/auth/forgot-password/reset', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        });
+    }
     // --- Recruiter ATS Applications & Pipeline ---
     async getAtsApplications(params) {
         let qs = '';

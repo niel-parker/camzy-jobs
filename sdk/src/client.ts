@@ -1001,6 +1001,20 @@ export class JobPortalSdk {
     });
   }
 
+  async requestPasswordResetOtp(emailOrPhone: string): Promise<{ success: boolean; message: string; expiresInSeconds?: number; otpCode?: string }> {
+    return this.request<{ success: boolean; message: string; expiresInSeconds?: number; otpCode?: string }>('/auth/forgot-password/request-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email: emailOrPhone, identifier: emailOrPhone }),
+    });
+  }
+
+  async resetPassword(data: { email: string; otp: string; newPassword: string }): Promise<{ success: boolean; message: string; user?: any; accessToken?: string }> {
+    return this.request<{ success: boolean; message: string; user?: any; accessToken?: string }>('/auth/forgot-password/reset', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
   // --- Recruiter ATS Applications & Pipeline ---
   async getAtsApplications(
     params?: { jobId?: string; tenantId?: string; candidateId?: string; userId?: string } | string,

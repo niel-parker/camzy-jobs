@@ -39,6 +39,28 @@ export declare class AuthController {
         message: string;
         inquiryId: string;
     }>;
+    requestPasswordResetOtp(body: {
+        email?: string;
+        identifier?: string;
+        phone?: string;
+    }): Promise<{
+        success: boolean;
+        message: string;
+        expiresInSeconds: number;
+        isEmail: boolean;
+        otpCode: string;
+    }>;
+    resetPassword(body: {
+        email?: string;
+        identifier?: string;
+        otp: string;
+        newPassword: string;
+    }): Promise<{
+        success: boolean;
+        message: string;
+        user: import("./auth.service").UserDto;
+        accessToken: string;
+    }>;
     registerCandidate(body: any): Promise<{
         accessToken: string;
         user: import("./auth.service").UserDto;

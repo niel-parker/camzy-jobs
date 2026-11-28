@@ -52,6 +52,19 @@ export class AuthController {
     return await this.authService.submitContactUs(body);
   }
 
+  @Post('forgot-password/request-otp')
+  @ApiOperation({ summary: 'Request password reset verification code' })
+  async requestPasswordResetOtp(@Body() body: { email?: string; identifier?: string; phone?: string }) {
+    const target = body.email || body.identifier || body.phone || '';
+    return await this.authService.requestPasswordResetOtp(target);
+  }
+
+  @Post('forgot-password/reset')
+  @ApiOperation({ summary: 'Verify OTP and set new account password' })
+  async resetPassword(@Body() body: { email?: string; identifier?: string; otp: string; newPassword: string }) {
+    return await this.authService.resetPassword(body);
+  }
+
   @Post('register/candidate')
   @ApiOperation({ summary: 'Register new job candidate account into database' })
   async registerCandidate(@Body() body: any) {

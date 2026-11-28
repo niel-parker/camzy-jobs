@@ -611,6 +611,114 @@ let MailService = MailService_1 = class MailService {
             return false;
         }
     }
+    async sendPasswordResetOtpEmail(toEmail, otpCode, name) {
+        const defaultFrom = process.env.MAIL_FROM ||
+            (process.env.MAIL_USERNAME
+                ? `"Camzy Jobs Security" <${process.env.MAIL_USERNAME}>`
+                : '"Camzy Jobs Security" <info@camzyjobs.com>');
+        const greeting = name ? `Hello ${name},` : 'Hello,';
+        const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Reset Your Camzy Jobs Password</title>
+      </head>
+      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 40px 20px;">
+        <div style="max-width: 560px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.05); border: 1px solid #e2e8f0;">
+          <div style="background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%); padding: 32px 40px; text-align: center;">
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">Camzy Jobs</h1>
+            <p style="color: #c7d2fe; margin: 6px 0 0 0; font-size: 13px; font-weight: 500;">Account Security & Recovery</p>
+          </div>
+
+          <div style="padding: 40px;">
+            <h2 style="color: #0f172a; font-size: 20px; font-weight: 700; margin-top: 0; margin-bottom: 12px;">Password Reset Request</h2>
+            <p style="color: #475569; font-size: 14px; line-height: 1.6; margin-top: 0; margin-bottom: 24px;">
+              ${greeting}<br><br>
+              We received a request to reset the password for your Camzy Jobs account associated with <strong>${toEmail}</strong>.
+              Use the single-use verification code below to set up a new password:
+            </p>
+
+            <div style="background-color: #f8fafc; border: 2px dashed #cbd5e1; border-radius: 12px; padding: 24px; text-align: center; margin-bottom: 24px;">
+              <span style="font-size: 36px; font-weight: 800; letter-spacing: 8px; color: #4f46e5; font-family: monospace; display: block;">${otpCode}</span>
+              <p style="color: #64748b; font-size: 12px; font-weight: 600; margin: 10px 0 0 0; text-transform: uppercase; letter-spacing: 0.5px;">
+                Code expires in 10 minutes
+              </p>
+            </div>
+
+            <p style="color: #64748b; font-size: 13px; line-height: 1.5; margin: 0;">
+              If you did not request this password reset, please ignore this email or contact support immediately. Your password will remain unchanged until you complete the verification.
+            </p>
+          </div>
+
+          <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 20px; text-align: center; font-size: 11px; color: #94a3b8;">
+            &copy; ${new Date().getFullYear()} Camzy Jobs Enterprise Platform. All rights reserved.
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+        try {
+            const info = await this.transporter.sendMail({
+                from: defaultFrom,
+                to: toEmail,
+                subject: `🔑 ${otpCode} is your Camzy Jobs password reset code`,
+                html: htmlContent,
+            });
+            this.logger.log(`Password reset OTP email sent to ${toEmail}. Message ID: ${info.messageId}`);
+            return true;
+        }
+        catch (err) {
+            this.logger.error(`Failed to send password reset OTP to ${toEmail}: ${err?.message || err}`);
+            return false;
+        }
+    }
+    async sendPasswordChangedConfirmation(toEmail, name) {
+        const defaultFrom = process.env.MAIL_FROM ||
+            (process.env.MAIL_USERNAME
+                ? `"Camzy Jobs Security" <${process.env.MAIL_USERNAME}>`
+                : '"Camzy Jobs Security" <info@camzyjobs.com>');
+        const greeting = name ? `Hello ${name},` : 'Hello,';
+        const timeStr = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST';
+        const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 40px 20px;">
+        <div style="max-width: 560px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.05); border: 1px solid #e2e8f0;">
+          <div style="background: linear-gradient(135deg, #10b981 0%, #047857 100%); padding: 32px 40px; text-align: center;">
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 800;">Password Changed Successfully</h1>
+            <p style="color: #d1fae5; margin: 6px 0 0 0; font-size: 13px;">Security Notification</p>
+          </div>
+
+          <div style="padding: 36px;">
+            <p style="color: #334155; font-size: 14px; line-height: 1.6; margin-top: 0;">
+              ${greeting}<br><br>
+              The password for your Camzy Jobs account (<strong>${toEmail}</strong>) was successfully updated on <strong>${timeStr}</strong>.
+            </p>
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; font-size: 13px; color: #475569; margin: 20px 0;">
+              <strong>Did not make this change?</strong><br>
+              If you did not initiate this change, your account may be compromised. Please contact support at <a href="mailto:support@camzyjobs.com" style="color: #4f46e5;">support@camzyjobs.com</a> immediately.
+            </div>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+        try {
+            await this.transporter.sendMail({
+                from: defaultFrom,
+                to: toEmail,
+                subject: `🔒 Security Alert: Your Camzy Jobs password was updated`,
+                html: htmlContent,
+            });
+            return true;
+        }
+        catch (err) {
+            this.logger.error(`Failed to send password changed confirmation to ${toEmail}: ${err?.message || err}`);
+            return false;
+        }
+    }
 };
 exports.MailService = MailService;
 exports.MailService = MailService = MailService_1 = __decorate([

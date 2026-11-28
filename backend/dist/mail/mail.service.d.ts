@@ -66,4 +66,6 @@ export declare class MailService {
         city?: string;
         source?: string;
     }): Promise<boolean>;
+    sendPasswordResetOtpEmail(toEmail: string, otpCode: string, name?: string): Promise<boolean>;
+    sendPasswordChangedConfirmation(toEmail: string, name?: string): Promise<boolean>;
 }

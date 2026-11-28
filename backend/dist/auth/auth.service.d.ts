@@ -110,6 +110,24 @@ export declare class AuthService {
         message: string;
         inquiryId: string;
     }>;
+    requestPasswordResetOtp(identifier: string): Promise<{
+        success: boolean;
+        message: string;
+        expiresInSeconds: number;
+        isEmail: boolean;
+        otpCode: string;
+    }>;
+    resetPassword(body: {
+        email?: string;
+        identifier?: string;
+        otp: string;
+        newPassword: string;
+    }): Promise<{
+        success: boolean;
+        message: string;
+        user: UserDto;
+        accessToken: string;
+    }>;
     registerCandidate(body: {
         fullName: string;
         email: string;

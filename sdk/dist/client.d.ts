@@ -382,6 +382,22 @@ export declare class JobPortalSdk {
         message: string;
         inquiryId?: string;
     }>;
+    requestPasswordResetOtp(emailOrPhone: string): Promise<{
+        success: boolean;
+        message: string;
+        expiresInSeconds?: number;
+        otpCode?: string;
+    }>;
+    resetPassword(data: {
+        email: string;
+        otp: string;
+        newPassword: string;
+    }): Promise<{
+        success: boolean;
+        message: string;
+        user?: any;
+        accessToken?: string;
+    }>;
     getAtsApplications(params?: {
         jobId?: string;
         tenantId?: string;
