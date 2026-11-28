@@ -371,6 +371,17 @@ export declare class JobPortalSdk {
         message: string;
         demoRequest?: DemoRequestItem;
     }>;
+    submitContactUs(data: {
+        name: string;
+        email: string;
+        phone?: string;
+        subject?: string;
+        message: string;
+    }): Promise<{
+        success: boolean;
+        message: string;
+        inquiryId?: string;
+    }>;
     getAtsApplications(params?: {
         jobId?: string;
         tenantId?: string;

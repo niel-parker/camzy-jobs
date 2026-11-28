@@ -28,6 +28,17 @@ export declare class AuthController {
         message: string;
         demoRequest: import("../admin/entities/demo-request.entity").DemoRequest;
     }>;
+    submitContactUs(body: {
+        name: string;
+        email: string;
+        phone?: string;
+        subject?: string;
+        message: string;
+    }): Promise<{
+        success: boolean;
+        message: string;
+        inquiryId: string;
+    }>;
     registerCandidate(body: any): Promise<{
         accessToken: string;
         user: import("./auth.service").UserDto;

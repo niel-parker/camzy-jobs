@@ -994,6 +994,13 @@ export class JobPortalSdk {
     });
   }
 
+  async submitContactUs(data: { name: string; email: string; phone?: string; subject?: string; message: string }): Promise<{ success: boolean; message: string; inquiryId?: string }> {
+    return this.request<{ success: boolean; message: string; inquiryId?: string }>('/auth/contact-us', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
   // --- Recruiter ATS Applications & Pipeline ---
   async getAtsApplications(
     params?: { jobId?: string; tenantId?: string; candidateId?: string; userId?: string } | string,

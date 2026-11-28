@@ -23,6 +23,7 @@ import {
   Users,
   BarChart3,
   Globe,
+  Loader2,
   Award,
   Check,
   X,
@@ -157,6 +158,7 @@ function EmployerLoginContent() {
   const [talkName, setTalkName] = useState('');
   const [talkPhone, setTalkPhone] = useState('');
   const [talkCompany, setTalkCompany] = useState('');
+  const [isSubmittingTalk, setIsSubmittingTalk] = useState(false);
   const [talkSubmitted, setTalkSubmitted] = useState(false);
 
   // Real-time Work Email Restriction Verification
@@ -1105,6 +1107,7 @@ function EmployerLoginContent() {
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
+                  setIsSubmittingTalk(true);
                   try {
                     await sdk.requestDemo({
                       name: talkName.trim(),
@@ -1115,6 +1118,8 @@ function EmployerLoginContent() {
                     });
                   } catch {
                     // Non-blocking fallback
+                  } finally {
+                    setIsSubmittingTalk(false);
                   }
                   setTalkSubmitted(true);
                 }}
@@ -1155,9 +1160,17 @@ function EmployerLoginContent() {
                 </div>
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-lg bg-[#5e17eb] hover:bg-[#4d0ec5] text-white font-bold text-sm shadow-sm cursor-pointer"
+                  disabled={isSubmittingTalk}
+                  className="w-full py-2.5 rounded-lg bg-[#5e17eb] hover:bg-[#4d0ec5] disabled:opacity-50 text-white font-bold text-sm shadow-sm cursor-pointer flex items-center justify-center space-x-2"
                 >
-                  Request Instant Callback
+                  {isSubmittingTalk ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Requesting Callback...</span>
+                    </>
+                  ) : (
+                    <span>Request Instant Callback</span>
+                  )}
                 </button>
               </form>
             )}

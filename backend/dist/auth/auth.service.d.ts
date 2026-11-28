@@ -99,6 +99,17 @@ export declare class AuthService {
         message: string;
         demoRequest: DemoRequest;
     }>;
+    submitContactUs(body: {
+        name: string;
+        email: string;
+        phone?: string;
+        subject?: string;
+        message: string;
+    }): Promise<{
+        success: boolean;
+        message: string;
+        inquiryId: string;
+    }>;
     registerCandidate(body: {
         fullName: string;
         email: string;

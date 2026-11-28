@@ -792,6 +792,12 @@ class JobPortalSdk {
             body: JSON.stringify(data),
         });
     }
+    async submitContactUs(data) {
+        return this.request('/auth/contact-us', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        });
+    }
     // --- Recruiter ATS Applications & Pipeline ---
     async getAtsApplications(params) {
         let qs = '';

@@ -46,6 +46,12 @@ export class AuthController {
     return await this.authService.requestDemo(body);
   }
 
+  @Post('contact-us')
+  @ApiOperation({ summary: 'Submit general or enterprise contact us inquiry' })
+  async submitContactUs(@Body() body: { name: string; email: string; phone?: string; subject?: string; message: string }) {
+    return await this.authService.submitContactUs(body);
+  }
+
   @Post('register/candidate')
   @ApiOperation({ summary: 'Register new job candidate account into database' })
   async registerCandidate(@Body() body: any) {

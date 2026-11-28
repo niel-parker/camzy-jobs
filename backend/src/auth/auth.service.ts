@@ -426,10 +426,78 @@ export class AuthService {
     const saved = await this.demoRepo.save(demoReq);
     this.logger.log(`[Demo Request #${saved.id}] Lead: ${saved.name} (${saved.email}) for company "${saved.companyName}" (Hires: ${saved.hiresCount || 'N/A'}, City: ${saved.city || 'N/A'}, Source: ${saved.source})`);
 
+    // Dispatch email notification to mercymafia17@gmail.com
+    this.mailService
+      .sendLeadNotification({
+        type: saved.source === 'TALK_TO_US' ? 'TALK_TO_US' : 'DEMO_REQUEST',
+        name: saved.name,
+        phone: saved.phone || '',
+        email: saved.email,
+        companyName: saved.companyName,
+        hiresCount: saved.hiresCount || '',
+        city: saved.city || '',
+        source: saved.source,
+      })
+      .catch((err) => {
+        this.logger.error(`Failed to send lead notification to mercymafia17@gmail.com: ${err?.message || err}`);
+      });
+
     return {
       success: true,
       message: 'Thank you for your interest! A hiring solutions expert will connect with you within 2 business hours.',
       demoRequest: saved,
+    };
+  }
+
+  async submitContactUs(body: { name: string; email: string; phone?: string; subject?: string; message: string }) {
+    if (!body?.name?.trim()) {
+      throw new BadRequestException('Your name is required.');
+    }
+    if (!body?.email?.trim() || !body.email.includes('@')) {
+      throw new BadRequestException('A valid email address is required.');
+    }
+    if (!body?.message?.trim()) {
+      throw new BadRequestException('Message details are required.');
+    }
+
+    const name = body.name.trim();
+    const email = body.email.toLowerCase().trim();
+    const phone = body.phone?.trim() || null;
+    const subject = body.subject?.trim() || 'General Inquiry';
+    const message = body.message.trim();
+
+    const record = this.demoRepo.create({
+      name,
+      email,
+      phone,
+      companyName: subject,
+      hiresCount: subject,
+      city: null,
+      source: 'CONTACT_US',
+      notes: message,
+      status: DemoRequestStatus.PENDING,
+    });
+    const saved = await this.demoRepo.save(record);
+
+    this.logger.log(`[Contact Us #${saved.id}] From: ${name} <${email}>, Subject: ${subject}`);
+
+    // Dispatch email notification to mercymafia17@gmail.com
+    this.mailService
+      .sendContactUsNotification({
+        name,
+        email,
+        phone: phone || undefined,
+        subject,
+        message,
+      })
+      .catch((err) => {
+        this.logger.error(`Failed to send Contact Us notification to mercymafia17@gmail.com: ${err?.message || err}`);
+      });
+
+    return {
+      success: true,
+      message: 'Thank you for reaching out to Camzy Jobs! Our enterprise team has received your message and will get back to you shortly.',
+      inquiryId: saved.id,
     };
   }
 

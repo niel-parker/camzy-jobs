@@ -42,6 +42,9 @@ let AuthController = class AuthController {
     async requestDemo(body) {
         return await this.authService.requestDemo(body);
     }
+    async submitContactUs(body) {
+        return await this.authService.submitContactUs(body);
+    }
     async registerCandidate(body) {
         return await this.authService.registerCandidate(body);
     }
@@ -97,6 +100,14 @@ __decorate([
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", Promise)
 ], AuthController.prototype, "requestDemo", null);
+__decorate([
+    (0, common_1.Post)('contact-us'),
+    (0, swagger_1.ApiOperation)({ summary: 'Submit general or enterprise contact us inquiry' }),
+    __param(0, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "submitContactUs", null);
 __decorate([
     (0, common_1.Post)('register/candidate'),
     (0, swagger_1.ApiOperation)({ summary: 'Register new job candidate account into database' }),

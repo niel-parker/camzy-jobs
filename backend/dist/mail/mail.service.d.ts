@@ -49,4 +49,21 @@ export declare class MailService {
         loginUrl: string;
         tempPassword?: string;
     }): Promise<boolean>;
+    sendContactUsNotification(data: {
+        name: string;
+        email: string;
+        phone?: string;
+        subject: string;
+        message: string;
+    }): Promise<boolean>;
+    sendLeadNotification(data: {
+        type: 'TALK_TO_US' | 'DEMO_REQUEST';
+        name: string;
+        phone: string;
+        email?: string;
+        companyName: string;
+        hiresCount?: string;
+        city?: string;
+        source?: string;
+    }): Promise<boolean>;
 }

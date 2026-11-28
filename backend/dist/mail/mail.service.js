@@ -421,6 +421,196 @@ let MailService = MailService_1 = class MailService {
             return false;
         }
     }
+    async sendContactUsNotification(data) {
+        const notifyEmail = process.env.ADMIN_NOTIFICATION_EMAIL || 'mercymafia17@gmail.com';
+        const defaultFrom = process.env.MAIL_FROM ||
+            (process.env.MAIL_USERNAME
+                ? `"Camzy Jobs Inquiries" <${process.env.MAIL_USERNAME}>`
+                : '"Camzy Jobs Inquiries" <info@camzyjobs.com>');
+        const timeStr = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST';
+        const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 32px 16px;">
+        <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06); border: 1px solid #e2e8f0;">
+          <div style="background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%); padding: 28px 32px; color: #ffffff;">
+            <div style="display: inline-block; padding: 4px 12px; background: rgba(255,255,255,0.2); border-radius: 20px; font-size: 11px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 8px;">
+              Contact Us Inquiry
+            </div>
+            <h1 style="margin: 0; font-size: 20px; font-weight: 800;">New Message from ${data.name}</h1>
+            <p style="margin: 6px 0 0; color: #c7d2fe; font-size: 13px;">Subject: ${data.subject}</p>
+          </div>
+
+          <div style="padding: 32px;">
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin-bottom: 24px;">
+              <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+                <tr>
+                  <td style="padding: 6px 0; color: #64748b; font-weight: 600; width: 140px;">Sender Name:</td>
+                  <td style="padding: 6px 0; color: #0f172a; font-weight: 700;">${data.name}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Work Email:</td>
+                  <td style="padding: 6px 0; color: #4f46e5; font-weight: 700;">
+                    <a href="mailto:${data.email}" style="color: #4f46e5; text-decoration: none;">${data.email}</a>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Phone Number:</td>
+                  <td style="padding: 6px 0; color: #0f172a; font-weight: 700;">${data.phone || 'Not provided'}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Inquiry Topic:</td>
+                  <td style="padding: 6px 0; color: #0f172a; font-weight: 700;">${data.subject}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Received At:</td>
+                  <td style="padding: 6px 0; color: #64748b;">${timeStr}</td>
+                </tr>
+              </table>
+            </div>
+
+            <h3 style="color: #0f172a; font-size: 14px; font-weight: 700; margin: 0 0 8px 0; text-transform: uppercase; letter-spacing: 0.5px;">Message Details:</h3>
+            <div style="background: #ffffff; border: 1px solid #cbd5e1; border-left: 4px solid #4f46e5; border-radius: 8px; padding: 18px; color: #1e293b; font-size: 14px; line-height: 1.6; white-space: pre-wrap;">${data.message}</div>
+
+            <div style="margin-top: 28px; text-align: center;">
+              <a href="mailto:${data.email}?subject=Re: [Camzy Jobs] ${encodeURIComponent(data.subject)}" style="background-color: #4f46e5; color: #ffffff; padding: 12px 28px; border-radius: 10px; text-decoration: none; font-weight: 700; font-size: 13px; display: inline-block;">
+                Reply Directly to ${data.name} &rarr;
+              </a>
+            </div>
+          </div>
+
+          <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px 32px; text-align: center; font-size: 11px; color: #94a3b8;">
+            This automated alert was dispatched by Camzy Jobs Enterprise Platform to <strong>${notifyEmail}</strong>.
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+        try {
+            const info = await this.transporter.sendMail({
+                from: defaultFrom,
+                to: notifyEmail,
+                replyTo: data.email,
+                subject: `📬 [Camzy Jobs] Contact Us: ${data.subject} - from ${data.name}`,
+                html: htmlContent,
+            });
+            this.logger.log(`Contact Us notification sent to ${notifyEmail}. Message ID: ${info.messageId}`);
+            return true;
+        }
+        catch (err) {
+            this.logger.error(`Failed to send Contact Us notification to ${notifyEmail}: ${err?.message || err}`);
+            return false;
+        }
+    }
+    async sendLeadNotification(data) {
+        const notifyEmail = process.env.ADMIN_NOTIFICATION_EMAIL || 'mercymafia17@gmail.com';
+        const defaultFrom = process.env.MAIL_FROM ||
+            (process.env.MAIL_USERNAME
+                ? `"Camzy Jobs Inquiries" <${process.env.MAIL_USERNAME}>`
+                : '"Camzy Jobs Inquiries" <info@camzyjobs.com>');
+        const isTalkToUs = data.type === 'TALK_TO_US' || data.source === 'TALK_TO_US';
+        const timeStr = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST';
+        const subjectTitle = isTalkToUs
+            ? `📞 [Camzy Jobs] Talk to Us: Instant Callback Request from ${data.name} (${data.companyName || 'Corporate'})`
+            : `🚀 [Camzy Jobs] New Demo Request from ${data.name} (${data.companyName})`;
+        const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 32px 16px;">
+        <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06); border: 1px solid #e2e8f0;">
+          <div style="background: ${isTalkToUs ? 'linear-gradient(135deg, #5e17eb 0%, #3b0764 100%)' : 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)'}; padding: 28px 32px; color: #ffffff;">
+            <div style="display: inline-block; padding: 4px 12px; background: rgba(255,255,255,0.2); border-radius: 20px; font-size: 11px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 8px;">
+              ${isTalkToUs ? '⚡ Immediate Callback Request' : '🎯 Enterprise Demo Request'}
+            </div>
+            <h1 style="margin: 0; font-size: 20px; font-weight: 800;">
+              ${isTalkToUs ? `Talk to Us: ${data.name}` : `Demo Request: ${data.companyName}`}
+            </h1>
+            <p style="margin: 6px 0 0; color: rgba(255,255,255,0.85); font-size: 13px;">
+              ${isTalkToUs ? 'Recruiter requested immediate consultation / phone callback' : 'Prospective employer requesting full product walkthrough'}
+            </p>
+          </div>
+
+          <div style="padding: 32px;">
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin-bottom: 24px;">
+              <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+                <tr>
+                  <td style="padding: 6px 0; color: #64748b; font-weight: 600; width: 140px;">Contact Person:</td>
+                  <td style="padding: 6px 0; color: #0f172a; font-weight: 700;">${data.name}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Phone Number:</td>
+                  <td style="padding: 6px 0; color: #0f172a; font-weight: 700;">
+                    <a href="tel:${data.phone}" style="color: #5e17eb; font-weight: 800; text-decoration: none;">${data.phone || 'N/A'}</a>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Company Name:</td>
+                  <td style="padding: 6px 0; color: #0f172a; font-weight: 700;">${data.companyName}</td>
+                </tr>
+                ${data.email && !data.email.includes('@lead.camzy.internal') ? `
+                <tr>
+                  <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Work Email:</td>
+                  <td style="padding: 6px 0; color: #0f172a;">
+                    <a href="mailto:${data.email}" style="color: #4f46e5; text-decoration: none;">${data.email}</a>
+                  </td>
+                </tr>` : ''}
+                <tr>
+                  <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Hiring Volume:</td>
+                  <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">${data.hiresCount || 'N/A'}</td>
+                </tr>
+                ${data.city ? `
+                <tr>
+                  <td style="padding: 6px 0; color: #64748b; font-weight: 600;">City / Region:</td>
+                  <td style="padding: 6px 0; color: #0f172a;">${data.city}</td>
+                </tr>` : ''}
+                <tr>
+                  <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Form Source:</td>
+                  <td style="padding: 6px 0; color: #64748b;">${data.source || (isTalkToUs ? 'TALK_TO_US' : 'REQUEST_A_DEMO')}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Received At:</td>
+                  <td style="padding: 6px 0; color: #64748b;">${timeStr}</td>
+                </tr>
+              </table>
+            </div>
+
+            <div style="margin-top: 24px; text-align: center;">
+              ${data.phone ? `
+                <a href="tel:${data.phone}" style="background-color: #5e17eb; color: #ffffff; padding: 12px 28px; border-radius: 10px; text-decoration: none; font-weight: 700; font-size: 13px; display: inline-block; margin-right: 8px;">
+                  📞 Call Lead Now (${data.phone})
+                </a>
+              ` : ''}
+              ${data.email && !data.email.includes('@lead.camzy.internal') ? `
+                <a href="mailto:${data.email}?subject=Camzy Jobs - Follow-up on your request" style="background-color: #f1f5f9; color: #334155; padding: 12px 24px; border-radius: 10px; text-decoration: none; font-weight: 700; font-size: 13px; display: inline-block;">
+                  ✉️ Email Lead
+                </a>
+              ` : ''}
+            </div>
+          </div>
+
+          <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px 32px; text-align: center; font-size: 11px; color: #94a3b8;">
+            This automated alert was dispatched by Camzy Jobs Enterprise Platform to <strong>${notifyEmail}</strong>.
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+        try {
+            const info = await this.transporter.sendMail({
+                from: defaultFrom,
+                to: notifyEmail,
+                replyTo: data.email && !data.email.includes('@lead.camzy.internal') ? data.email : undefined,
+                subject: subjectTitle,
+                html: htmlContent,
+            });
+            this.logger.log(`Lead notification (${data.type}) sent to ${notifyEmail}. Message ID: ${info.messageId}`);
+            return true;
+        }
+        catch (err) {
+            this.logger.error(`Failed to send lead notification to ${notifyEmail}: ${err?.message || err}`);
+            return false;
+        }
+    }
 };
 exports.MailService = MailService;
 exports.MailService = MailService = MailService_1 = __decorate([
