@@ -472,24 +472,25 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
   } else if (role === 'CANDIDATE') {
     navItems = [
       { label: 'Resume & Profile', href: '/candidate/profile', icon: User },
-      { label: 'Recruiter View', href: '/candidate/profile?view=recruiter', icon: Eye, badge: 'Drawer' },
-      { label: 'Resume (By Camzy)', href: '/candidate/profile?view=resume', icon: FileText, badge: 'PDF' },
-      { label: 'My Applications', href: '/candidate/applications', icon: Briefcase, badge: 'Live' },
+      { label: 'Recruiter View', href: '/candidate/profile?view=recruiter', icon: Eye },
+      { label: 'Resume (By Camzy)', href: '/candidate/profile?view=resume', icon: FileText },
+      { label: 'My Applications', href: '/candidate/applications', icon: Briefcase },
       { label: 'Saved Jobs', href: '/candidate/saved', icon: Bookmark },
       { label: 'Explore All Jobs', href: '/jobs', icon: Search },
     ];
   } else {
     navItems = [
       { label: 'Control Center', href: '/admin/dashboard', icon: LayoutDashboard, section: 'Operations & Access' },
-      { label: 'Camzy Internal Team', href: '/admin/users', icon: ShieldCheck, badge: 'Staff Only', section: 'Operations & Access' },
-      { label: 'Job Seekers & Employers', href: '/admin/profiles', icon: Users, badge: 'Candidates & Cos', section: 'Operations & Access' },
-      { label: 'Demo Requests & Leads', href: '/admin/demo-requests', icon: Headphones, badge: 'Leads', section: 'Operations & Access' },
-      { label: 'Login Activity', href: '/admin/login-activity', icon: Activity, badge: 'Audit Logs', section: 'Operations & Access' },
-      { label: 'Jobs (All Companies)', href: '/admin/jobs', icon: Briefcase, badge: 'Post/View', section: 'Operations & Access' },
+      { label: 'Candidates Directory', href: '/admin/profiles?tab=candidates', icon: Users, section: 'Operations & Access' },
+      { label: 'Employer Users & Companies', href: '/admin/profiles?tab=employers', icon: Building2, section: 'Operations & Access' },
+      { label: 'Camzy Internal Staff', href: '/admin/profiles?tab=admins', icon: ShieldCheck, section: 'Operations & Access' },
+      { label: 'Demo Requests & Leads', href: '/admin/demo-requests', icon: Headphones, section: 'Operations & Access' },
+      { label: 'Login Activity', href: '/admin/login-activity', icon: Activity, section: 'Operations & Access' },
+      { label: 'Jobs (All Companies)', href: '/admin/jobs', icon: Briefcase, section: 'Operations & Access' },
       { label: 'Companies Directory', href: '/admin/tenants', icon: Building2, section: 'Operations & Access' },
 
       { label: 'CMS & Translations', href: '/admin/cms', icon: FileText, section: 'Content & Growth' },
-      { label: 'Govt. Jobs Portal', href: '/admin/govt-jobs', icon: Landmark, badge: 'Sarkari', section: 'Content & Growth' },
+      { label: 'Govt. Jobs Portal', href: '/admin/govt-jobs', icon: Landmark, section: 'Content & Growth' },
       { label: 'Manage Blogs', href: '/admin/blogs', icon: BookOpen, section: 'Content & Growth' },
       { label: 'SEO Meta Manager', href: '/admin/seo', icon: Globe, section: 'Content & Growth' },
       { label: 'FAQs Management', href: '/admin/faqs', icon: HelpCircle, section: 'Content & Growth' },
@@ -497,7 +498,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
         label: 'Email Broadcasting',
         href: '/admin/broadcast',
         icon: Send,
-        badge: '6 Lists',
         section: 'Content & Growth',
         subItems: [
           { label: 'Inactive Users', href: '/admin/broadcast?segment=INACTIVE_USERS', segmentKey: 'INACTIVE_USERS' },
@@ -513,8 +513,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
       { label: 'Manage Locations', href: '/admin/locations', icon: MapPin, section: 'Billing & Locations' },
       { label: 'Payment & Invoices', href: '/admin/transactions', icon: Receipt, section: 'Billing & Locations' },
 
-      { label: 'Master Taxonomies', href: '/admin/taxonomies', icon: Layers, badge: '16 Masters', section: 'Master System Data' },
-      { label: 'Domain Restrictions', href: '/admin/settings?tab=restricted-domains', icon: ShieldAlert, badge: 'Blocklist', section: 'Master System Data' },
+      { label: 'Master Taxonomies', href: '/admin/taxonomies', icon: Layers, section: 'Master System Data' },
+      { label: 'Domain Restrictions', href: '/admin/settings?tab=restricted-domains', icon: ShieldAlert, section: 'Master System Data' },
       { label: 'Global Settings', href: '/admin/settings', icon: Settings, section: 'Master System Data' },
     ];
   }
@@ -559,11 +559,28 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
             const showSection = item.section && (!prevItem || prevItem.section !== item.section);
             const isRecruiterViewItem = item.href.includes('view=recruiter');
             const isResumeItem = item.href.includes('view=resume');
-            const isActive = isRecruiterViewItem
-              ? (typeof window !== 'undefined' && pathname === '/candidate/profile' && window.location.search.includes('view=recruiter'))
-              : isResumeItem
-                ? (typeof window !== 'undefined' && pathname === '/candidate/profile' && window.location.search.includes('view=resume'))
-                : (pathname === item.href && (item.href !== '/candidate/profile' || typeof window === 'undefined' || (!window.location.search.includes('view=recruiter') && !window.location.search.includes('view=resume'))));
+            const isTabItem = item.href.includes('?tab=');
+
+            let isActive = false;
+            if (typeof window !== 'undefined') {
+              if (isRecruiterViewItem) {
+                isActive = pathname === '/candidate/profile' && window.location.search.includes('view=recruiter');
+              } else if (isResumeItem) {
+                isActive = pathname === '/candidate/profile' && window.location.search.includes('view=resume');
+              } else if (isTabItem) {
+                const [targetPath, targetQuery] = item.href.split('?');
+                const targetTab = new URLSearchParams(targetQuery).get('tab');
+                const currentTab = new URLSearchParams(window.location.search).get('tab') || (pathname === '/admin/profiles' ? 'candidates' : '');
+                isActive = (pathname === targetPath && currentTab === targetTab) ||
+                  (item.href.includes('tab=admins') && pathname === '/admin/users');
+              } else if (item.href === '/admin/users') {
+                isActive = pathname === '/admin/users';
+              } else {
+                isActive = pathname === item.href && (item.href !== '/candidate/profile' || (!window.location.search.includes('view=recruiter') && !window.location.search.includes('view=resume')));
+              }
+            } else {
+              isActive = pathname === item.href.split('?')[0];
+            }
 
             const isMenuExpanded = expandedMenus[item.href] ?? (pathname.startsWith(item.href));
 
@@ -594,12 +611,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
                     >
                       <Icon className={`w-5 h-5 flex-shrink-0 ${isActive ? 'text-white' : 'text-indigo-500'}`} />
                       {!isSidebarCollapsed && (
-                        <span className="truncate flex-1">{item.label}</span>
-                      )}
-                      {!isSidebarCollapsed && item.badge && (
-                        <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-500 text-slate-950 uppercase mr-1">
-                          {item.badge}
-                        </span>
+                        <span className="truncate flex-1 text-xs leading-snug">{item.label}</span>
                       )}
                       {!isSidebarCollapsed && (
                         <ChevronDown className={`w-3.5 h-3.5 opacity-70 transition-transform duration-200 ${isMenuExpanded ? 'rotate-180' : ''}`} />
@@ -648,12 +660,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
                   >
                     <Icon className={`w-5 h-5 flex-shrink-0 ${isActive ? 'text-white' : 'text-indigo-500'}`} />
                     {!isSidebarCollapsed && (
-                      <span className="truncate flex-1">{item.label}</span>
-                    )}
-                    {!isSidebarCollapsed && item.badge && (
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-500 text-slate-950 uppercase">
-                        {item.badge}
-                      </span>
+                      <span className="truncate flex-1 text-xs leading-snug">{item.label}</span>
                     )}
                   </Link>
                 )}

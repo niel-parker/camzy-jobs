@@ -25,6 +25,14 @@ function AdminUserProfilesContent() {
     currentTab === 'employers' || currentTab === 'admins' ? currentTab : 'candidates'
   );
 
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam === 'employers' || tabParam === 'admins' || tabParam === 'candidates') {
+      setActiveTab(tabParam as any);
+      setPage(1);
+    }
+  }, [searchParams]);
+
   const [profiles, setProfiles] = useState<AdminUserProfile[]>([]);
   const [companies, setCompanies] = useState<CompanyDirectoryItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
