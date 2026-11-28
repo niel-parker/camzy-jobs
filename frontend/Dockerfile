@@ -12,6 +12,11 @@ RUN cd sdk && npm install && npm run build
 COPY frontend ./frontend
 WORKDIR /app/frontend
 
+ARG NEXT_PUBLIC_API_URL=http://localhost:4000/api/v1
+ARG NEXT_PUBLIC_RAZORPAY_KEY_ID=rzp_test_U2L0ePNOfvdsZr
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_RAZORPAY_KEY_ID=$NEXT_PUBLIC_RAZORPAY_KEY_ID
+
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm install
 RUN npm run build
