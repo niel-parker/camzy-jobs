@@ -2201,6 +2201,7 @@ export class AdminController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
     @Query('status') status?: string,
+    @Query('source') source?: string,
     @Query('search') search?: string,
   ) {
     const pageNum = Math.max(1, parseInt(page || '1', 10) || 1);
@@ -2219,10 +2220,14 @@ export class AdminController {
       qb.andWhere('demo.status = :status', { status });
     }
 
+    if (source && source !== 'ALL') {
+      qb.andWhere('demo.source = :source', { source });
+    }
+
     if (search && search.trim()) {
       const q = `%${search.trim().toLowerCase()}%`;
       qb.andWhere(
-        '(LOWER(demo.name) LIKE :q OR LOWER(demo.email) LIKE :q OR LOWER(demo.companyName) LIKE :q OR LOWER(demo.city) LIKE :q OR demo.phone LIKE :q)',
+        '(LOWER(demo.name) LIKE :q OR LOWER(demo.email) LIKE :q OR LOWER(demo.companyName) LIKE :q OR LOWER(demo.city) LIKE :q OR LOWER(demo.notes) LIKE :q OR demo.phone LIKE :q)',
         { q },
       );
     }
@@ -2252,6 +2257,10 @@ export class AdminController {
     const completed = await this.demoRequestRepo.count({ where: { status: DemoRequestStatus.COMPLETED } });
     const disqualified = await this.demoRequestRepo.count({ where: { status: DemoRequestStatus.DISQUALIFIED } });
 
+    const demoRequests = await this.demoRequestRepo.count({ where: { source: 'REQUEST_A_DEMO' } });
+    const talkToUs = await this.demoRequestRepo.count({ where: { source: 'TALK_TO_US' } });
+    const contactUs = await this.demoRequestRepo.count({ where: { source: 'CONTACT_US' } });
+
     return {
       total,
       pending,
@@ -2259,6 +2268,9 @@ export class AdminController {
       scheduled,
       completed,
       disqualified,
+      demoRequests,
+      talkToUs,
+      contactUs,
     };
   }
 
@@ -2356,6 +2368,30 @@ export class AdminController {
         status: DemoRequestStatus.PENDING,
         notes: 'Looking for verified mobile & email candidate profiles for cloud migrations.',
         createdAt: new Date(Date.now() - 48 * 3600 * 1000), // 2 days ago
+      },
+      {
+        name: 'Sunil Mehta',
+        email: 'sunil.mehta@reliance-retail.com',
+        phone: '+91 98112 33445',
+        companyName: 'Bulk Hiring & API Integration Inquiry',
+        hiresCount: 'Bulk Hiring & API Integration Inquiry',
+        city: 'Mumbai, Maharashtra',
+        source: 'CONTACT_US',
+        status: DemoRequestStatus.PENDING,
+        notes: 'Hello Camzy team, We are exploring automated ATS integration and bulk posting options for our regional retail stores across India. Please connect our talent acquisition lead with your technical solutions team.',
+        createdAt: new Date(Date.now() - 45 * 60 * 1000), // 45 mins ago
+      },
+      {
+        name: 'Deepika Rao',
+        email: 'deepika.rao@techcraft.in',
+        phone: '+91 97401 22334',
+        companyName: 'Custom Enterprise Plan & GST Billing',
+        hiresCount: 'Custom Enterprise Plan & GST Billing',
+        city: 'Bengaluru, Karnataka',
+        source: 'CONTACT_US',
+        status: DemoRequestStatus.CONTACTED,
+        notes: 'We need corporate GST invoice billing with annual PO terms for 15 recruiter seats. Kindly provide GST quotation and payment modes supported.',
+        createdAt: new Date(Date.now() - 5 * 3600 * 1000), // 5 hrs ago
       },
     ];
 

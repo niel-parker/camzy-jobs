@@ -342,7 +342,7 @@ export declare class AdminController {
     clearLoginActivities(days?: string): Promise<{
         message: string;
     }>;
-    getDemoRequests(page?: string, limit?: string, status?: string, search?: string): Promise<{
+    getDemoRequests(page?: string, limit?: string, status?: string, source?: string, search?: string): Promise<{
         data: DemoRequest[];
         total: number;
         page: number;
@@ -356,6 +356,9 @@ export declare class AdminController {
         scheduled: number;
         completed: number;
         disqualified: number;
+        demoRequests: number;
+        talkToUs: number;
+        contactUs: number;
     }>;
     updateDemoRequestStatus(id: string, body: {
         status: DemoRequestStatus;

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, Suspense } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { DashboardLayout } from '../../../components/DashboardLayout';
 import {
   Headphones,
@@ -18,17 +19,16 @@ import {
   User,
   MapPin,
   Briefcase,
-  ExternalLink,
   ChevronRight,
-  Filter,
   RefreshCw,
-  Plus,
   Trash2,
   MessageSquare,
   TrendingUp,
   X,
-  FileText,
   Send,
+  PhoneCall,
+  Inbox,
+  HelpCircle,
 } from 'lucide-react';
 import { useTheme } from '../../../context/ThemeContext';
 import { DemoRequestItem, DemoRequestStatus, DemoRequestStats } from '@job-portal/sdk';
@@ -74,15 +74,26 @@ const STATUS_CONFIG: Record<
   },
 };
 
-export default function AdminDemoRequestsPage() {
+type InboundSourceType = 'ALL' | 'REQUEST_A_DEMO' | 'TALK_TO_US' | 'CONTACT_US';
+
+function AdminDemoRequestsContent() {
   const { sdk, theme } = useTheme();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+
+  const initialSource = (searchParams.get('source') as InboundSourceType) || 'ALL';
+  const [sourceFilter, setSourceFilter] = useState<InboundSourceType>(
+    ['ALL', 'REQUEST_A_DEMO', 'TALK_TO_US', 'CONTACT_US'].includes(initialSource)
+      ? initialSource
+      : 'ALL'
+  );
 
   const [requests, setRequests] = useState<DemoRequestItem[]>([]);
   const [stats, setStats] = useState<DemoRequestStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Filters & Pagination
+  // Status Filter & Pagination
   const [activeTab, setActiveTab] = useState<'ALL' | DemoRequestStatus>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -98,7 +109,22 @@ export default function AdminDemoRequestsPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const fetchLeads = async (page = 1, showRefreshSpinner = false) => {
+  // Sync with searchParams
+  useEffect(() => {
+    const s = searchParams.get('source') as InboundSourceType;
+    if (s && ['ALL', 'REQUEST_A_DEMO', 'TALK_TO_US', 'CONTACT_US'].includes(s)) {
+      setSourceFilter(s);
+    } else if (!s) {
+      setSourceFilter('ALL');
+    }
+  }, [searchParams]);
+
+  const fetchLeads = async (
+    page = 1,
+    showRefreshSpinner = false,
+    src = sourceFilter,
+    st = activeTab
+  ) => {
     if (showRefreshSpinner) setRefreshing(true);
     else setLoading(true);
 
@@ -107,7 +133,8 @@ export default function AdminDemoRequestsPage() {
         sdk.getDemoRequests({
           page,
           limit: 25,
-          status: activeTab === 'ALL' ? undefined : activeTab,
+          status: st === 'ALL' ? undefined : st,
+          source: src === 'ALL' ? undefined : src,
           search: searchQuery.trim() || undefined,
         }),
         sdk.getDemoRequestStats().catch(() => null),
@@ -123,7 +150,7 @@ export default function AdminDemoRequestsPage() {
         setStats(statsRes);
       }
     } catch (err) {
-      console.error('Failed to load demo requests:', err);
+      console.error('Failed to load inquiries and demo requests:', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -131,8 +158,18 @@ export default function AdminDemoRequestsPage() {
   };
 
   useEffect(() => {
-    fetchLeads(1);
-  }, [activeTab]);
+    fetchLeads(1, false, sourceFilter, activeTab);
+  }, [sourceFilter, activeTab]);
+
+  const handleSourceTabClick = (src: InboundSourceType) => {
+    setSourceFilter(src);
+    setCurrentPage(1);
+    if (src === 'ALL') {
+      router.push('/admin/demo-requests');
+    } else {
+      router.push(`/admin/demo-requests?source=${src}`);
+    }
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -157,9 +194,7 @@ export default function AdminDemoRequestsPage() {
       });
       setSelectedLead(updated);
       setUpdateMsg('Lead status and notes successfully updated!');
-      // Update item in local list
       setRequests((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
-      // Refresh stats
       sdk.getDemoRequestStats().then(setStats).catch(() => {});
       setTimeout(() => setUpdateMsg(null), 3000);
     } catch (err: any) {
@@ -178,7 +213,7 @@ export default function AdminDemoRequestsPage() {
       setDeleteId(null);
       sdk.getDemoRequestStats().then(setStats).catch(() => {});
     } catch (err: any) {
-      alert(err.message || 'Failed to delete demo request');
+      alert(err.message || 'Failed to delete request');
     } finally {
       setIsDeleting(false);
     }
@@ -210,6 +245,32 @@ export default function AdminDemoRequestsPage() {
     }
   };
 
+  // Helper for source badge
+  const renderSourceBadge = (source: string) => {
+    if (source === 'CONTACT_US') {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+          <MessageSquare className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+          Contact Us
+        </span>
+      );
+    }
+    if (source === 'TALK_TO_US') {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+          <PhoneCall className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+          Talk to Us (Callback)
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+        <Headphones className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
+        Demo Request
+      </span>
+    );
+  };
+
   return (
     <DashboardLayout role="SUPER_ADMIN">
       <div className="space-y-6 max-w-7xl mx-auto pb-12">
@@ -221,17 +282,17 @@ export default function AdminDemoRequestsPage() {
                 className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold shadow-md"
                 style={{ backgroundColor: theme.primaryColor }}
               >
-                <Headphones className="w-5 h-5" />
+                <Inbox className="w-5 h-5" />
               </div>
               <div>
                 <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-                  Employer Demo Requests & Leads
+                  Inbound Inquiries & Leads
                   <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-purple-100 text-[#5e17eb] dark:bg-purple-950 dark:text-purple-300">
-                    Inbound Pipeline
+                    Live Portal
                   </span>
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                  Review and follow up on demo inquiries, consultation requests, and hiring leads submitted by employers
+                  Review and follow up on Contact Us inquiries, Talk to Us instant callbacks, and Employer Demo Requests
                 </p>
               </div>
             </div>
@@ -262,106 +323,155 @@ export default function AdminDemoRequestsPage() {
         {/* 4 TOP KPI STATS CARDS */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Total Inquiries */}
-          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div
+            onClick={() => handleSourceTabClick('ALL')}
+            className={`bg-white dark:bg-slate-900 p-5 rounded-2xl border shadow-sm cursor-pointer transition-all ${
+              sourceFilter === 'ALL'
+                ? 'border-indigo-600 ring-2 ring-indigo-500/20'
+                : 'border-slate-200 dark:border-slate-800 hover:border-slate-300'
+            }`}
+          >
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                Total Inbound Leads
+                All Inbound Leads
               </span>
               <div className="w-8 h-8 rounded-lg bg-purple-100 dark:bg-purple-950/50 text-[#5e17eb] flex items-center justify-center">
-                <Building2 className="w-4 h-4" />
+                <Inbox className="w-4 h-4" />
               </div>
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-3xl font-black text-slate-900 dark:text-white">
-                {stats?.total ?? requests.length}
+                {stats?.total ?? 0}
               </span>
               <span className="text-xs text-slate-500">all sources</span>
             </div>
           </div>
 
-          {/* Pending Follow-up */}
-          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider">
-                Pending Action
-              </span>
-              <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-950/50 text-amber-600 flex items-center justify-center">
-                <Clock className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-3xl font-black text-amber-600 dark:text-amber-400">
-                {stats?.pending ?? requests.filter((r) => r.status === 'PENDING').length}
-              </span>
-              <span className="text-xs text-amber-600/80">needs 2h SLA</span>
-            </div>
-          </div>
-
-          {/* Demos Scheduled */}
-          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          {/* Demo Requests */}
+          <div
+            onClick={() => handleSourceTabClick('REQUEST_A_DEMO')}
+            className={`bg-white dark:bg-slate-900 p-5 rounded-2xl border shadow-sm cursor-pointer transition-all ${
+              sourceFilter === 'REQUEST_A_DEMO'
+                ? 'border-indigo-600 ring-2 ring-indigo-500/20'
+                : 'border-slate-200 dark:border-slate-800 hover:border-slate-300'
+            }`}
+          >
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
-                Demos Scheduled
+                Demo Requests
               </span>
               <div className="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-950/50 text-indigo-600 flex items-center justify-center">
-                <Calendar className="w-4 h-4" />
+                <Headphones className="w-4 h-4" />
               </div>
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-3xl font-black text-indigo-600 dark:text-indigo-400">
-                {stats?.scheduled ?? requests.filter((r) => r.status === 'SCHEDULED').length}
+                {stats?.demoRequests ?? 0}
               </span>
-              <span className="text-xs text-indigo-500">pipeline active</span>
+              <span className="text-xs text-indigo-500">enterprise demo</span>
             </div>
           </div>
 
-          {/* Converted / Won */}
-          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          {/* Talk to Us (Callbacks) */}
+          <div
+            onClick={() => handleSourceTabClick('TALK_TO_US')}
+            className={`bg-white dark:bg-slate-900 p-5 rounded-2xl border shadow-sm cursor-pointer transition-all ${
+              sourceFilter === 'TALK_TO_US'
+                ? 'border-amber-500 ring-2 ring-amber-500/20'
+                : 'border-slate-200 dark:border-slate-800 hover:border-slate-300'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider">
+                Talk to Us (Callbacks)
+              </span>
+              <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-950/50 text-amber-600 flex items-center justify-center">
+                <PhoneCall className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-3xl font-black text-amber-600 dark:text-amber-400">
+                {stats?.talkToUs ?? 0}
+              </span>
+              <span className="text-xs text-amber-600/80">instant callback</span>
+            </div>
+          </div>
+
+          {/* Contact Us Messages */}
+          <div
+            onClick={() => handleSourceTabClick('CONTACT_US')}
+            className={`bg-white dark:bg-slate-900 p-5 rounded-2xl border shadow-sm cursor-pointer transition-all ${
+              sourceFilter === 'CONTACT_US'
+                ? 'border-emerald-600 ring-2 ring-emerald-500/20'
+                : 'border-slate-200 dark:border-slate-800 hover:border-slate-300'
+            }`}
+          >
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-                Converted / Won
+                Contact Us Messages
               </span>
               <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600 flex items-center justify-center">
-                <TrendingUp className="w-4 h-4" />
+                <MessageSquare className="w-4 h-4" />
               </div>
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-3xl font-black text-emerald-600 dark:text-emerald-400">
-                {stats?.completed ?? requests.filter((r) => r.status === 'COMPLETED').length}
+                {stats?.contactUs ?? 0}
               </span>
-              <span className="text-xs text-emerald-600/80">paid clients</span>
+              <span className="text-xs text-emerald-600/80">inquiry form</span>
             </div>
           </div>
         </div>
 
-        {/* SEARCH & STATUS TABS FILTER BAR */}
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
-          {/* Status Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0 scrollbar-none">
+        {/* PRIMARY SOURCE NAVIGATION TABS */}
+        <div className="bg-white dark:bg-slate-900 p-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between gap-2 overflow-x-auto">
+          <div className="flex items-center gap-2">
             {[
-              { key: 'ALL', label: 'All Leads', count: stats?.total },
-              { key: 'PENDING', label: 'Pending', count: stats?.pending },
-              { key: 'CONTACTED', label: 'Contacted', count: stats?.contacted },
-              { key: 'SCHEDULED', label: 'Scheduled', count: stats?.scheduled },
-              { key: 'COMPLETED', label: 'Converted', count: stats?.completed },
-              { key: 'DISQUALIFIED', label: 'Disqualified', count: stats?.disqualified },
+              {
+                key: 'ALL' as InboundSourceType,
+                label: 'All Inquiries',
+                icon: Inbox,
+                count: stats?.total,
+              },
+              {
+                key: 'REQUEST_A_DEMO' as InboundSourceType,
+                label: 'Demo Requests',
+                icon: Headphones,
+                count: stats?.demoRequests,
+              },
+              {
+                key: 'TALK_TO_US' as InboundSourceType,
+                label: 'Talk to Us (Callbacks)',
+                icon: PhoneCall,
+                count: stats?.talkToUs,
+              },
+              {
+                key: 'CONTACT_US' as InboundSourceType,
+                label: 'Contact Us Messages',
+                icon: MessageSquare,
+                count: stats?.contactUs,
+              },
             ].map((tab) => {
-              const isActive = activeTab === tab.key;
+              const Icon = tab.icon;
+              const isActive = sourceFilter === tab.key;
               return (
                 <button
                   key={tab.key}
-                  onClick={() => setActiveTab(tab.key as any)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
+                  onClick={() => handleSourceTabClick(tab.key)}
+                  className={`px-4 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
                     isActive
-                      ? 'bg-purple-600 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60'
                   }`}
                 >
-                  {tab.label}
+                  <Icon className="w-4 h-4" />
+                  <span>{tab.label}</span>
                   {typeof tab.count === 'number' && (
                     <span
-                      className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                        isActive ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                      className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                        isActive
+                          ? 'bg-white/20 text-white'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                       }`}
                     >
                       {tab.count}
@@ -371,38 +481,70 @@ export default function AdminDemoRequestsPage() {
               );
             })}
           </div>
+        </div>
+
+        {/* SECONDARY FILTER BAR: STATUS TABS & SEARCH */}
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+          {/* Status Tabs */}
+          <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0 scrollbar-none">
+            {[
+              { key: 'ALL', label: 'All Statuses' },
+              { key: 'PENDING', label: 'Pending Action' },
+              { key: 'CONTACTED', label: 'Contacted' },
+              { key: 'SCHEDULED', label: 'Demo Scheduled' },
+              { key: 'COMPLETED', label: 'Converted' },
+              { key: 'DISQUALIFIED', label: 'Disqualified' },
+            ].map((tab) => {
+              const isActive = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  onClick={() => setActiveTab(tab.key as any)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
+                    isActive
+                      ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
 
           {/* Search Box */}
-          <form onSubmit={handleSearchSubmit} className="relative w-full sm:w-72">
+          <form onSubmit={handleSearchSubmit} className="relative w-full sm:w-80">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search company, recruiter, city..."
-              className="w-full pl-9 pr-3 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+              placeholder="Search sender, company, email, or message..."
+              className="w-full pl-9 pr-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </form>
         </div>
 
-        {/* DEMO REQUESTS TABLE */}
+        {/* INQUIRIES & DEMO REQUESTS TABLE */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
           {loading ? (
             <div className="py-20 flex flex-col items-center justify-center space-y-3">
-              <Loader2 className="w-8 h-8 text-purple-600 animate-spin" />
-              <p className="text-xs text-slate-500 font-semibold">Loading employer demo requests...</p>
+              <Loader2 className="w-8 h-8 text-indigo-600 animate-spin" />
+              <p className="text-xs text-slate-500 font-semibold">Loading inquiries & requests...</p>
             </div>
           ) : requests.length === 0 ? (
             <div className="py-16 text-center space-y-4">
-              <div className="w-14 h-14 rounded-2xl bg-purple-50 dark:bg-purple-950/40 text-[#5e17eb] flex items-center justify-center mx-auto">
-                <Headphones className="w-7 h-7" />
+              <div className="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 flex items-center justify-center mx-auto">
+                <Inbox className="w-7 h-7" />
               </div>
               <div className="space-y-1">
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">No Demo Requests Found</h3>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  No {sourceFilter === 'CONTACT_US' ? 'Contact Us Messages' : sourceFilter === 'TALK_TO_US' ? 'Talk to Us Callbacks' : sourceFilter === 'REQUEST_A_DEMO' ? 'Demo Requests' : 'Inquiries'} Found
+                </h3>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto">
                   {searchQuery
-                    ? `No leads matched your search query "${searchQuery}".`
-                    : 'No inbound employer demo requests have been recorded yet.'}
+                    ? `No records matched your search query "${searchQuery}".`
+                    : 'No inbound inquiries have been submitted under this category yet.'}
                 </p>
               </div>
               <button
@@ -411,7 +553,7 @@ export default function AdminDemoRequestsPage() {
                 style={{ backgroundColor: theme.primaryColor }}
               >
                 <Sparkles className="w-4 h-4" />
-                Populate Demo Requests Data
+                Populate Sample Inquiries Data
               </button>
             </div>
           ) : (
@@ -419,27 +561,37 @@ export default function AdminDemoRequestsPage() {
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[10px]">
                   <tr>
-                    <th className="py-3 px-4">Contact / Recruiter</th>
-                    <th className="py-3 px-4">Company & Location</th>
-                    <th className="py-3 px-4">Hiring Need</th>
-                    <th className="py-3 px-4">Contact Channels</th>
+                    <th className="py-3 px-4">Sender / Lead</th>
+                    <th className="py-3 px-4">Channel & Source</th>
+                    <th className="py-3 px-4">Company / Subject</th>
+                    <th className="py-3 px-4">Hiring Need / Message Excerpt</th>
+                    <th className="py-3 px-4">Contact Info</th>
                     <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Submitted At</th>
+                    <th className="py-3 px-4">Received At</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {requests.map((req) => {
                     const statusConf = STATUS_CONFIG[req.status] || STATUS_CONFIG.PENDING;
+                    const isContactUs = req.source === 'CONTACT_US';
+                    const isTalkToUs = req.source === 'TALK_TO_US';
+
                     return (
                       <tr
                         key={req.id}
                         className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                       >
-                        {/* Contact / Recruiter Name */}
+                        {/* Sender / Lead Name */}
                         <td className="py-3.5 px-4">
                           <div className="flex items-center space-x-2.5">
-                            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-purple-500 to-indigo-600 text-white font-bold text-xs flex items-center justify-center uppercase shadow-xs flex-shrink-0">
+                            <div className={`w-8 h-8 rounded-full text-white font-bold text-xs flex items-center justify-center uppercase shadow-xs flex-shrink-0 ${
+                              isContactUs
+                                ? 'bg-gradient-to-tr from-emerald-500 to-teal-600'
+                                : isTalkToUs
+                                ? 'bg-gradient-to-tr from-amber-500 to-orange-600'
+                                : 'bg-gradient-to-tr from-indigo-500 to-purple-600'
+                            }`}>
                               {req.name ? req.name.slice(0, 2) : 'EM'}
                             </div>
                             <div className="min-w-0">
@@ -453,44 +605,68 @@ export default function AdminDemoRequestsPage() {
                           </div>
                         </td>
 
-                        {/* Company & Location */}
+                        {/* Inbound Source Badge */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          {renderSourceBadge(req.source)}
+                        </td>
+
+                        {/* Company / Subject */}
                         <td className="py-3.5 px-4">
-                          <div className="space-y-0.5">
-                            <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                              <Building2 className="w-3.5 h-3.5 text-purple-500 flex-shrink-0" />
-                              <span className="truncate max-w-[180px]">{req.companyName}</span>
-                            </span>
-                            {req.city && (
-                              <span className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                                <MapPin className="w-3 h-3 text-slate-400" />
-                                {req.city}
+                          <div className="space-y-0.5 max-w-[200px]">
+                            {isContactUs ? (
+                              <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 truncate">
+                                <HelpCircle className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
+                                <span className="truncate">{req.companyName || 'General Inquiry'}</span>
                               </span>
+                            ) : (
+                              <>
+                                <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 truncate">
+                                  <Building2 className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />
+                                  <span className="truncate">{req.companyName}</span>
+                                </span>
+                                {req.city && (
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                                    <MapPin className="w-3 h-3 text-slate-400" />
+                                    {req.city}
+                                  </span>
+                                )}
+                              </>
                             )}
-                            <span className="inline-block text-[9px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                              {req.source === 'TALK_TO_US' ? 'Instant Callback' : 'Request Demo Tab'}
-                            </span>
                           </div>
                         </td>
 
-                        {/* Hiring Need */}
-                        <td className="py-3.5 px-4">
-                          <span className="inline-flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-300">
-                            <Briefcase className="w-3 h-3 text-slate-400" />
-                            {req.hiresCount || '1 - 5 hires / mo'}
-                          </span>
+                        {/* Hiring Need / Message Excerpt */}
+                        <td className="py-3.5 px-4 max-w-[240px]">
+                          {isContactUs ? (
+                            <div className="bg-slate-50 dark:bg-slate-800/50 p-2 rounded-lg border border-slate-200 dark:border-slate-700/60">
+                              <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 italic">
+                                &ldquo;{req.notes || 'No message body provided'}&rdquo;
+                              </p>
+                            </div>
+                          ) : isTalkToUs ? (
+                            <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-400 text-xs">
+                              <PhoneCall className="w-3 h-3 text-amber-500" />
+                              Urgent Callback: {req.hiresCount || 'Instant Contact'}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-300">
+                              <Briefcase className="w-3 h-3 text-slate-400" />
+                              {req.hiresCount || '1 - 5 hires / mo'}
+                            </span>
+                          )}
                         </td>
 
-                        {/* Contact Channels (Work Email & Phone) */}
+                        {/* Contact Channels (Email & Phone) */}
                         <td className="py-3.5 px-4">
                           <div className="space-y-1">
                             {req.email && (
                               <a
                                 href={`mailto:${req.email}`}
-                                className="text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1 text-[11px] font-medium"
+                                className="text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 text-[11px] font-medium"
                                 title="Click to email"
                               >
                                 <Mail className="w-3 h-3" />
-                                <span className="truncate max-w-[170px]">{req.email}</span>
+                                <span className="truncate max-w-[150px]">{req.email}</span>
                               </a>
                             )}
                             {req.phone && (
@@ -507,7 +683,7 @@ export default function AdminDemoRequestsPage() {
                         </td>
 
                         {/* Status Badge */}
-                        <td className="py-3.5 px-4">
+                        <td className="py-3.5 px-4 whitespace-nowrap">
                           <span
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${statusConf.bg} ${statusConf.text} ${statusConf.border}`}
                           >
@@ -517,16 +693,16 @@ export default function AdminDemoRequestsPage() {
                         </td>
 
                         {/* Submitted Date */}
-                        <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400 text-[11px]">
+                        <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400 text-[11px] whitespace-nowrap">
                           {formatDate(req.createdAt)}
                         </td>
 
                         {/* Action Buttons */}
-                        <td className="py-3.5 px-4 text-right">
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               onClick={() => handleOpenLead(req)}
-                              className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/50 border border-purple-200 dark:border-purple-800/50 transition-all cursor-pointer flex items-center gap-1"
+                              className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/50 transition-all cursor-pointer flex items-center gap-1"
                             >
                               Manage
                               <ChevronRight className="w-3.5 h-3.5" />
@@ -549,22 +725,41 @@ export default function AdminDemoRequestsPage() {
           )}
         </div>
 
-        {/* MODAL: LEAD DETAIL & STATUS UPDATE DRAWER */}
+        {/* MODAL: INQUIRY / LEAD DETAIL & STATUS UPDATE DRAWER */}
         {selectedLead && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
             <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
               {/* Modal Top Header */}
-              <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-slate-900 dark:to-slate-900">
+              <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-indigo-50 via-purple-50 to-slate-50 dark:from-slate-900 dark:to-slate-900">
                 <div className="flex items-center space-x-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#5e17eb] text-white flex items-center justify-center shadow-md">
-                    <Headphones className="w-5 h-5" />
+                  <div className={`w-10 h-10 rounded-xl text-white flex items-center justify-center shadow-md ${
+                    selectedLead.source === 'CONTACT_US'
+                      ? 'bg-emerald-600'
+                      : selectedLead.source === 'TALK_TO_US'
+                      ? 'bg-amber-600'
+                      : 'bg-indigo-600'
+                  }`}>
+                    {selectedLead.source === 'CONTACT_US' ? (
+                      <MessageSquare className="w-5 h-5" />
+                    ) : selectedLead.source === 'TALK_TO_US' ? (
+                      <PhoneCall className="w-5 h-5" />
+                    ) : (
+                      <Headphones className="w-5 h-5" />
+                    )}
                   </div>
                   <div>
-                    <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
-                      Lead Details & Follow-up
-                    </h3>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
+                        {selectedLead.source === 'CONTACT_US'
+                          ? 'Contact Us Inquiry'
+                          : selectedLead.source === 'TALK_TO_US'
+                          ? 'Talk to Us Callback'
+                          : 'Enterprise Demo Request'}
+                      </h3>
+                      {renderSourceBadge(selectedLead.source)}
+                    </div>
                     <p className="text-xs text-slate-500">
-                      ID: {selectedLead.id} • Submitted {formatDate(selectedLead.createdAt)}
+                      ID: {selectedLead.id} • Received {formatDate(selectedLead.createdAt)}
                     </p>
                   </div>
                 </div>
@@ -586,35 +781,53 @@ export default function AdminDemoRequestsPage() {
                   </div>
                 )}
 
-                {/* Company & Contact Card */}
+                {/* If Contact Us: Dedicated Message Box */}
+                {selectedLead.source === 'CONTACT_US' && (
+                  <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-extrabold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
+                        Inquiry Subject: {selectedLead.companyName || 'General Inquiry'}
+                      </span>
+                      <span className="text-[10px] text-emerald-700/80 dark:text-emerald-400 font-medium">
+                        Sent from /contact
+                      </span>
+                    </div>
+                    <div className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-emerald-100 dark:border-emerald-900/40 text-xs text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap shadow-2xs">
+                      {selectedLead.notes || 'No message details provided.'}
+                    </div>
+                  </div>
+                )}
+
+                {/* Contact & Company Details Card */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                      Recruiter / Contact Person
+                      Sender / Contact Person
                     </span>
                     <span className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5 mt-0.5">
-                      <User className="w-4 h-4 text-purple-600" />
+                      <User className="w-4 h-4 text-indigo-600" />
                       {selectedLead.name}
                     </span>
                   </div>
 
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                      Company Name
+                      {selectedLead.source === 'CONTACT_US' ? 'Subject / Topic' : 'Company Name'}
                     </span>
                     <span className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5 mt-0.5">
-                      <Building2 className="w-4 h-4 text-purple-600" />
+                      <Building2 className="w-4 h-4 text-indigo-600" />
                       {selectedLead.companyName}
                     </span>
                   </div>
 
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                      Official Work Email
+                      Work Email Address
                     </span>
                     <a
                       href={`mailto:${selectedLead.email}`}
-                      className="text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1.5 mt-0.5"
+                      className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1.5 mt-0.5"
                     >
                       <Mail className="w-3.5 h-3.5" />
                       {selectedLead.email}
@@ -638,36 +851,42 @@ export default function AdminDemoRequestsPage() {
                     )}
                   </div>
 
-                  <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                      Monthly Hiring Need
-                    </span>
-                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 mt-0.5 block">
-                      {selectedLead.hiresCount || 'N/A'}
-                    </span>
-                  </div>
+                  {selectedLead.source !== 'CONTACT_US' && (
+                    <>
+                      <div>
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                          Monthly Hiring Need
+                        </span>
+                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 mt-0.5 block">
+                          {selectedLead.hiresCount || 'N/A'}
+                        </span>
+                      </div>
 
-                  <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                      City / Location
-                    </span>
-                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 mt-0.5 block">
-                      {selectedLead.city || 'Pan-India / Remote'}
-                    </span>
-                  </div>
+                      <div>
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                          City / Location
+                        </span>
+                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 mt-0.5 block">
+                          {selectedLead.city || 'Pan-India / Remote'}
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
 
-                {/* Direct Action Buttons */}
+                {/* Direct Email / Call Buttons */}
                 <div className="flex gap-2.5">
                   {selectedLead.email && (
                     <a
-                      href={`mailto:${selectedLead.email}?subject=Camzy%20Jobs%20Platform%20Demo%20for%20${encodeURIComponent(
-                        selectedLead.companyName
-                      )}&body=Hi%20${encodeURIComponent(selectedLead.name)},%0A%0AThank%20you%20for%20requesting%20a%20demo%20of%20Camzy%20Jobs.%20We%20would%20love%20to%20walk%20you%20through%20our%20AI-powered%20talent%20search%20and%20recruiter%20tools.`}
-                      className="flex-1 py-2 px-3 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-purple-100 transition-all cursor-pointer"
+                      href={`mailto:${selectedLead.email}?subject=${encodeURIComponent(
+                        selectedLead.source === 'CONTACT_US'
+                          ? `Re: ${selectedLead.companyName || 'Camzy Jobs Inquiry'}`
+                          : `Camzy Jobs: Follow-up for ${selectedLead.companyName}`
+                      )}&body=Hi%20${encodeURIComponent(selectedLead.name)},%0A%0AThank%20you%20for%20connecting%20with%20Camzy%20Jobs.`}
+                      className="flex-1 py-2 px-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-indigo-100 transition-all cursor-pointer"
                     >
                       <Send className="w-3.5 h-3.5" />
-                      Email Recruiter
+                      Reply by Email
                     </a>
                   )}
                   {selectedLead.phone && (
@@ -697,7 +916,7 @@ export default function AdminDemoRequestsPage() {
                           onClick={() => setNewStatus(st)}
                           className={`p-2.5 rounded-xl border text-xs font-bold text-left transition-all cursor-pointer flex items-center justify-between ${
                             isSel
-                              ? `${conf.bg} ${conf.text} ${conf.border} ring-2 ring-purple-500/20`
+                              ? `${conf.bg} ${conf.text} ${conf.border} ring-2 ring-indigo-500/20`
                               : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50'
                           }`}
                         >
@@ -715,18 +934,22 @@ export default function AdminDemoRequestsPage() {
                 {/* Internal Follow-up Notes */}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
-                    <MessageSquare className="w-3.5 h-3.5 text-purple-600" />
-                    Internal Sales & Demo Notes
+                    <MessageSquare className="w-3.5 h-3.5 text-indigo-600" />
+                    Internal Admin & Resolution Notes
                   </label>
                   <textarea
                     rows={4}
                     value={leadNotes}
                     onChange={(e) => setLeadNotes(e.target.value)}
-                    placeholder="Log recruiter conversation notes, demo schedule link, quotation details, or special requirements..."
-                    className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500/20 leading-relaxed"
+                    placeholder={
+                      selectedLead.source === 'CONTACT_US'
+                        ? 'Log internal notes about resolution or communication with this contact...'
+                        : 'Log conversation notes, callback summary, demo link, or quotation details...'
+                    }
+                    className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 leading-relaxed"
                   />
                   <p className="text-[10px] text-slate-400 mt-1">
-                    Visible only to Super Admins and Enterprise Growth managers.
+                    Internal notes are private and visible only to Super Admins.
                   </p>
                 </div>
               </div>
@@ -769,9 +992,9 @@ export default function AdminDemoRequestsPage() {
                 <Trash2 className="w-6 h-6" />
               </div>
               <div className="text-center space-y-1">
-                <h3 className="font-bold text-slate-900 dark:text-white">Delete Demo Request?</h3>
+                <h3 className="font-bold text-slate-900 dark:text-white">Delete Inbound Record?</h3>
                 <p className="text-xs text-slate-500">
-                  This action cannot be undone. Are you sure you want to remove this lead record?
+                  This action cannot be undone. Are you sure you want to remove this record?
                 </p>
               </div>
               <div className="flex gap-2">
@@ -794,5 +1017,22 @@ export default function AdminDemoRequestsPage() {
         )}
       </div>
     </DashboardLayout>
+  );
+}
+
+export default function AdminDemoRequestsPage() {
+  return (
+    <Suspense
+      fallback={
+        <DashboardLayout role="SUPER_ADMIN">
+          <div className="py-20 flex flex-col items-center justify-center space-y-3">
+            <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+            <p className="text-xs font-semibold text-slate-500">Loading inquiries & leads...</p>
+          </div>
+        </DashboardLayout>
+      }
+    >
+      <AdminDemoRequestsContent />
+    </Suspense>
   );
 }

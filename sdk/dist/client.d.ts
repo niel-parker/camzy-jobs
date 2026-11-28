@@ -427,6 +427,7 @@ export declare class JobPortalSdk {
         page?: number;
         limit?: number;
         status?: string;
+        source?: string;
         search?: string;
     }): Promise<PaginatedDemoRequests>;
     getDemoRequestStats(): Promise<DemoRequestStats>;

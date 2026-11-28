@@ -1842,7 +1842,7 @@ let AdminController = class AdminController {
         }
         return { message: 'Pruned historical login activities, retaining recent 50 records.' };
     }
-    async getDemoRequests(page, limit, status, search) {
+    async getDemoRequests(page, limit, status, source, search) {
         const pageNum = Math.max(1, parseInt(page || '1', 10) || 1);
         const limitNum = Math.min(100, Math.max(1, parseInt(limit || '25', 10) || 25));
         const skip = (pageNum - 1) * limitNum;
@@ -1854,9 +1854,12 @@ let AdminController = class AdminController {
         if (status && status !== 'ALL') {
             qb.andWhere('demo.status = :status', { status });
         }
+        if (source && source !== 'ALL') {
+            qb.andWhere('demo.source = :source', { source });
+        }
         if (search && search.trim()) {
             const q = `%${search.trim().toLowerCase()}%`;
-            qb.andWhere('(LOWER(demo.name) LIKE :q OR LOWER(demo.email) LIKE :q OR LOWER(demo.companyName) LIKE :q OR LOWER(demo.city) LIKE :q OR demo.phone LIKE :q)', { q });
+            qb.andWhere('(LOWER(demo.name) LIKE :q OR LOWER(demo.email) LIKE :q OR LOWER(demo.companyName) LIKE :q OR LOWER(demo.city) LIKE :q OR LOWER(demo.notes) LIKE :q OR demo.phone LIKE :q)', { q });
         }
         qb.orderBy('demo.createdAt', 'DESC')
             .skip(skip)
@@ -1877,6 +1880,9 @@ let AdminController = class AdminController {
         const scheduled = await this.demoRequestRepo.count({ where: { status: demo_request_entity_1.DemoRequestStatus.SCHEDULED } });
         const completed = await this.demoRequestRepo.count({ where: { status: demo_request_entity_1.DemoRequestStatus.COMPLETED } });
         const disqualified = await this.demoRequestRepo.count({ where: { status: demo_request_entity_1.DemoRequestStatus.DISQUALIFIED } });
+        const demoRequests = await this.demoRequestRepo.count({ where: { source: 'REQUEST_A_DEMO' } });
+        const talkToUs = await this.demoRequestRepo.count({ where: { source: 'TALK_TO_US' } });
+        const contactUs = await this.demoRequestRepo.count({ where: { source: 'CONTACT_US' } });
         return {
             total,
             pending,
@@ -1884,6 +1890,9 @@ let AdminController = class AdminController {
             scheduled,
             completed,
             disqualified,
+            demoRequests,
+            talkToUs,
+            contactUs,
         };
     }
     async updateDemoRequestStatus(id, body) {
@@ -1967,6 +1976,30 @@ let AdminController = class AdminController {
                 status: demo_request_entity_1.DemoRequestStatus.PENDING,
                 notes: 'Looking for verified mobile & email candidate profiles for cloud migrations.',
                 createdAt: new Date(Date.now() - 48 * 3600 * 1000),
+            },
+            {
+                name: 'Sunil Mehta',
+                email: 'sunil.mehta@reliance-retail.com',
+                phone: '+91 98112 33445',
+                companyName: 'Bulk Hiring & API Integration Inquiry',
+                hiresCount: 'Bulk Hiring & API Integration Inquiry',
+                city: 'Mumbai, Maharashtra',
+                source: 'CONTACT_US',
+                status: demo_request_entity_1.DemoRequestStatus.PENDING,
+                notes: 'Hello Camzy team, We are exploring automated ATS integration and bulk posting options for our regional retail stores across India. Please connect our talent acquisition lead with your technical solutions team.',
+                createdAt: new Date(Date.now() - 45 * 60 * 1000),
+            },
+            {
+                name: 'Deepika Rao',
+                email: 'deepika.rao@techcraft.in',
+                phone: '+91 97401 22334',
+                companyName: 'Custom Enterprise Plan & GST Billing',
+                hiresCount: 'Custom Enterprise Plan & GST Billing',
+                city: 'Bengaluru, Karnataka',
+                source: 'CONTACT_US',
+                status: demo_request_entity_1.DemoRequestStatus.CONTACTED,
+                notes: 'We need corporate GST invoice billing with annual PO terms for 15 recruiter seats. Kindly provide GST quotation and payment modes supported.',
+                createdAt: new Date(Date.now() - 5 * 3600 * 1000),
             },
         ];
         let count = 0;
@@ -3384,9 +3417,10 @@ __decorate([
     __param(0, (0, common_1.Query)('page')),
     __param(1, (0, common_1.Query)('limit')),
     __param(2, (0, common_1.Query)('status')),
-    __param(3, (0, common_1.Query)('search')),
+    __param(3, (0, common_1.Query)('source')),
+    __param(4, (0, common_1.Query)('search')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, String, String, String]),
+    __metadata("design:paramtypes", [String, String, String, String, String]),
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "getDemoRequests", null);
 __decorate([

@@ -159,7 +159,7 @@ export default function SuperAdminDashboardPage() {
               className="px-3.5 py-2 rounded-xl bg-purple-50 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-xs font-bold hover:bg-purple-100 dark:hover:bg-purple-900/50 transition-all flex items-center gap-1.5"
             >
               <Headphones className="w-3.5 h-3.5" />
-              Demo Requests
+              Inquiries & Leads
               {metrics?.pendingDemoRequests ? (
                 <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-black">
                   {metrics.pendingDemoRequests}
@@ -284,13 +284,13 @@ export default function SuperAdminDashboardPage() {
             </div>
             <div>
               <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                Inbound Employer Demo Requests & Leads
+                Inbound Inquiries, Callbacks & Leads
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300">
-                  Live Pipeline
+                  Contact Us • Talk to Us • Demo Requests
                 </span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {metrics?.totalDemoRequests ?? 0} total leads captured • {metrics?.pendingDemoRequests ?? 0} pending follow-up
+                {metrics?.totalDemoRequests ?? 0} total inquiries captured • {metrics?.pendingDemoRequests ?? 0} pending follow-up
               </p>
             </div>
           </div>
@@ -298,7 +298,7 @@ export default function SuperAdminDashboardPage() {
             href="/admin/demo-requests"
             className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#5e17eb] hover:bg-[#4d0ec5] text-white shadow-sm transition-all"
           >
-            Review Leads Pipeline <ArrowRight className="w-3.5 h-3.5" />
+            Review Inbound Pipeline <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 

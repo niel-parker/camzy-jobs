@@ -9,7 +9,7 @@ import {
   ShieldCheck, Palette, Bell, Search, ChevronLeft, ChevronRight,
   LogOut, User, Building2, Plus, Sparkles, UserCheck, Lock, LogIn, ChevronDown, Eye, Download,
   Globe, BookOpen, HelpCircle, Send, CreditCard, Receipt, MapPin, Layers, ShieldAlert, Activity, Landmark,
-  Mail, Phone, CheckCircle2, AlertCircle, Loader2, Headphones
+  Mail, Phone, CheckCircle2, AlertCircle, Loader2, Headphones, PhoneCall, MessageSquare
 } from 'lucide-react';
 import { SuperAdminThemeCustomizer } from './SuperAdminThemeCustomizer';
 import { resolveMediaUrl } from '../utils/media';
@@ -484,7 +484,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
       { label: 'Candidates Directory', href: '/admin/profiles?tab=candidates', icon: Users, section: 'Operations & Access' },
       { label: 'Employer Users & Companies', href: '/admin/profiles?tab=employers', icon: Building2, section: 'Operations & Access' },
       { label: 'Camzy Internal Staff', href: '/admin/profiles?tab=admins', icon: ShieldCheck, section: 'Operations & Access' },
-      { label: 'Demo Requests & Leads', href: '/admin/demo-requests', icon: Headphones, section: 'Operations & Access' },
+      { label: 'Demo Requests', href: '/admin/demo-requests?source=REQUEST_A_DEMO', icon: Headphones, section: 'Operations & Access' },
+      { label: 'Talk to Us (Callbacks)', href: '/admin/demo-requests?source=TALK_TO_US', icon: PhoneCall, section: 'Operations & Access' },
+      { label: 'Contact Us Messages', href: '/admin/demo-requests?source=CONTACT_US', icon: MessageSquare, section: 'Operations & Access' },
       { label: 'Login Activity', href: '/admin/login-activity', icon: Activity, section: 'Operations & Access' },
       { label: 'Jobs (All Companies)', href: '/admin/jobs', icon: Briefcase, section: 'Operations & Access' },
       { label: 'Companies Directory', href: '/admin/tenants', icon: Building2, section: 'Operations & Access' },
@@ -560,6 +562,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
             const isRecruiterViewItem = item.href.includes('view=recruiter');
             const isResumeItem = item.href.includes('view=resume');
             const isTabItem = item.href.includes('?tab=');
+            const isSourceItem = item.href.includes('?source=');
 
             let isActive = false;
             if (typeof window !== 'undefined') {
@@ -573,6 +576,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
                 const currentTab = new URLSearchParams(window.location.search).get('tab') || (pathname === '/admin/profiles' ? 'candidates' : '');
                 isActive = (pathname === targetPath && currentTab === targetTab) ||
                   (item.href.includes('tab=admins') && pathname === '/admin/users');
+              } else if (isSourceItem) {
+                const [targetPath, targetQuery] = item.href.split('?');
+                const targetSource = new URLSearchParams(targetQuery).get('source');
+                const currentSource = new URLSearchParams(window.location.search).get('source') || (pathname === '/admin/demo-requests' ? 'REQUEST_A_DEMO' : '');
+                isActive = pathname === targetPath && currentSource === targetSource;
+              } else if (item.href === '/admin/demo-requests') {
+                const currentSource = new URLSearchParams(window.location.search).get('source');
+                isActive = pathname === '/admin/demo-requests' && (!currentSource || currentSource === 'ALL');
               } else if (item.href === '/admin/users') {
                 isActive = pathname === '/admin/users';
               } else {

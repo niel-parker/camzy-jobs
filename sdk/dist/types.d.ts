@@ -579,6 +579,9 @@ export interface DemoRequestStats {
     scheduled: number;
     completed: number;
     disqualified: number;
+    demoRequests?: number;
+    talkToUs?: number;
+    contactUs?: number;
 }
 export interface PaginatedDemoRequests {
     data: DemoRequestItem[];

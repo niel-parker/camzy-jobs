@@ -882,6 +882,8 @@ class JobPortalSdk {
             sp.append('limit', String(params.limit));
         if (params?.status)
             sp.append('status', params.status);
+        if (params?.source)
+            sp.append('source', params.source);
         if (params?.search)
             sp.append('search', params.search);
         const qs = sp.toString() ? `?${sp.toString()}` : '';
