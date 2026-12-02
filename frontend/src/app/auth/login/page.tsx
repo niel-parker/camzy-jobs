@@ -283,14 +283,14 @@ export default function LoginPage() {
                     <input
                       type="text"
                       required
-                      placeholder="e.g. alex@example.com or +1234567890"
+                      placeholder="e.g. 9876543210 or alex@example.com"
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
                       className="w-full pl-10 pr-4 py-3 rounded-xl border theme-border theme-input theme-text text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-all"
                     />
                   </div>
                   <p className="text-[11px] theme-muted mt-1.5">
-                    Enter your email to receive a 6-digit OTP code. If your account exists, you will be logged in; otherwise a candidate account is created instantly.
+                    Enter your 10-digit mobile number (SMS OTP) or email address to receive a 6-digit OTP code. If your account exists, you will be logged in; otherwise a candidate account is created instantly.
                   </p>
                 </div>
 
@@ -306,7 +306,8 @@ export default function LoginPage() {
             ) : (
               <form onSubmit={handleVerifyOtp} className="space-y-4">
                 <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-indigo-700 dark:text-indigo-300">
-                  OTP sent to <strong>{identifier}</strong>. Check your inbox!
+                  OTP sent to <strong>{identifier}</strong>.{' '}
+                  {identifier.includes('@') ? 'Check your email inbox!' : 'Check your mobile SMS messages!'}
                   {demoOtp && (
                     <div className="mt-1.5 font-mono text-[11px] text-indigo-600 dark:text-indigo-400">
                       Code: <span className="font-bold underline tracking-widest">{demoOtp}</span> (or 123456)

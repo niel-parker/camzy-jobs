@@ -48,6 +48,9 @@ services:
       MAIL_PASSWORD: ${MAIL_PASSWORD}
       MAIL_FROM: ${MAIL_FROM}
       ADMIN_NOTIFICATION_EMAIL: ${ADMIN_NOTIFICATION_EMAIL:-mercymafia17@gmail.com}
+      SMS_API_URL: ${SMS_API_URL:-https://www.mysmsapp.in/api/push.json}
+      SMS_API_KEY: ${SMS_API_KEY:-681607a6eb18b}
+      SMS_SENDER_ID: ${SMS_SENDER_ID:-CMZJOB}
     volumes:
       - uploads_data:/app/backend/uploads
     depends_on:

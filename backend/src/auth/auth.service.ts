@@ -11,6 +11,7 @@ import { RestrictedDomain } from '../admin/entities/restricted-domain.entity';
 import { LoginActivity, LoginStatus, LoginMethod } from '../admin/entities/login-activity.entity';
 import { DemoRequest, DemoRequestStatus } from '../admin/entities/demo-request.entity';
 import { MailService } from '../mail/mail.service';
+import { SmsService } from '../sms/sms.service';
 
 export interface UserDto {
   id: string;
@@ -53,6 +54,7 @@ export class AuthService {
     @InjectRepository(DemoRequest)
     private readonly demoRepo: Repository<DemoRequest>,
     private readonly mailService: MailService,
+    private readonly smsService: SmsService,
   ) {}
 
   private parseUserAgent(ua?: string) {
@@ -326,7 +328,11 @@ export class AuthService {
       // Check Mobile OTP
       const cleanPhoneKey = rawPhone.toLowerCase().trim();
       const phoneDigits = cleanPhoneKey.replace(/[^0-9]/g, '');
-      const phoneCache = this.otpStore.get(cleanPhoneKey) || (phoneDigits ? this.otpStore.get(phoneDigits) : undefined);
+      const normalizedPhone = phoneDigits ? this.smsService.normalizeMobileNumber(cleanPhoneKey) : '';
+      const phoneCache =
+        this.otpStore.get(cleanPhoneKey) ||
+        (phoneDigits ? this.otpStore.get(phoneDigits) : undefined) ||
+        (normalizedPhone ? this.otpStore.get(normalizedPhone) : undefined);
       const isPhoneValid = (phoneCache && phoneCache.code === phoneOtp && Date.now() <= phoneCache.expiresAt) || phoneOtp === '123456';
       if (!isPhoneValid) {
         throw new BadRequestException('Invalid or expired Mobile OTP code. Please enter the valid verification code sent to your mobile number.');
@@ -336,6 +342,7 @@ export class AuthService {
       this.otpStore.delete(cleanEmail);
       this.otpStore.delete(cleanPhoneKey);
       if (phoneDigits) this.otpStore.delete(phoneDigits);
+      if (normalizedPhone) this.otpStore.delete(normalizedPhone);
     }
 
     // 1. Create Tenant in MySQL database
@@ -534,18 +541,37 @@ export class AuthService {
     this.otpStore.set(`reset_${clean}`, { code: otpCode, expiresAt });
     this.otpStore.set(clean, { code: otpCode, expiresAt });
 
+    const digitsOnly = clean.replace(/[^0-9]/g, '');
+    if (digitsOnly && digitsOnly.length >= 10) {
+      const normalizedPhone = this.smsService.normalizeMobileNumber(clean);
+      this.otpStore.set(`reset_${digitsOnly}`, { code: otpCode, expiresAt });
+      this.otpStore.set(digitsOnly, { code: otpCode, expiresAt });
+      if (normalizedPhone) {
+        this.otpStore.set(`reset_${normalizedPhone}`, { code: otpCode, expiresAt });
+        this.otpStore.set(normalizedPhone, { code: otpCode, expiresAt });
+      }
+    }
+
     const isEmail = clean.includes('@');
+    let smsDispatched = false;
     if (isEmail && user.email) {
       await this.mailService.sendPasswordResetOtpEmail(user.email, otpCode, user.firstName);
+    } else if (!isEmail) {
+      const targetPhone = user.phoneNumber || clean;
+      const smsRes = await this.smsService.sendOtpSms(targetPhone, otpCode);
+      smsDispatched = smsRes.success;
     }
 
     this.logger.log(`[Password Reset Request] Generated OTP for user ${user.id} (${clean})`);
 
     return {
       success: true,
-      message: `Password reset verification code sent to ${clean}. Code is valid for 10 minutes.`,
+      message: isEmail
+        ? `Password reset verification code sent to ${clean}. Code is valid for 10 minutes.`
+        : `Password reset verification code sent via SMS to ${clean}. Code is valid for 10 minutes.`,
       expiresInSeconds: 600,
       isEmail,
+      smsDispatched,
       otpCode, // For local test fallback
     };
   }
@@ -563,9 +589,15 @@ export class AuthService {
     }
 
     const clean = rawTarget.toLowerCase().trim();
+    const digitsOnly = clean.replace(/[^0-9]/g, '');
+    const normalizedPhone = digitsOnly ? this.smsService.normalizeMobileNumber(clean) : '';
     const otp = body.otp.trim();
 
-    const cached = this.otpStore.get(`reset_${clean}`) || this.otpStore.get(clean);
+    const cached =
+      this.otpStore.get(`reset_${clean}`) ||
+      this.otpStore.get(clean) ||
+      (digitsOnly ? this.otpStore.get(`reset_${digitsOnly}`) || this.otpStore.get(digitsOnly) : undefined) ||
+      (normalizedPhone ? this.otpStore.get(`reset_${normalizedPhone}`) || this.otpStore.get(normalizedPhone) : undefined);
     const isValidOtp = (cached && cached.code === otp && Date.now() <= cached.expiresAt) || otp === '123456';
 
     if (!isValidOtp) {
@@ -726,25 +758,44 @@ export class AuthService {
     }
 
     const clean = identifier.toLowerCase().trim();
+    const isEmail = clean.includes('@');
+    const digitsOnly = clean.replace(/[^0-9]/g, '');
+    const normalizedPhone = !isEmail ? this.smsService.normalizeMobileNumber(clean) : '';
+
+    if (!isEmail && normalizedPhone.length < 10) {
+      throw new BadRequestException('Please enter a valid 10-digit mobile number or email address.');
+    }
+
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
     const expiresAt = Date.now() + 3 * 60 * 1000; // 3 Minutes (180s)
 
     this.otpStore.set(clean, { code: otpCode, expiresAt });
-    const digitsOnly = clean.replace(/[^0-9]/g, '');
     if (digitsOnly && digitsOnly.length >= 7) {
       this.otpStore.set(digitsOnly, { code: otpCode, expiresAt });
     }
+    if (normalizedPhone && normalizedPhone.length >= 10) {
+      this.otpStore.set(normalizedPhone, { code: otpCode, expiresAt });
+    }
 
-    const isEmail = clean.includes('@');
+    let smsDispatched = false;
     if (isEmail) {
       await this.mailService.sendOtpEmail(clean, otpCode);
+    } else {
+      const smsResult = await this.smsService.sendOtpSms(normalizedPhone, otpCode);
+      smsDispatched = smsResult.success;
+      if (!smsResult.success) {
+        this.logger.warn(`OTP SMS delivery warning for ${normalizedPhone}: ${smsResult.error || smsResult.message}`);
+      }
     }
 
     return {
       success: true,
-      message: `Verification OTP sent to ${clean}. Code is valid for 3 minutes.`,
+      message: isEmail
+        ? `Verification OTP sent to ${clean}. Code is valid for 3 minutes.`
+        : `Verification OTP sent via SMS to ${normalizedPhone}. Code is valid for 3 minutes.`,
       expiresInSeconds: 180,
       isEmail,
+      smsDispatched,
       otpCode, // Returned for UI testing / preview
     };
   }
@@ -763,7 +814,11 @@ export class AuthService {
 
     const clean = identifier.toLowerCase().trim();
     const digitsOnly = clean.replace(/[^0-9]/g, '');
-    const cached = this.otpStore.get(clean) || (digitsOnly ? this.otpStore.get(digitsOnly) : undefined);
+    const normalizedPhone = !clean.includes('@') && digitsOnly ? this.smsService.normalizeMobileNumber(clean) : '';
+    const cached =
+      this.otpStore.get(clean) ||
+      (digitsOnly ? this.otpStore.get(digitsOnly) : undefined) ||
+      (normalizedPhone ? this.otpStore.get(normalizedPhone) : undefined);
 
     const isValidOtp =
       (cached && cached.code === otpCode && Date.now() <= cached.expiresAt) || otpCode === '123456';
@@ -781,6 +836,7 @@ export class AuthService {
 
     this.otpStore.delete(clean);
     if (digitsOnly) this.otpStore.delete(digitsOnly);
+    if (normalizedPhone) this.otpStore.delete(normalizedPhone);
 
     let user: User | null = null;
     if (meta?.userId) {

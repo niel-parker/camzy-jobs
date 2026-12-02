@@ -13,6 +13,7 @@ export declare class JobPortalSdk {
         message: string;
         expiresInSeconds: number;
         isEmail: boolean;
+        smsDispatched?: boolean;
         otpCode?: string;
     }>;
     verifyOtp(identifier: string, otp: string, userId?: string): Promise<AuthResponse>;

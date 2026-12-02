@@ -42,6 +42,7 @@ const govt_exam_calendar_entity_1 = require("./admin/entities/govt-exam-calendar
 const govt_commission_portal_entity_1 = require("./admin/entities/govt-commission-portal.entity");
 const demo_request_entity_1 = require("./admin/entities/demo-request.entity");
 const mail_module_1 = require("./mail/mail.module");
+const sms_module_1 = require("./sms/sms.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
@@ -94,6 +95,7 @@ exports.AppModule = AppModule = __decorate([
             theme_module_1.ThemeModule,
             admin_module_1.AdminModule,
             mail_module_1.MailModule,
+            sms_module_1.SmsModule,
         ],
     })
 ], AppModule);

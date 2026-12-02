@@ -8,6 +8,7 @@ import { RestrictedDomain } from '../admin/entities/restricted-domain.entity';
 import { LoginActivity, LoginStatus, LoginMethod } from '../admin/entities/login-activity.entity';
 import { DemoRequest } from '../admin/entities/demo-request.entity';
 import { MailService } from '../mail/mail.service';
+import { SmsService } from '../sms/sms.service';
 export interface UserDto {
     id: string;
     email: string;
@@ -35,9 +36,10 @@ export declare class AuthService {
     private readonly activityRepo;
     private readonly demoRepo;
     private readonly mailService;
+    private readonly smsService;
     private readonly logger;
     private otpStore;
-    constructor(userRepo: Repository<User>, tenantRepo: Repository<Tenant>, candidateRepo: Repository<Candidate>, subRepo: Repository<TenantSubscription>, planRepo: Repository<SubscriptionPlan>, domainRepo: Repository<RestrictedDomain>, activityRepo: Repository<LoginActivity>, demoRepo: Repository<DemoRequest>, mailService: MailService);
+    constructor(userRepo: Repository<User>, tenantRepo: Repository<Tenant>, candidateRepo: Repository<Candidate>, subRepo: Repository<TenantSubscription>, planRepo: Repository<SubscriptionPlan>, domainRepo: Repository<RestrictedDomain>, activityRepo: Repository<LoginActivity>, demoRepo: Repository<DemoRequest>, mailService: MailService, smsService: SmsService);
     private parseUserAgent;
     recordLoginActivity(data: {
         email: string;
@@ -115,6 +117,7 @@ export declare class AuthService {
         message: string;
         expiresInSeconds: number;
         isEmail: boolean;
+        smsDispatched: boolean;
         otpCode: string;
     }>;
     resetPassword(body: {
@@ -146,6 +149,7 @@ export declare class AuthService {
         message: string;
         expiresInSeconds: number;
         isEmail: boolean;
+        smsDispatched: boolean;
         otpCode: string;
     }>;
     verifyOtp(identifier: string, otpCode: string, meta?: {

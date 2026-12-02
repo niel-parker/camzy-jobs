@@ -48,6 +48,7 @@ export declare class AuthController {
         message: string;
         expiresInSeconds: number;
         isEmail: boolean;
+        smsDispatched: boolean;
         otpCode: string;
     }>;
     resetPassword(body: {
@@ -74,6 +75,7 @@ export declare class AuthController {
         message: string;
         expiresInSeconds: number;
         isEmail: boolean;
+        smsDispatched: boolean;
         otpCode: string;
     }>;
     verifyOtp(body: {

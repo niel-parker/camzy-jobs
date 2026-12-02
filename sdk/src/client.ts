@@ -117,7 +117,7 @@ export class JobPortalSdk {
     return data;
   }
 
-  async requestOtp(identifier: string): Promise<{ success: boolean; message: string; expiresInSeconds: number; isEmail: boolean; otpCode?: string }> {
+  async requestOtp(identifier: string): Promise<{ success: boolean; message: string; expiresInSeconds: number; isEmail: boolean; smsDispatched?: boolean; otpCode?: string }> {
     return this.request('/auth/request-otp', {
       method: 'POST',
       body: JSON.stringify({ identifier }),

@@ -35,6 +35,7 @@ import { GovtCommissionPortal } from './admin/entities/govt-commission-portal.en
 import { DemoRequest } from './admin/entities/demo-request.entity';
 
 import { MailModule } from './mail/mail.module';
+import { SmsModule } from './sms/sms.module';
 
 @Module({
   imports: [
@@ -84,6 +85,7 @@ import { MailModule } from './mail/mail.module';
     ThemeModule,
     AdminModule,
     MailModule,
+    SmsModule,
   ],
 })
 export class AppModule {}
