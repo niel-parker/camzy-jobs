@@ -5,6 +5,8 @@ export declare class MailService {
     private transporter;
     constructor(appConfigService: AppConfigService);
     private initTransporter;
+    private escapeHtml;
+    private getFromAddress;
     verifyConnection(): Promise<{
         success: boolean;
         message: string;

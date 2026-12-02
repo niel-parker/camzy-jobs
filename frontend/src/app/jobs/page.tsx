@@ -21,11 +21,13 @@ import {
   RotateCcw,
   Award,
   Loader2,
+  Share2,
 } from 'lucide-react';
 import { SearchableSelect } from '../../components/SearchableSelect';
 import { useTheme } from '../../context/ThemeContext';
 import { LocationSearchDropdown } from '../../components/LocationSearchDropdown';
 import { MultiSkillSearchInput } from '../../components/MultiSkillSearchInput';
+import { ShareJobModal } from '../../components/ShareJobModal';
 import { ExperienceRangeItem } from '@job-portal/sdk';
 import { resolveMediaUrl } from '../../utils/media';
 
@@ -116,6 +118,7 @@ function JobDirectoryContent() {
   // Bookmark Saved & Candidate Profile State
   const [savedJobsMap, setSavedJobsMap] = useState<Record<string, boolean>>({});
   const [candidateProfile, setCandidateProfile] = useState<any>(null);
+  const [shareModalJob, setShareModalJob] = useState<{ id: string; title: string; companyName?: string } | null>(null);
 
   // Dynamic Jobs List
   const [jobsList, setJobsList] = useState<JobItem[]>([]);
@@ -985,14 +988,31 @@ function JobDirectoryContent() {
 
                   {/* Actions */}
                   <div className="flex sm:flex-col items-center sm:items-end justify-between gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 theme-border">
-                    <button
-                      onClick={() => toggleBookmark(job.id)}
-                      className={`p-2 rounded-lg border theme-border transition-all ${savedJobsMap[job.id] ? 'text-amber-500 bg-amber-500/10' : 'theme-muted hover:theme-text'
-                        }`}
-                      title="Save Job"
-                    >
-                      <Bookmark className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShareModalJob({
+                            id: job.id,
+                            title: job.title,
+                            companyName: job.companyName,
+                          })
+                        }
+                        className="p-2 rounded-lg border theme-border theme-muted hover:text-indigo-500 hover:border-indigo-500/40 transition-all cursor-pointer"
+                        title="Share Job via Email"
+                      >
+                        <Share2 className="h-4 w-4" />
+                      </button>
+
+                      <button
+                        onClick={() => toggleBookmark(job.id)}
+                        className={`p-2 rounded-lg border theme-border transition-all cursor-pointer ${savedJobsMap[job.id] ? 'text-amber-500 bg-amber-500/10' : 'theme-muted hover:theme-text'
+                          }`}
+                        title="Save Job"
+                      >
+                        <Bookmark className="h-4 w-4" />
+                      </button>
+                    </div>
 
                     <button
                       onClick={() => handleApplyClick(job.id)}
@@ -1046,6 +1066,12 @@ function JobDirectoryContent() {
           )}
         </div>
       </div>
+
+      <ShareJobModal
+        isOpen={Boolean(shareModalJob)}
+        onClose={() => setShareModalJob(null)}
+        job={shareModalJob}
+      />
     </div>
   );
 }

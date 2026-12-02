@@ -6,6 +6,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useTheme } from '../../../context/ThemeContext';
 import { JobListing } from '@job-portal/sdk';
 import { resolveMediaUrl } from '../../../utils/media';
+import { ShareJobModal } from '../../../components/ShareJobModal';
 import { 
   Building2, MapPin, IndianRupee, ArrowLeft, CheckCircle2, ShieldCheck, 
   AlertCircle, Loader2, Sparkles, FileText, Send, User, Upload, Clock, X, ChevronRight, AlertTriangle, Briefcase, Check, Share2, Mail, Gift, Bookmark, Search
@@ -33,11 +34,6 @@ export default function JobDetailPage() {
 
   // Share Job Modal State
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
-  const [shareFriendEmail, setShareFriendEmail] = useState('');
-  const [shareSenderName, setShareSenderName] = useState(user ? `${user.firstName} ${user.lastName}` : '');
-  const [shareMessage, setShareMessage] = useState('');
-  const [shareLoading, setShareLoading] = useState(false);
-  const [shareSuccess, setShareSuccess] = useState<string | null>(null);
 
   // Candidate Profile & Resume Completeness State
   const [candidateProfile, setCandidateProfile] = useState<{
@@ -228,37 +224,6 @@ export default function JobDetailPage() {
 
     // Open CamzyJobs internal apply modal
     setIsModalOpen(true);
-  };
-
-  const handleSendShareJob = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!job || !shareFriendEmail) return;
-    setShareLoading(true);
-    setShareSuccess(null);
-
-    try {
-      const jobUrl = typeof window !== 'undefined' ? window.location.href : `https://jobs.camzytech.com/jobs/${job.id}`;
-      const res = await sdk.shareJob({
-        toEmail: shareFriendEmail,
-        senderName: shareSenderName || (user ? `${user.firstName} ${user.lastName}` : 'A friend'),
-        jobTitle: job.title,
-        companyName: job.companyName,
-        jobUrl,
-        personalNote: shareMessage,
-      });
-
-      setShareSuccess(res.message || 'Job recommendation sent successfully!');
-      setTimeout(() => {
-        setIsShareModalOpen(false);
-        setShareSuccess(null);
-        setShareFriendEmail('');
-        setShareMessage('');
-      }, 2000);
-    } catch (err: any) {
-      setShareSuccess(err.message || 'Failed to dispatch email.');
-    } finally {
-      setShareLoading(false);
-    }
   };
 
   const handleSaveInlineProfile = async () => {
@@ -581,82 +546,11 @@ export default function JobDetailPage() {
       </div>
 
       {/* SHARE JOB MODAL (Email to Friend) */}
-      {isShareModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 md:p-6 overflow-y-auto">
-          <div className="relative w-full max-w-md max-h-[90vh] my-auto flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95">
-            <div className="flex-shrink-0 p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-              <h3 className="text-base font-extrabold theme-text flex items-center gap-2 min-w-0 truncate">
-                <Share2 className="w-5 h-5 text-indigo-500 flex-shrink-0" /> Share Job with a Friend
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsShareModalOpen(false)}
-                className="flex-shrink-0 p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                aria-label="Close modal"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-              {shareSuccess && (
-                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
-                  {shareSuccess}
-                </div>
-              )}
-
-              <form onSubmit={handleSendShareJob} className="space-y-4 text-xs">
-                <div>
-                  <label className="block font-bold theme-text mb-1">Friend&apos;s Email Address *</label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-3 h-4 w-4 theme-muted" />
-                    <input
-                      type="email"
-                      required
-                      placeholder="friend@example.com"
-                      value={shareFriendEmail}
-                      onChange={(e) => setShareFriendEmail(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl border theme-border theme-surface theme-text focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-bold theme-text mb-1">Your Name</label>
-                  <input
-                    type="text"
-                    value={shareSenderName}
-                    onChange={(e) => setShareSenderName(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border theme-border theme-surface theme-text focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold theme-text mb-1">Personal Message / Note (Optional)</label>
-                  <textarea
-                    rows={2}
-                    placeholder="Hey, check out this job opening at Camzy Jobs!"
-                    value={shareMessage}
-                    onChange={(e) => setShareMessage(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border theme-border theme-surface theme-text focus:outline-none"
-                  />
-                </div>
-
-                <div className="pt-2">
-                  <button
-                    type="submit"
-                    disabled={shareLoading || !shareFriendEmail}
-                    className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    {shareLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                    Send Job Email
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
+      <ShareJobModal
+        isOpen={isShareModalOpen}
+        onClose={() => setIsShareModalOpen(false)}
+        job={job ? { id: job.id, title: job.title, companyName: job.companyName } : null}
+      />
 
       {/* CAMZYJOBS QUICK APPLY MODAL */}
       {isModalOpen && user && (

@@ -940,11 +940,18 @@ let AuthService = AuthService_1 = class AuthService {
         };
     }
     async sendJobShareEmail(body) {
-        if (!body.toEmail || !body.jobTitle) {
-            throw new common_1.BadRequestException('Recipient email address and job details are required.');
+        const cleanEmail = (body.toEmail || '').trim();
+        if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+            throw new common_1.BadRequestException('Please enter a valid recipient email address.');
         }
-        const sent = await this.mailService.sendJobShareEmail(body.toEmail, body.senderName || 'A friend', body.jobTitle, body.companyName || 'Camzy Jobs Employer', body.jobUrl, body.personalNote);
-        return { success: sent, message: sent ? 'Job recommendation sent successfully!' : 'Failed to send email.' };
+        if (!body.jobTitle) {
+            throw new common_1.BadRequestException('Job details are required.');
+        }
+        const sent = await this.mailService.sendJobShareEmail(cleanEmail, body.senderName?.trim() || 'A friend', body.jobTitle, body.companyName?.trim() || 'Camzy Jobs Employer', body.jobUrl, body.personalNote);
+        if (!sent) {
+            throw new common_1.BadRequestException('Failed to dispatch job email via SMTP. Please verify SMTP settings or try again.');
+        }
+        return { success: true, message: `Job recommendation sent successfully to ${cleanEmail}!` };
     }
     async mapToDto(u) {
         let candidateId = undefined;

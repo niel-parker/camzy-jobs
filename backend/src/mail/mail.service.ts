@@ -23,9 +23,13 @@ export class MailService {
     }
 
     this.transporter = nodemailer.createTransport({
+      pool: true,
+      maxConnections: 5,
+      maxMessages: 100,
       host,
       port,
       secure: isSecure, // true for 465, false for 587
+      name: process.env.MAIL_EHLO_DOMAIN || 'camzyjobs.com',
       auth: user && pass ? { user, pass } : undefined,
       tls: {
         rejectUnauthorized: false, // Prevents certificate chain verification failures on custom SMTP servers
@@ -34,6 +38,25 @@ export class MailService {
       greetingTimeout: 15000,
       socketTimeout: 20000,
     });
+  }
+
+  private escapeHtml(value?: string): string {
+    return (value || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  private getFromAddress(displayName = 'Camzy Jobs'): string {
+    const rawFrom = process.env.MAIL_FROM || '';
+    const angleMatch = rawFrom.match(/<([^>]+)>/);
+    const email = angleMatch ? angleMatch[1] : rawFrom.includes('@') ? rawFrom.trim() : process.env.MAIL_USERNAME;
+    if (email && email.includes('@')) {
+      return `"${displayName}" <${email}>`;
+    }
+    return `"${displayName}" <no-reply@camzyjobs.com>`;
   }
 
   /**
@@ -189,42 +212,67 @@ export class MailService {
     jobUrl: string,
     personalNote?: string,
   ): Promise<boolean> {
+    const cleanTo = toEmail.trim();
+    const safeSender = this.escapeHtml(senderName || 'A colleague');
+    const safeTitle = this.escapeHtml(jobTitle);
+    const safeCompany = this.escapeHtml(companyName || 'Camzy Jobs Employer');
+    const safeNote = personalNote ? this.escapeHtml(personalNote.trim()) : '';
+    const safeUrl = jobUrl || 'https://jobs.camzytech.com/jobs';
+
+    const textContent = [
+      `Job Recommendation from ${senderName || 'A colleague'}`,
+      '',
+      `${senderName || 'A colleague'} shared a job opening with you on Camzy Jobs:`,
+      `${jobTitle} at ${companyName || 'Camzy Jobs Employer'}`,
+      personalNote ? `\nNote: "${personalNote.trim()}"` : '',
+      `\nView & Apply: ${safeUrl}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
     const htmlContent = `
       <!DOCTYPE html>
       <html>
-      <body style="font-family: sans-serif; background-color: #f8fafc; margin: 0; padding: 40px 20px;">
+      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 40px 20px;">
         <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; padding: 36px;">
-          <h2 style="color: #4f46e5; margin-top: 0;">Job Recommendation from ${senderName}</h2>
+          <h2 style="color: #4f46e5; margin-top: 0;">Job Recommendation from ${safeSender}</h2>
           <p style="color: #334155; font-size: 15px; line-height: 1.5;">
-            Hey there! <strong>${senderName}</strong> thought you might be a great fit for this job opportunity on <strong>Camzy Jobs</strong>:
+            Hey there! <strong>${safeSender}</strong> thought you might be a great fit for this job opportunity on <strong>Camzy Jobs</strong>:
           </p>
-          
+
           <div style="background: #f1f5f9; padding: 20px; border-radius: 12px; margin: 20px 0;">
-            <h3 style="margin: 0 0 6px 0; color: #0f172a;">${jobTitle}</h3>
-            <p style="margin: 0; color: #64748b; font-size: 14px;">Company: <strong>${companyName}</strong></p>
+            <h3 style="margin: 0 0 6px 0; color: #0f172a;">${safeTitle}</h3>
+            <p style="margin: 0; color: #64748b; font-size: 14px;">Company: <strong>${safeCompany}</strong></p>
           </div>
 
-          ${personalNote ? `<p style="font-style: italic; color: #475569; border-left: 3px solid #4f46e5; padding-left: 12px; margin: 16px 0;">"${personalNote}"</p>` : ''}
+          ${safeNote ? `<p style="font-style: italic; color: #475569; border-left: 3px solid #4f46e5; padding-left: 12px; margin: 16px 0;">"${safeNote}"</p>` : ''}
 
           <div style="margin-top: 24px;">
-            <a href="${jobUrl}" style="background-color: #4f46e5; color: #ffffff; padding: 12px 24px; border-radius: 10px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block;">View Job Opening & Apply</a>
+            <a href="${this.escapeHtml(safeUrl)}" style="background-color: #4f46e5; color: #ffffff; padding: 12px 24px; border-radius: 10px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block;">View Job Opening &amp; Apply</a>
           </div>
+          <p style="color: #94a3b8; font-size: 11px; margin-top: 28px;">
+            Direct link: <a href="${this.escapeHtml(safeUrl)}" style="color: #4f46e5;">${this.escapeHtml(safeUrl)}</a>
+          </p>
         </div>
       </body>
       </html>
     `;
 
-    const defaultFrom = process.env.MAIL_FROM || (process.env.MAIL_USERNAME ? `"Camzy Jobs" <${process.env.MAIL_USERNAME}>` : '"Camzy Jobs" <no-reply@camzyjobs.com>');
+    const fromAddress = this.getFromAddress('Camzy Jobs');
     try {
-      await this.transporter.sendMail({
-        from: defaultFrom,
-        to: toEmail,
-        subject: `${senderName} shared a job with you: ${jobTitle} at ${companyName}`,
+      const info = await this.transporter.sendMail({
+        from: fromAddress,
+        to: cleanTo,
+        subject: `${senderName || 'A colleague'} shared a job with you: ${jobTitle} at ${companyName || 'Camzy Jobs'}`,
+        text: textContent,
         html: htmlContent,
       });
-      return true;
+      this.logger.log(
+        `Share Job email sent to ${cleanTo} (messageId=${info.messageId}, accepted=${JSON.stringify(info.accepted)}, rejected=${JSON.stringify(info.rejected)})`,
+      );
+      return Array.isArray(info.rejected) ? info.rejected.length === 0 : true;
     } catch (err: any) {
-      this.logger.error(`Failed to send Share Job Email to ${toEmail}: ${err?.message || err}`);
+      this.logger.error(`Failed to send Share Job Email to ${cleanTo}: ${err?.message || err}`);
       return false;
     }
   }

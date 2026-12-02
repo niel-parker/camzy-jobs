@@ -1148,18 +1148,25 @@ export class AuthService {
   }
 
   async sendJobShareEmail(body: { toEmail: string; senderName?: string; jobTitle: string; companyName?: string; jobUrl: string; personalNote?: string }) {
-    if (!body.toEmail || !body.jobTitle) {
-      throw new BadRequestException('Recipient email address and job details are required.');
+    const cleanEmail = (body.toEmail || '').trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new BadRequestException('Please enter a valid recipient email address.');
+    }
+    if (!body.jobTitle) {
+      throw new BadRequestException('Job details are required.');
     }
     const sent = await this.mailService.sendJobShareEmail(
-      body.toEmail,
-      body.senderName || 'A friend',
+      cleanEmail,
+      body.senderName?.trim() || 'A friend',
       body.jobTitle,
-      body.companyName || 'Camzy Jobs Employer',
+      body.companyName?.trim() || 'Camzy Jobs Employer',
       body.jobUrl,
       body.personalNote,
     );
-    return { success: sent, message: sent ? 'Job recommendation sent successfully!' : 'Failed to send email.' };
+    if (!sent) {
+      throw new BadRequestException('Failed to dispatch job email via SMTP. Please verify SMTP settings or try again.');
+    }
+    return { success: true, message: `Job recommendation sent successfully to ${cleanEmail}!` };
   }
 
   private async mapToDto(u: User): Promise<UserDto> {
