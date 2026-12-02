@@ -50,46 +50,17 @@ export default function HomePage() {
     loadRanges();
   }, [sdk]);
 
-  // Fetch live matching jobs for homepage
+  // Fetch featured jobs for homepage (only on initial load and Featured category pill click)
   useEffect(() => {
     let isCancelled = false;
     async function fetchJobs() {
       setIsLoadingJobs(true);
       try {
-        const loc = selectedLocation && selectedLocation !== 'all' ? selectedLocation.split(',')[0].trim() : undefined;
         const cat = selectedCategory === 'All' || selectedCategory === 'all' ? undefined : selectedCategory;
-        
-        const selectedRange = masterExpRanges.find((r) => r.id === selectedExpRangeId);
-        const minExp = selectedRange ? selectedRange.minYears : undefined;
-        const maxExp = selectedRange ? selectedRange.maxYears : undefined;
-
-        const skillsQuery = selectedSkills.length > 0 ? selectedSkills.join(', ') : (searchQuery.trim() || undefined);
-
-        const data = await sdk.getJobs({
-          category: cat,
-          location: loc,
-          query: skillsQuery,
-          skills: selectedSkills.length > 0 ? selectedSkills.join(',') : undefined,
-          minExp,
-          maxExp,
-        });
+        const data = await sdk.getJobs({ category: cat });
         if (!isCancelled) {
           // Requirement: Only featured jobs visible on home page, and strictly omit expired jobs
-          let featuredOnly = data.filter((j) => Boolean(j.isFeatured) && !j.isExpired && j.status !== 'EXPIRED');
-          
-          if (selectedSkills.length > 0) {
-            featuredOnly = featuredOnly.filter((j) => {
-              return selectedSkills.some((s) => {
-                const sLower = s.toLowerCase();
-                return (
-                  (j.skills && j.skills.some((sk) => sk.toLowerCase().includes(sLower) || sLower.includes(sk.toLowerCase()))) ||
-                  j.title.toLowerCase().includes(sLower) ||
-                  (j.description && j.description.toLowerCase().includes(sLower))
-                );
-              });
-            });
-          }
-
+          const featuredOnly = data.filter((j) => Boolean(j.isFeatured) && !j.isExpired && j.status !== 'EXPIRED');
           setJobs(featuredOnly);
         }
       } catch (err) {
@@ -100,12 +71,11 @@ export default function HomePage() {
       }
     }
 
-    const debounceTimer = setTimeout(fetchJobs, 200);
+    fetchJobs();
     return () => {
       isCancelled = true;
-      clearTimeout(debounceTimer);
     };
-  }, [sdk, selectedCategory, selectedLocation, selectedExpRangeId, searchQuery, selectedSkills, masterExpRanges]);
+  }, [sdk, selectedCategory]);
 
   // Handle Search Submission & Navigation to /jobs
   const handleSearch = (e?: React.FormEvent) => {

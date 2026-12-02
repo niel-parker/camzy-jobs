@@ -61,7 +61,8 @@ export const MultiSkillSearchInput: React.FC<MultiSkillSearchInputProps> = ({
 
   // Debounced autocomplete search
   useEffect(() => {
-    if (!currentInput.trim()) {
+    const trimmed = currentInput.trim();
+    if (trimmed.length < 2) {
       setSuggestionsData(null);
       setLoading(false);
       return;
@@ -72,7 +73,7 @@ export const MultiSkillSearchInput: React.FC<MultiSkillSearchInputProps> = ({
 
     debounceTimer.current = setTimeout(async () => {
       try {
-        const res = await sdk.suggestSkills(currentInput.trim());
+        const res = await sdk.suggestSkills(trimmed);
         setSuggestionsData(res);
         setIsOpen(true);
       } catch (err) {
@@ -80,7 +81,7 @@ export const MultiSkillSearchInput: React.FC<MultiSkillSearchInputProps> = ({
       } finally {
         setLoading(false);
       }
-    }, 120);
+    }, 350);
 
     return () => {
       if (debounceTimer.current) clearTimeout(debounceTimer.current);
@@ -259,7 +260,11 @@ export const MultiSkillSearchInput: React.FC<MultiSkillSearchInputProps> = ({
                 </div>
               ) : !loading ? (
                 <div className="py-2 text-center text-xs text-slate-500 dark:text-slate-400 space-y-1">
-                  <div>No predefined suggestions found for &quot;{currentInput}&quot;.</div>
+                  <div>
+                    {currentInput.trim().length < 2
+                      ? 'Type at least 2 characters for suggestions.'
+                      : `No predefined suggestions found for "${currentInput}".`}
+                  </div>
                   <button
                     type="button"
                     onClick={() => addSkill(currentInput.trim())}

@@ -1,9 +1,26 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Search, MapPin, Briefcase, IndianRupee, Filter, Sparkles, Building2, Clock, ChevronRight, ChevronLeft, CheckCircle2, ArrowRight, Bookmark, SlidersHorizontal, RotateCcw, Award, Tag, X } from 'lucide-react';
+import {
+  Search,
+  MapPin,
+  Briefcase,
+  IndianRupee,
+  Sparkles,
+  Building2,
+  Clock,
+  ChevronRight,
+  ChevronLeft,
+  CheckCircle2,
+  ArrowRight,
+  Bookmark,
+  SlidersHorizontal,
+  RotateCcw,
+  Award,
+  Loader2,
+} from 'lucide-react';
 import { SearchableSelect } from '../../components/SearchableSelect';
 import { useTheme } from '../../context/ThemeContext';
 import { LocationSearchDropdown } from '../../components/LocationSearchDropdown';
@@ -34,6 +51,7 @@ interface JobItem {
   salaryMin: number;
   isFeatured?: boolean;
   postedAt: string;
+  createdAt?: string;
   description: string;
   tags: string[];
   minExperience?: number;
@@ -42,17 +60,25 @@ interface JobItem {
   screeningQuestions?: ScreeningQ[];
 }
 
-const MOCK_JOBS: JobItem[] = [];
+interface JobFilterState {
+  skills: string[];
+  keyword: string;
+  location: string;
+  category: string;
+  workMode: string;
+  expRangeId: string;
+  minSalary: number;
+}
 
-const LOCATION_OPTIONS = [
-  { value: 'all', label: 'All Locations' },
-  { value: 'San Francisco, CA', label: 'San Francisco, CA' },
-  { value: 'New York, NY', label: 'New York, NY' },
-  { value: 'Austin, TX', label: 'Austin, TX' },
-  { value: 'Seattle, WA', label: 'Seattle, WA' },
-  { value: 'Boston, MA', label: 'Boston, MA' },
-  { value: 'Remote', label: 'Remote / Anywhere' },
-];
+const DEFAULT_FILTERS: JobFilterState = {
+  skills: [],
+  keyword: '',
+  location: 'all',
+  category: 'all',
+  workMode: 'all',
+  expRangeId: 'all',
+  minSalary: 0,
+};
 
 const CATEGORY_OPTIONS = [
   { value: 'all', label: 'All Departments' },
@@ -73,14 +99,18 @@ function JobDirectoryContent() {
   const searchParams = useSearchParams();
   const { theme, sdk, user } = useTheme();
 
-  // Search & Filter State
+  // Draft Filter State (modified by inputs without triggering backend calls)
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
   const [keyword, setKeyword] = useState('');
   const [selectedLocation, setSelectedLocation] = useState('all');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedWorkMode, setSelectedWorkMode] = useState('all');
-  const [selectedExp, setSelectedExp] = useState('all');
+  const [selectedExpRangeId, setSelectedExpRangeId] = useState<string>('all');
   const [selectedMinSalary, setSelectedMinSalary] = useState(0);
+
+  // Committed Filter State (updated only on initial load, Search click, or Reset click)
+  const [appliedFilters, setAppliedFilters] = useState<JobFilterState>(DEFAULT_FILTERS);
+  const [sortBy, setSortBy] = useState<'relevance' | 'date' | 'salary'>('relevance');
 
   // Bookmark Saved State
   const [savedJobsMap, setSavedJobsMap] = useState<Record<string, boolean>>({});
@@ -91,57 +121,34 @@ function JobDirectoryContent() {
 
   // Dynamic Master Experience Ranges
   const [masterExpRanges, setMasterExpRanges] = useState<ExperienceRangeItem[]>([]);
-  const [selectedExpRangeId, setSelectedExpRangeId] = useState<string>('all');
   const [page, setPage] = useState<number>(1);
   const PAGE_SIZE = 15;
+  const initializedRef = useRef(false);
 
-  // Initialize search filters from URL parameters
-  useEffect(() => {
-    if (!searchParams) return;
-    const skillsParam = searchParams.get('skills');
-    const q = searchParams.get('query') || searchParams.get('keyword') || searchParams.get('q');
-    const loc = searchParams.get('location') || searchParams.get('loc');
-    const cat = searchParams.get('category');
-    const exp = searchParams.get('expRange') || searchParams.get('exp');
-
-    if (skillsParam) {
-      const parsed = skillsParam.split(',').map((s) => s.trim()).filter(Boolean);
-      setSelectedSkills(parsed);
-    } else if (q && q.includes(',')) {
-      const parsed = q.split(',').map((s) => s.trim()).filter(Boolean);
-      setSelectedSkills(parsed);
-    } else if (q) {
-      setKeyword(q);
-    }
-
-    if (loc) setSelectedLocation(loc);
-    if (cat) setSelectedCategory(cat);
-    if (exp) setSelectedExpRangeId(exp);
-  }, [searchParams]);
-
-  useEffect(() => {
-    async function loadMasterExperienceRanges() {
-      try {
-        const ranges = await sdk.getExperienceRanges();
-        if (ranges && Array.isArray(ranges)) {
-          setMasterExpRanges(ranges);
-        }
-      } catch (err) {
-        console.warn('Error loading master experience ranges:', err);
-      }
-    }
-    loadMasterExperienceRanges();
-  }, [sdk]);
-
-  useEffect(() => {
-    async function loadBackendJobs() {
+  const fetchBackendJobs = useCallback(
+    async (filters: JobFilterState, ranges: ExperienceRangeItem[]) => {
       setIsLoadingJobs(true);
       try {
-        const fetched = await sdk.request<any[]>('/jobs');
+        const loc =
+          filters.location && filters.location !== 'all' && filters.location.toLowerCase() !== 'remote'
+            ? filters.location.split(',')[0].trim()
+            : undefined;
+
+        const selectedRange = ranges.find((r) => r.id === filters.expRangeId);
+        const minExp = selectedRange ? selectedRange.minYears : undefined;
+        const maxExp = selectedRange ? selectedRange.maxYears : undefined;
+
+        const fetched = await sdk.getJobs({
+          query: filters.keyword.trim() || undefined,
+          skills: filters.skills.length > 0 ? filters.skills.join(',') : undefined,
+          location: loc,
+          minExp,
+          maxExp,
+        });
+
         if (fetched && Array.isArray(fetched)) {
-          // Strictly exclude any expired jobs from public search
-          const activeOnly = fetched.filter((j) => !j.isExpired && j.status !== 'EXPIRED');
-          const mappedJobs: JobItem[] = activeOnly.map((j) => ({
+          const activeOnly = fetched.filter((j: any) => !j.isExpired && j.status !== 'EXPIRED');
+          const mappedJobs: JobItem[] = activeOnly.map((j: any) => ({
             id: j.id,
             title: j.title,
             companyName: j.companyName || 'Verified Corporate Partner',
@@ -158,10 +165,16 @@ function JobDirectoryContent() {
             experienceYears: `${j.minExperience ?? 2} - ${j.maxExperience ?? 5} Yrs`,
             minExperience: j.minExperience ?? 0,
             maxExperience: j.maxExperience ?? 5,
-            salary: j.isSalaryVisible && j.salaryMin ? `₹${Number(j.salaryMin).toLocaleString('en-IN')}${j.salaryMax ? ` - ₹${Number(j.salaryMax).toLocaleString('en-IN')}` : ''}` : 'Competitive',
+            salary:
+              j.isSalaryVisible && j.salaryMin
+                ? `₹${Number(j.salaryMin).toLocaleString('en-IN')}${
+                    j.salaryMax ? ` - ₹${Number(j.salaryMax).toLocaleString('en-IN')}` : ''
+                  }`
+                : 'Competitive',
             salaryMin: j.salaryMin || 0,
             isFeatured: j.isFeatured || false,
             postedAt: 'Verified Position',
+            createdAt: j.createdAt,
             description: j.description,
             tags: j.skills && j.skills.length > 0 ? j.skills : [j.category || 'Tech', j.employmentType || 'Full Time'],
             matchScore: 95,
@@ -177,9 +190,70 @@ function JobDirectoryContent() {
       } finally {
         setIsLoadingJobs(false);
       }
+    },
+    [sdk],
+  );
+
+  // Initial load: load experience ranges & read URL parameters once, then execute 1 initial fetch
+  useEffect(() => {
+    if (initializedRef.current) return;
+    initializedRef.current = true;
+
+    let skillsFromUrl: string[] = [];
+    let keywordFromUrl = '';
+    const skillsParam = searchParams?.get('skills');
+    const q = searchParams?.get('query') || searchParams?.get('keyword') || searchParams?.get('q');
+    const loc = searchParams?.get('location') || searchParams?.get('loc') || 'all';
+    const cat = searchParams?.get('category') || 'all';
+    const exp = searchParams?.get('expRange') || searchParams?.get('exp') || 'all';
+
+    if (skillsParam) {
+      skillsFromUrl = skillsParam
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    } else if (q && q.includes(',')) {
+      skillsFromUrl = q
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    } else if (q) {
+      keywordFromUrl = q;
     }
-    loadBackendJobs();
-  }, [sdk]);
+
+    const initialFilters: JobFilterState = {
+      skills: skillsFromUrl,
+      keyword: keywordFromUrl,
+      location: loc,
+      category: cat,
+      workMode: 'all',
+      expRangeId: exp,
+      minSalary: 0,
+    };
+
+    setSelectedSkills(initialFilters.skills);
+    setKeyword(initialFilters.keyword);
+    setSelectedLocation(initialFilters.location);
+    setSelectedCategory(initialFilters.category);
+    setSelectedExpRangeId(initialFilters.expRangeId);
+    setAppliedFilters(initialFilters);
+
+    async function bootstrap() {
+      let ranges: ExperienceRangeItem[] = [];
+      try {
+        const res = await sdk.getExperienceRanges();
+        if (res && Array.isArray(res)) {
+          ranges = res;
+          setMasterExpRanges(res);
+        }
+      } catch (err) {
+        console.warn('Error loading master experience ranges:', err);
+      }
+      await fetchBackendJobs(initialFilters, ranges);
+    }
+
+    bootstrap();
+  }, [searchParams, sdk, fetchBackendJobs]);
 
   useEffect(() => {
     async function loadCandidateSavedJobs() {
@@ -232,116 +306,191 @@ function JobDirectoryContent() {
     }
   };
 
-  const filteredJobs = jobsList
-    .filter((job) => {
-      // 1. Multi-Skills Matching
-      const matchesSkills = (() => {
-        if (selectedSkills.length === 0) return true;
-        return selectedSkills.some((skill) => {
-          const sLower = skill.toLowerCase();
-          if (job.tags && job.tags.some((t) => t.toLowerCase().includes(sLower) || sLower.includes(t.toLowerCase()))) {
-            return true;
-          }
-          if (job.title && job.title.toLowerCase().includes(sLower)) {
-            return true;
-          }
-          if (job.description && job.description.toLowerCase().includes(sLower)) {
-            return true;
-          }
-          return false;
-        });
-      })();
+  const getCurrentDraftFilters = (): JobFilterState => ({
+    skills: selectedSkills,
+    keyword,
+    location: selectedLocation,
+    category: selectedCategory,
+    workMode: selectedWorkMode,
+    expRangeId: selectedExpRangeId,
+    minSalary: selectedMinSalary,
+  });
 
-      // 2. Keyword Matching (for arbitrary text typed in keyword search)
-      const qLower = keyword.trim().toLowerCase();
-      const matchesKeyword =
-        !qLower ||
-        job.title.toLowerCase().includes(qLower) ||
-        job.companyName.toLowerCase().includes(qLower) ||
-        job.tags.some((t) => t.toLowerCase().includes(qLower)) ||
-        (job.description && job.description.toLowerCase().includes(qLower)) ||
-        job.location.toLowerCase().includes(qLower);
+  const handleSearch = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const nextFilters = getCurrentDraftFilters();
+    setAppliedFilters(nextFilters);
+    setPage(1);
 
-      // 3. Location Matching
-      const locTerm = (!selectedLocation || selectedLocation === 'all')
-        ? ''
-        : selectedLocation.split(',')[0].trim().toLowerCase();
+    // Sync URL query params cleanly without reloading page
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams();
+      if (nextFilters.skills.length > 0) params.set('skills', nextFilters.skills.join(','));
+      if (nextFilters.keyword.trim()) params.set('query', nextFilters.keyword.trim());
+      if (nextFilters.expRangeId && nextFilters.expRangeId !== 'all') params.set('expRange', nextFilters.expRangeId);
+      if (nextFilters.location && nextFilters.location !== 'all') params.set('location', nextFilters.location);
+      if (nextFilters.category && nextFilters.category !== 'all') params.set('category', nextFilters.category);
+      const qs = params.toString();
+      window.history.replaceState(null, '', qs ? `/jobs?${qs}` : '/jobs');
+    }
 
-      const matchesLocation =
-        !locTerm ||
-        job.location.toLowerCase().includes(locTerm) ||
-        locTerm.includes(job.location.toLowerCase());
+    await fetchBackendJobs(nextFilters, masterExpRanges);
+  };
 
-      // 4. Department / Category Matching (Shifted to Sidebar)
-      const catTerm = (!selectedCategory || selectedCategory === 'all')
-        ? ''
-        : selectedCategory.toLowerCase();
-
-      const matchesCategory = (() => {
-        if (!catTerm) return true;
-        const jc = job.category.toLowerCase();
-        if (jc === catTerm || jc.includes(catTerm) || catTerm.includes(jc)) return true;
-        const words1 = jc.split(/[\s&,/]+/);
-        const words2 = catTerm.split(/[\s&,/]+/);
-        return words1.some((w) => w.length >= 4 && words2.includes(w));
-      })();
-
-      // 5. Work Mode Matching
-      const matchesWorkMode =
-        selectedWorkMode === 'all' || job.workMode === selectedWorkMode;
-
-      // 6. Experience Matching (using masterExpRanges synced across top bar & sidebar)
-      const matchesExp = (() => {
-        if (selectedExpRangeId === 'all') return true;
-        const targetRange = masterExpRanges.find((r) => r.id === selectedExpRangeId);
-        if (!targetRange) return true;
-        const jobMin = job.minExperience ?? 0;
-        const jobMax = job.maxExperience ?? 5;
-        return jobMax >= targetRange.minYears && jobMin <= targetRange.maxYears;
-      })();
-
-      // 7. Salary Matching
-      const matchesSalary = job.salaryMin >= selectedMinSalary;
-
-      return (
-        matchesSkills &&
-        matchesKeyword &&
-        matchesLocation &&
-        matchesCategory &&
-        matchesWorkMode &&
-        matchesExp &&
-        matchesSalary
-      );
-    })
-    .sort((a, b) => {
-      // If skills selected, prioritize jobs matching more skills
-      if (selectedSkills.length > 0) {
-        const scoreA = selectedSkills.filter((s) => {
-          const sl = s.toLowerCase();
-          return a.tags.some((t) => t.toLowerCase().includes(sl)) || a.title.toLowerCase().includes(sl);
-        }).length;
-        const scoreB = selectedSkills.filter((s) => {
-          const sl = s.toLowerCase();
-          return b.tags.some((t) => t.toLowerCase().includes(sl)) || b.title.toLowerCase().includes(sl);
-        }).length;
-        if (scoreB !== scoreA) return scoreB - scoreA;
-      }
-      return 0;
-    });
-
-  const pagedJobs = filteredJobs.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-  const clearAllFilters = () => {
+  const clearAllFilters = async () => {
     setSelectedSkills([]);
     setKeyword('');
     setSelectedLocation('all');
     setSelectedCategory('all');
     setSelectedWorkMode('all');
-    setSelectedExp('all');
     setSelectedExpRangeId('all');
     setSelectedMinSalary(0);
+    setAppliedFilters(DEFAULT_FILTERS);
     setPage(1);
+
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', '/jobs');
+    }
+
+    await fetchBackendJobs(DEFAULT_FILTERS, masterExpRanges);
   };
+
+  const hasPendingChanges = useMemo(() => {
+    return (
+      selectedKeywordDiff(keyword, appliedFilters.keyword) ||
+      selectedLocation !== appliedFilters.location ||
+      selectedCategory !== appliedFilters.category ||
+      selectedWorkMode !== appliedFilters.workMode ||
+      selectedExpRangeId !== appliedFilters.expRangeId ||
+      selectedMinSalary !== appliedFilters.minSalary ||
+      selectedSkills.join('|') !== appliedFilters.skills.join('|')
+    );
+  }, [
+    keyword,
+    selectedLocation,
+    selectedCategory,
+    selectedWorkMode,
+    selectedExpRangeId,
+    selectedMinSalary,
+    selectedSkills,
+    appliedFilters,
+  ]);
+
+  function selectedKeywordDiff(a: string, b: string) {
+    return a.trim() !== b.trim();
+  }
+
+  // Filter & sort using ONLY committed appliedFilters
+  const filteredJobs = useMemo(() => {
+    return jobsList
+      .filter((job) => {
+        // 1. Multi-Skills Matching
+        const matchesSkills = (() => {
+          if (appliedFilters.skills.length === 0) return true;
+          return appliedFilters.skills.some((skill) => {
+            const sLower = skill.toLowerCase();
+            if (job.tags && job.tags.some((t) => t.toLowerCase().includes(sLower) || sLower.includes(t.toLowerCase()))) {
+              return true;
+            }
+            if (job.title && job.title.toLowerCase().includes(sLower)) {
+              return true;
+            }
+            if (job.description && job.description.toLowerCase().includes(sLower)) {
+              return true;
+            }
+            return false;
+          });
+        })();
+
+        // 2. Keyword Matching
+        const qLower = appliedFilters.keyword.trim().toLowerCase();
+        const matchesKeyword =
+          !qLower ||
+          job.title.toLowerCase().includes(qLower) ||
+          job.companyName.toLowerCase().includes(qLower) ||
+          job.tags.some((t) => t.toLowerCase().includes(qLower)) ||
+          (job.description && job.description.toLowerCase().includes(qLower)) ||
+          job.location.toLowerCase().includes(qLower);
+
+        // 3. Location Matching
+        const locTerm =
+          !appliedFilters.location || appliedFilters.location === 'all'
+            ? ''
+            : appliedFilters.location.split(',')[0].trim().toLowerCase();
+
+        const matchesLocation =
+          !locTerm ||
+          job.location.toLowerCase().includes(locTerm) ||
+          locTerm.includes(job.location.toLowerCase()) ||
+          (locTerm === 'remote' && job.workMode === 'Remote');
+
+        // 4. Department / Category Matching
+        const catTerm =
+          !appliedFilters.category || appliedFilters.category === 'all'
+            ? ''
+            : appliedFilters.category.toLowerCase();
+
+        const matchesCategory = (() => {
+          if (!catTerm) return true;
+          const jc = job.category.toLowerCase();
+          if (jc === catTerm || jc.includes(catTerm) || catTerm.includes(jc)) return true;
+          const words1 = jc.split(/[\s&,/]+/);
+          const words2 = catTerm.split(/[\s&,/]+/);
+          return words1.some((w) => w.length >= 4 && words2.includes(w));
+        })();
+
+        // 5. Work Mode Matching
+        const matchesWorkMode =
+          appliedFilters.workMode === 'all' || job.workMode === appliedFilters.workMode;
+
+        // 6. Experience Matching
+        const matchesExp = (() => {
+          if (appliedFilters.expRangeId === 'all') return true;
+          const targetRange = masterExpRanges.find((r) => r.id === appliedFilters.expRangeId);
+          if (!targetRange) return true;
+          const jobMin = job.minExperience ?? 0;
+          const jobMax = job.maxExperience ?? 5;
+          return jobMax >= targetRange.minYears && jobMin <= targetRange.maxYears;
+        })();
+
+        // 7. Salary Matching
+        const matchesSalary = job.salaryMin >= appliedFilters.minSalary;
+
+        return (
+          matchesSkills &&
+          matchesKeyword &&
+          matchesLocation &&
+          matchesCategory &&
+          matchesWorkMode &&
+          matchesExp &&
+          matchesSalary
+        );
+      })
+      .sort((a, b) => {
+        if (sortBy === 'salary') {
+          return (b.salaryMin || 0) - (a.salaryMin || 0);
+        }
+        if (sortBy === 'date') {
+          const da = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const db = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return db - da;
+        }
+        if (appliedFilters.skills.length > 0) {
+          const scoreA = appliedFilters.skills.filter((s) => {
+            const sl = s.toLowerCase();
+            return a.tags.some((t) => t.toLowerCase().includes(sl)) || a.title.toLowerCase().includes(sl);
+          }).length;
+          const scoreB = appliedFilters.skills.filter((s) => {
+            const sl = s.toLowerCase();
+            return b.tags.some((t) => t.toLowerCase().includes(sl)) || b.title.toLowerCase().includes(sl);
+          }).length;
+          if (scoreB !== scoreA) return scoreB - scoreA;
+        }
+        return 0;
+      });
+  }, [jobsList, appliedFilters, masterExpRanges, sortBy]);
+
+  const pagedJobs = filteredJobs.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -366,22 +515,17 @@ function JobDirectoryContent() {
           </a>
         </div>
 
-        {/* Harmonized Main Filter Bar (Matching Home Page: Skills, Experience, Location, Action) */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center pt-2">
+        {/* Harmonized Main Filter Bar with Dedicated Search Button */}
+        <form onSubmit={handleSearch} className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center pt-2">
           {/* 1. Skills Multi-select / Keyword Search */}
-          <div className="md:col-span-5 relative">
+          <div className="md:col-span-4 relative">
             <MultiSkillSearchInput
               selectedSkills={selectedSkills}
-              onChangeSkills={(skills) => {
-                setSelectedSkills(skills);
-                setPage(1);
-              }}
+              onChangeSkills={(skills) => setSelectedSkills(skills)}
               inputValue={keyword}
-              onChangeInput={(val) => {
-                setKeyword(val);
-                setPage(1);
-              }}
+              onChangeInput={(val) => setKeyword(val)}
               placeholder="Skills, job title, keywords..."
+              onSearch={() => handleSearch()}
             />
           </div>
 
@@ -390,10 +534,7 @@ function JobDirectoryContent() {
             <div className="relative">
               <select
                 value={selectedExpRangeId}
-                onChange={(e) => {
-                  setSelectedExpRangeId(e.target.value);
-                  setPage(1);
-                }}
+                onChange={(e) => setSelectedExpRangeId(e.target.value)}
                 className="w-full px-3 py-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 font-medium cursor-pointer appearance-none"
               >
                 <option value="all">All Experience Levels</option>
@@ -413,25 +554,43 @@ function JobDirectoryContent() {
           <div className="md:col-span-3">
             <LocationSearchDropdown
               value={selectedLocation === 'all' ? '' : selectedLocation}
-              onChange={(val) => {
-                setSelectedLocation(val || 'all');
-                setPage(1);
-              }}
+              onChange={(val) => setSelectedLocation(val || 'all')}
               placeholder="Location (City, Country)..."
             />
           </div>
 
-          {/* 4. Action: Reset Filters */}
-          <div className="md:col-span-2">
+          {/* 4. Actions: Search & Reset */}
+          <div className="md:col-span-3 flex items-center gap-2">
+            <button
+              type="submit"
+              disabled={isLoadingJobs}
+              className="flex-1 py-2.5 px-4 rounded-xl font-bold text-xs text-white shadow-md flex items-center justify-center gap-1.5 transition-all hover:opacity-90 active:scale-95 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+              style={{ backgroundColor: theme.primaryColor || '#4f46e5' }}
+            >
+              {isLoadingJobs ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Searching...</span>
+                </>
+              ) : (
+                <>
+                  <Search className="w-3.5 h-3.5" />
+                  <span>Search Jobs</span>
+                </>
+              )}
+            </button>
             <button
               type="button"
               onClick={clearAllFilters}
-              className="w-full py-2.5 rounded-xl font-bold text-xs bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+              disabled={isLoadingJobs}
+              className="py-2.5 px-3 rounded-xl font-bold text-xs bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap"
+              title="Reset all filters"
             >
-              <RotateCcw className="w-3.5 h-3.5" /> Reset
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">Reset</span>
             </button>
           </div>
-        </div>
+        </form>
       </div>
 
       {/* Main CamzyJobs 2-Column Grid */}
@@ -444,24 +603,22 @@ function JobDirectoryContent() {
               <h3 className="text-sm font-bold theme-text uppercase tracking-wider">Filter Jobs</h3>
             </div>
             <button
+              type="button"
               onClick={clearAllFilters}
-              className="text-xs font-bold text-indigo-500 hover:underline flex items-center"
+              className="text-xs font-bold text-indigo-500 hover:underline flex items-center cursor-pointer"
             >
               <RotateCcw className="h-3 w-3 mr-1" /> Reset
             </button>
           </div>
 
-          {/* Department / Functional Area Filter (Shifted from Main to Side Filter) */}
+          {/* Department / Functional Area Filter */}
           <div className="space-y-2">
             <label className="block text-xs font-bold theme-text uppercase tracking-wider flex items-center justify-between">
               <span>Department / Area</span>
               {selectedCategory !== 'all' && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedCategory('all');
-                    setPage(1);
-                  }}
+                  onClick={() => setSelectedCategory('all')}
                   className="text-[10px] text-indigo-500 font-bold hover:underline cursor-pointer"
                 >
                   Clear
@@ -471,10 +628,7 @@ function JobDirectoryContent() {
             <SearchableSelect
               options={CATEGORY_OPTIONS}
               value={selectedCategory}
-              onChange={(cat) => {
-                setSelectedCategory(cat);
-                setPage(1);
-              }}
+              onChange={(cat) => setSelectedCategory(cat)}
               placeholder="All Departments..."
             />
           </div>
@@ -491,10 +645,7 @@ function JobDirectoryContent() {
                     type="radio"
                     name="workMode"
                     checked={selectedWorkMode === mode}
-                    onChange={() => {
-                      setSelectedWorkMode(mode);
-                      setPage(1);
-                    }}
+                    onChange={() => setSelectedWorkMode(mode)}
                     className="accent-indigo-600"
                   />
                   <span>{mode === 'all' ? 'All Work Modes' : mode}</span>
@@ -509,10 +660,8 @@ function JobDirectoryContent() {
               <span>Experience Level</span>
               {selectedExpRangeId !== 'all' && (
                 <button
-                  onClick={() => {
-                    setSelectedExpRangeId('all');
-                    setPage(1);
-                  }}
+                  type="button"
+                  onClick={() => setSelectedExpRangeId('all')}
                   className="text-[10px] text-indigo-500 font-bold hover:underline cursor-pointer"
                 >
                   Clear
@@ -525,10 +674,7 @@ function JobDirectoryContent() {
                   type="radio"
                   name="expYears"
                   checked={selectedExpRangeId === 'all'}
-                  onChange={() => {
-                    setSelectedExpRangeId('all');
-                    setPage(1);
-                  }}
+                  onChange={() => setSelectedExpRangeId('all')}
                   className="accent-indigo-600"
                 />
                 <span className={selectedExpRangeId === 'all' ? 'font-bold text-indigo-600 dark:text-indigo-400' : ''}>
@@ -542,10 +688,7 @@ function JobDirectoryContent() {
                     type="radio"
                     name="expYears"
                     checked={selectedExpRangeId === rng.id}
-                    onChange={() => {
-                      setSelectedExpRangeId(rng.id);
-                      setPage(1);
-                    }}
+                    onChange={() => setSelectedExpRangeId(rng.id)}
                     className="accent-indigo-600"
                   />
                   <span className={selectedExpRangeId === rng.id ? 'font-bold text-indigo-600 dark:text-indigo-400' : ''}>
@@ -559,7 +702,7 @@ function JobDirectoryContent() {
           {/* Minimum Salary Range Filter */}
           <div className="space-y-2 border-t theme-border pt-4">
             <label className="block text-xs font-bold theme-text uppercase tracking-wider">
-              Min Salary Expectation ({selectedMinSalary === 0 ? 'Any' : (selectedMinSalary >= 100000 ? `₹${(selectedMinSalary / 100000).toFixed(1)} LPA+` : `₹${selectedMinSalary.toLocaleString('en-IN')}+`)})
+              Min Salary Expectation ({selectedMinSalary === 0 ? 'Any' : selectedMinSalary >= 100000 ? `₹${(selectedMinSalary / 100000).toFixed(1)} LPA+` : `₹${selectedMinSalary.toLocaleString('en-IN')}+`})
             </label>
             <input
               type="range"
@@ -576,19 +719,58 @@ function JobDirectoryContent() {
               <span>₹50L+</span>
             </div>
           </div>
+
+          {/* Sidebar Search / Apply Button */}
+          <div className="pt-3 border-t theme-border">
+            <button
+              type="button"
+              onClick={() => handleSearch()}
+              disabled={isLoadingJobs}
+              className="w-full py-2.5 px-4 rounded-xl font-bold text-xs text-white shadow-md flex items-center justify-center gap-1.5 transition-all hover:opacity-90 active:scale-95 disabled:opacity-60 cursor-pointer"
+              style={{ backgroundColor: theme.primaryColor || '#4f46e5' }}
+            >
+              {isLoadingJobs ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Fetching Jobs...</span>
+                </>
+              ) : (
+                <>
+                  <Search className="w-3.5 h-3.5" />
+                  <span>Apply Filters & Search</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* RIGHT COLUMN: JOB CARDS FEED */}
         <div className="lg:col-span-3 space-y-4">
           {/* Active Chips & Result Stats */}
           <div className="flex flex-wrap items-center justify-between gap-3 theme-surface p-4 rounded-xl border theme-border text-xs">
-            <p className="font-bold theme-text">
-              Showing <span className="text-indigo-500 font-extrabold">{filteredJobs.length}</span> verified job postings
-            </p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <p className="font-bold theme-text">
+                Showing <span className="text-indigo-500 font-extrabold">{filteredJobs.length}</span> verified job postings
+              </p>
+              {hasPendingChanges && !isLoadingJobs && (
+                <button
+                  type="button"
+                  onClick={() => handleSearch()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-bold text-[11px] hover:bg-amber-500/20 transition-colors cursor-pointer"
+                >
+                  <Search className="w-3 h-3" />
+                  Filters updated &mdash; click Search to fetch
+                </button>
+              )}
+            </div>
 
             <div className="flex items-center space-x-2 theme-muted font-medium">
               <span>Sort by:</span>
-              <select className="bg-transparent font-bold theme-text focus:outline-none cursor-pointer">
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'relevance' | 'date' | 'salary')}
+                className="bg-transparent font-bold theme-text focus:outline-none cursor-pointer"
+              >
                 <option value="relevance">Relevance & Match Score</option>
                 <option value="date">Most Recent</option>
                 <option value="salary">Salary (High to Low)</option>
@@ -597,14 +779,21 @@ function JobDirectoryContent() {
           </div>
 
           {/* Job Feed Cards */}
-          {filteredJobs.length === 0 ? (
+          {isLoadingJobs ? (
+            <div className="text-center py-20 theme-surface border theme-border rounded-xl space-y-3">
+              <Loader2 className="mx-auto h-10 w-10 text-indigo-500 animate-spin" />
+              <p className="text-sm font-bold theme-text">Searching verified job openings...</p>
+              <p className="text-xs theme-muted">Fetching latest roles matching your criteria.</p>
+            </div>
+          ) : filteredJobs.length === 0 ? (
             <div className="text-center py-16 theme-surface border theme-border rounded-xl space-y-3">
               <Briefcase className="mx-auto h-12 w-12 theme-muted" />
               <h3 className="text-lg font-bold theme-text">No positions match your selected criteria</h3>
               <p className="text-xs theme-muted">Try clearing some filter pills or searching for broader skills.</p>
               <button
+                type="button"
                 onClick={clearAllFilters}
-                className="px-4 py-2 rounded-lg bg-indigo-600 text-white font-bold text-xs"
+                className="px-4 py-2 rounded-lg bg-indigo-600 text-white font-bold text-xs cursor-pointer"
               >
                 Reset All Filters
               </button>
@@ -666,37 +855,37 @@ function JobDirectoryContent() {
 
                       {/* Metadata Pill Specs */}
                       <div className="flex flex-wrap items-center gap-3 pt-1 text-xs theme-muted">
-                      <span className="inline-flex items-center">
-                        <Briefcase className="h-3.5 w-3.5 mr-1 text-indigo-500" /> {job.experienceYears}
-                      </span>
-                      <span className="inline-flex items-center font-bold theme-text">
-                        <IndianRupee className="h-3.5 w-3.5 text-emerald-500" /> {job.salary}
-                      </span>
-                      <span className="inline-flex items-center">
-                        <MapPin className="h-3.5 w-3.5 mr-1" /> {job.location} ({job.workMode})
-                      </span>
-                      <span className="inline-flex items-center">
-                        <Clock className="h-3.5 w-3.5 mr-1" /> {job.postedAt}
-                      </span>
-                    </div>
-
-                    <p className="text-xs theme-muted line-clamp-2 pt-1 leading-relaxed">
-                      {job.description}
-                    </p>
-
-                    {/* Skill Tag Pills */}
-                    <div className="flex flex-wrap gap-1.5 pt-2">
-                      {job.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-slate-800/80 theme-text border theme-border"
-                        >
-                          {tag}
+                        <span className="inline-flex items-center">
+                          <Briefcase className="h-3.5 w-3.5 mr-1 text-indigo-500" /> {job.experienceYears}
                         </span>
-                      ))}
+                        <span className="inline-flex items-center font-bold theme-text">
+                          <IndianRupee className="h-3.5 w-3.5 text-emerald-500" /> {job.salary}
+                        </span>
+                        <span className="inline-flex items-center">
+                          <MapPin className="h-3.5 w-3.5 mr-1" /> {job.location} ({job.workMode})
+                        </span>
+                        <span className="inline-flex items-center">
+                          <Clock className="h-3.5 w-3.5 mr-1" /> {job.postedAt}
+                        </span>
+                      </div>
+
+                      <p className="text-xs theme-muted line-clamp-2 pt-1 leading-relaxed">
+                        {job.description}
+                      </p>
+
+                      {/* Skill Tag Pills */}
+                      <div className="flex flex-wrap gap-1.5 pt-2">
+                        {job.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-slate-800/80 theme-text border theme-border"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
                     </div>
                   </div>
-                </div>
 
                   {/* Actions */}
                   <div className="flex sm:flex-col items-center sm:items-end justify-between gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 theme-border">
