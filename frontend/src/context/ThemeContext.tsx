@@ -148,9 +148,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const logout = () => {
     sdk.setToken(null);
-    setUser(null);
     if (typeof window !== 'undefined') {
-      window.location.href = '/auth/login';
+      window.location.href = '/';
+    } else {
+      setUser(null);
     }
   };
 
