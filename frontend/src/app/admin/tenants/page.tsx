@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { DashboardLayout } from '../../../components/DashboardLayout';
-import { Building2, ShieldCheck, ShieldAlert, Search, Sparkles, Loader2, Zap, Award, ArrowUpRight, Plus, X, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Building2, ShieldCheck, ShieldAlert, Search, Sparkles, Loader2, Zap, Award, ArrowUpRight, Plus, X, AlertCircle, CheckCircle2, Pencil, Trash2 } from 'lucide-react';
 import { useTheme } from '../../../context/ThemeContext';
 
 interface TenantItem {
@@ -10,9 +10,10 @@ interface TenantItem {
   name: string;
   slug: string;
   industry: string;
+  type?: 'COMPANY' | 'CONSULTANCY';
   planCode: 'FREE' | 'GROWTH' | 'PRO' | 'ENTERPRISE';
   planName: string;
-  status: 'ACTIVE' | 'PENDING' | 'SUSPENDED';
+  status: 'ACTIVE' | 'PENDING' | 'SUSPENDED' | 'INACTIVE';
   maxActiveJobs: number;
   maxResumeDownloads: number;
   maxTeamSeats: number;
@@ -31,6 +32,17 @@ export default function SuperAdminTenantsPage() {
   const [selectedPlanCode, setSelectedPlanCode] = useState<'FREE' | 'GROWTH' | 'PRO' | 'ENTERPRISE'>('PRO');
   const [isUpgrading, setIsUpgrading] = useState(false);
   const [upgradeMsg, setUpgradeMsg] = useState<string | null>(null);
+
+  // Edit Tenant Modal State
+  const [editingTenant, setEditingTenant] = useState<TenantItem | null>(null);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    industry: '',
+    type: 'COMPANY',
+    status: 'ACTIVE',
+  });
 
   // Register Company Modal State
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
@@ -63,8 +75,7 @@ export default function SuperAdminTenantsPage() {
     loadTenants();
   }, [sdk]);
 
-  const toggleTenantStatus = async (id: string, currentStatus: string) => {
-    const nextStatus = currentStatus === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+  const setTenantStatus = async (id: string, nextStatus: string) => {
     try {
       await sdk.request(`/admin/tenants/${id}/status`, {
         method: 'PUT',
@@ -73,6 +84,57 @@ export default function SuperAdminTenantsPage() {
       loadTenants();
     } catch (err) {
       console.error('Error updating tenant status:', err);
+    }
+  };
+
+  const openEditTenant = (tenant: TenantItem) => {
+    setEditingTenant(tenant);
+    setEditError(null);
+    setEditForm({
+      name: tenant.name || '',
+      industry: tenant.industry || '',
+      type: tenant.type || 'COMPANY',
+      status: tenant.status || 'ACTIVE',
+    });
+  };
+
+  const handleSaveEditTenant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTenant || !editForm.name.trim()) {
+      setEditError('Company name is required.');
+      return;
+    }
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      await sdk.updateAdminTenant(editingTenant.id, {
+        name: editForm.name.trim(),
+        industry: editForm.industry.trim(),
+        type: editForm.type,
+        status: editForm.status,
+      });
+      setEditingTenant(null);
+      loadTenants();
+    } catch (err: any) {
+      setEditError(err?.message || 'Failed to update company');
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const handleDeleteTenant = async (tenant: TenantItem) => {
+    if (
+      !confirm(
+        `Delete company "${tenant.name}" (${tenant.activeJobsCount} jobs)? All jobs, applications, and subscriptions under this company will be permanently removed.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await sdk.deleteAdminTenant(tenant.id, false);
+      setTenants((prev) => prev.filter((t) => t.id !== tenant.id));
+    } catch (err: any) {
+      alert(err?.message || 'Failed to delete company');
     }
   };
 
@@ -235,15 +297,30 @@ export default function SuperAdminTenantsPage() {
                       </td>
 
                       <td className="py-4 px-6">
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                            tenant.status === 'ACTIVE'
-                              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                              : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
-                          }`}
-                        >
-                          {tenant.status}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                              tenant.status === 'ACTIVE'
+                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                                : tenant.status === 'INACTIVE'
+                                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+                            }`}
+                          >
+                            {tenant.status === 'INACTIVE' ? 'DEACTIVATED' : tenant.status}
+                          </span>
+                          <select
+                            aria-label={`Change status for ${tenant.name}`}
+                            value={tenant.status}
+                            onChange={(e) => setTenantStatus(tenant.id, e.target.value)}
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-md border theme-border theme-surface theme-text cursor-pointer"
+                          >
+                            <option value="ACTIVE">Activate</option>
+                            <option value="INACTIVE">Deactivate</option>
+                            <option value="SUSPENDED">Suspend</option>
+                            <option value="PENDING">Pending</option>
+                          </select>
+                        </div>
                       </td>
 
                       <td className="py-4 px-6 text-right">
@@ -253,20 +330,27 @@ export default function SuperAdminTenantsPage() {
                               setSelectedTenant(tenant);
                               setSelectedPlanCode(tenant.planCode);
                             }}
-                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition-all flex items-center gap-1"
+                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition-all flex items-center gap-1 cursor-pointer"
                           >
-                            <Zap className="w-3.5 h-3.5" /> Upgrade Plan & Quota
+                            <Zap className="w-3.5 h-3.5" /> Plan
                           </button>
 
                           <button
-                            onClick={() => toggleTenantStatus(tenant.id, tenant.status)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${
-                              tenant.status === 'ACTIVE'
-                                ? 'border-rose-500/30 text-rose-500 hover:bg-rose-500/10'
-                                : 'border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/10'
-                            }`}
+                            type="button"
+                            onClick={() => openEditTenant(tenant)}
+                            className="px-3 py-1.5 rounded-lg border theme-border text-xs font-bold theme-text hover:bg-slate-100 dark:hover:bg-slate-800 transition-all inline-flex items-center gap-1 cursor-pointer"
+                            title="Edit Company"
                           >
-                            {tenant.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
+                            <Pencil className="w-3.5 h-3.5 text-amber-500" /> Edit
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTenant(tenant)}
+                            className="px-3 py-1.5 rounded-lg border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-bold transition-all inline-flex items-center gap-1 cursor-pointer"
+                            title="Delete Company"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Delete
                           </button>
                         </div>
                       </td>
@@ -507,6 +591,104 @@ export default function SuperAdminTenantsPage() {
                   >
                     {registering && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     <span>Register Company</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Edit Company Modal */}
+        {editingTenant && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-3 sm:p-4 md:p-6 overflow-y-auto">
+            <div className="relative w-full max-w-md max-h-[90vh] my-auto flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+              <div className="flex-shrink-0 p-4 sm:p-5 border-b theme-border flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-base font-extrabold theme-text flex items-center gap-2 truncate">
+                    <Pencil className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                    <span>Edit Company: {editingTenant.name}</span>
+                  </h3>
+                  <p className="text-xs theme-muted mt-0.5 truncate">Update company profile and status</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingTenant(null)}
+                  className="p-1.5 rounded-xl theme-muted hover:theme-text hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveEditTenant} className="p-5 space-y-4">
+                {editError && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs font-bold">
+                    {editError}
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold theme-text">Company Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editForm.name}
+                    onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold theme-text">Industry</label>
+                  <input
+                    type="text"
+                    value={editForm.industry}
+                    onChange={(e) => setEditForm({ ...editForm, industry: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold theme-text">Account Type</label>
+                    <select
+                      value={editForm.type}
+                      onChange={(e) => setEditForm({ ...editForm, type: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="COMPANY">Direct Employer</option>
+                      <option value="CONSULTANCY">Placement Agency</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold theme-text">Status</label>
+                    <select
+                      value={editForm.status}
+                      onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="ACTIVE">ACTIVE</option>
+                      <option value="INACTIVE">DEACTIVATED</option>
+                      <option value="SUSPENDED">SUSPENDED</option>
+                      <option value="PENDING">PENDING</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingTenant(null)}
+                    className="px-4 py-2 rounded-xl border theme-border theme-text font-bold text-xs hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={editSaving}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    {editSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Save Company</span>
                   </button>
                 </div>
               </form>

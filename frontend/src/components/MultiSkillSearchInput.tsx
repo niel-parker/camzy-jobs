@@ -46,6 +46,7 @@ export const MultiSkillSearchInput: React.FC<MultiSkillSearchInputProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [suggestionsData, setSuggestionsData] = useState<SkillSuggestionResponse | null>(null);
+  const [taxonomySkills, setTaxonomySkills] = useState<Array<{ name: string; category?: string; keywords: string[] }>>([]);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceTimer = useRef<NodeJS.Timeout | null>(null);
@@ -59,10 +60,45 @@ export const MultiSkillSearchInput: React.FC<MultiSkillSearchInputProps> = ({
     }
   };
 
-  // Debounced autocomplete search
+  // Load configured platform skillset taxonomy once on mount
+  useEffect(() => {
+    let cancelled = false;
+    sdk
+      .getSkills()
+      .then((clusters) => {
+        if (!cancelled && Array.isArray(clusters)) {
+          setTaxonomySkills(
+            clusters
+              .filter((c) => c.isActive !== false)
+              .map((c) => ({
+                name: c.name,
+                category: c.category,
+                keywords: Array.isArray(c.keywords) ? c.keywords : [],
+              }))
+          );
+        }
+      })
+      .catch(() => {
+        // Fallback to static POPULAR_SKILLS if taxonomy endpoint unreachable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sdk]);
+
+  const availablePool = React.useMemo(() => {
+    const allFromDb = Array.from(
+      new Set(
+        taxonomySkills.flatMap((c) => [c.name, ...(c.keywords || [])]).filter(Boolean)
+      )
+    );
+    return allFromDb.length > 0 ? allFromDb : POPULAR_SKILLS;
+  }, [taxonomySkills]);
+
+  // Debounced autocomplete search against /admin/skills/suggest
   useEffect(() => {
     const trimmed = currentInput.trim();
-    if (trimmed.length < 2) {
+    if (trimmed.length < 1) {
       setSuggestionsData(null);
       setLoading(false);
       return;
@@ -81,7 +117,7 @@ export const MultiSkillSearchInput: React.FC<MultiSkillSearchInputProps> = ({
       } finally {
         setLoading(false);
       }
-    }, 350);
+    }, 180);
 
     return () => {
       if (debounceTimer.current) clearTimeout(debounceTimer.current);
@@ -219,7 +255,7 @@ export const MultiSkillSearchInput: React.FC<MultiSkillSearchInputProps> = ({
               <Sparkles className="w-3.5 h-3.5" />
               {currentInput.trim()
                 ? `Skill Suggestions for "${currentInput}"`
-                : 'Popular Skills (Click to Select)'}
+                : 'Skillset Suggestions (Click to Select)'}
             </span>
             <button
               type="button"
@@ -233,49 +269,58 @@ export const MultiSkillSearchInput: React.FC<MultiSkillSearchInputProps> = ({
           {/* Body: Direct Matches / Suggestions */}
           {currentInput.trim() ? (
             <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-              {suggestionsData?.suggestions && suggestionsData.suggestions.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {suggestionsData.suggestions.map((sug, idx) => {
-                    const isSelected = selectedSkills.some(
-                      (s) => s.toLowerCase() === sug.toLowerCase()
-                    );
-                    return (
+              {(() => {
+                const q = currentInput.trim().toLowerCase();
+                const remoteList = suggestionsData?.suggestions || [];
+                const localList = availablePool.filter((sk) => sk.toLowerCase().includes(q));
+                const mergedSuggestions = Array.from(new Set([...remoteList, ...localList])).slice(0, 30);
+
+                if (mergedSuggestions.length > 0) {
+                  return (
+                    <div className="flex flex-wrap gap-1.5">
+                      {mergedSuggestions.map((sug, idx) => {
+                        const isSelected = selectedSkills.some(
+                          (s) => s.toLowerCase() === sug.toLowerCase()
+                        );
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => addSkill(sug)}
+                            disabled={isSelected}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
+                              isSelected
+                                ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed opacity-60'
+                                : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 dark:hover:text-white cursor-pointer shadow-xs'
+                            }`}
+                          >
+                            <Tag className="w-3 h-3 opacity-60" />
+                            <span>{sug}</span>
+                            {isSelected ? <Check className="w-3 h-3 text-emerald-500" /> : <Plus className="w-3 h-3 opacity-60" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                }
+
+                if (!loading) {
+                  return (
+                    <div className="py-2 text-center text-xs text-slate-500 dark:text-slate-400 space-y-1">
+                      <div>No predefined suggestions found for &quot;{currentInput}&quot;.</div>
                       <button
-                        key={idx}
                         type="button"
-                        onClick={() => addSkill(sug)}
-                        disabled={isSelected}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
-                          isSelected
-                            ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed opacity-60'
-                            : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 dark:hover:text-white cursor-pointer shadow-xs'
-                        }`}
+                        onClick={() => addSkill(currentInput.trim())}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 cursor-pointer shadow-xs"
                       >
-                        <Tag className="w-3 h-3 opacity-60" />
-                        <span>{sug}</span>
-                        {isSelected ? <Check className="w-3 h-3 text-emerald-500" /> : <Plus className="w-3 h-3 opacity-60" />}
+                        <Plus className="w-3 h-3" /> Add &quot;{currentInput.trim()}&quot; as Skill Tag
                       </button>
-                    );
-                  })}
-                </div>
-              ) : !loading ? (
-                <div className="py-2 text-center text-xs text-slate-500 dark:text-slate-400 space-y-1">
-                  <div>
-                    {currentInput.trim().length < 2
-                      ? 'Type at least 2 characters for suggestions.'
-                      : `No predefined suggestions found for "${currentInput}".`}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => addSkill(currentInput.trim())}
-                    className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 cursor-pointer shadow-xs"
-                  >
-                    <Plus className="w-3 h-3" /> Add &quot;{currentInput.trim()}&quot; as Skill Tag
-                  </button>
-                </div>
-              ) : (
-                <div className="py-2 text-center text-xs text-slate-400">Loading suggestions...</div>
-              )}
+                    </div>
+                  );
+                }
+
+                return <div className="py-2 text-center text-xs text-slate-400">Loading suggestions...</div>;
+              })()}
 
               {/* Show Clusters if any */}
               {suggestionsData?.clusters && suggestionsData.clusters.length > 0 && (
@@ -308,34 +353,68 @@ export const MultiSkillSearchInput: React.FC<MultiSkillSearchInputProps> = ({
               )}
             </div>
           ) : (
-            /* Default Popular Skills */
-            <div className="space-y-2">
-              <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">
-                {POPULAR_SKILLS.map((skill, idx) => {
-                  const isSelected = selectedSkills.some(
-                    (s) => s.toLowerCase() === skill.toLowerCase()
-                  );
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => addSkill(skill)}
-                      disabled={isSelected}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
-                        isSelected
-                          ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed opacity-60'
-                          : 'bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-slate-700 dark:text-slate-200 hover:text-indigo-600 cursor-pointer'
-                      }`}
-                    >
-                      <Tag className="w-3 h-3 opacity-60" />
-                      <span>{skill}</span>
-                      {isSelected ? <Check className="w-3 h-3 text-emerald-500" /> : <Plus className="w-3 h-3 opacity-60" />}
-                    </button>
-                  );
-                })}
-              </div>
+            /* Available Skillset Taxonomy List */
+            <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+              {taxonomySkills.length > 0 ? (
+                taxonomySkills.slice(0, 8).map((cluster, cIdx) => (
+                  <div key={cIdx} className="space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      {cluster.name} {cluster.category ? `(${cluster.category})` : ''}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(cluster.keywords?.length ? cluster.keywords : [cluster.name]).map((skill, idx) => {
+                        const isSelected = selectedSkills.some(
+                          (s) => s.toLowerCase() === skill.toLowerCase()
+                        );
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => addSkill(skill)}
+                            disabled={isSelected}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
+                              isSelected
+                                ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed opacity-60'
+                                : 'bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-slate-700 dark:text-slate-200 hover:text-indigo-600 cursor-pointer'
+                            }`}
+                          >
+                            <Tag className="w-3 h-3 opacity-60" />
+                            <span>{skill}</span>
+                            {isSelected ? <Check className="w-3 h-3 text-emerald-500" /> : <Plus className="w-3 h-3 opacity-60" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">
+                  {POPULAR_SKILLS.map((skill, idx) => {
+                    const isSelected = selectedSkills.some(
+                      (s) => s.toLowerCase() === skill.toLowerCase()
+                    );
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => addSkill(skill)}
+                        disabled={isSelected}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
+                          isSelected
+                            ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed opacity-60'
+                            : 'bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-slate-700 dark:text-slate-200 hover:text-indigo-600 cursor-pointer'
+                        }`}
+                      >
+                        <Tag className="w-3 h-3 opacity-60" />
+                        <span>{skill}</span>
+                        {isSelected ? <Check className="w-3 h-3 text-emerald-500" /> : <Plus className="w-3 h-3 opacity-60" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <div className="text-[10px] text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
-                Tip: Type any skill name and press <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]">Enter</kbd> or <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]">,</kbd> to add multiple skills.
+                Tip: Type to filter skillsets or press <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]">Enter</kbd> / <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]">,</kbd> to add skills.
               </div>
             </div>
           )}

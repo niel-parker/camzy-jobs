@@ -32,7 +32,8 @@ let CandidatesService = class CandidatesService {
     async findAll(params) {
         const qb = this.candidateRepo.createQueryBuilder('candidate')
             .innerJoinAndSelect('candidate.user', 'user')
-            .where('user.role = :candRole', { candRole: user_entity_1.UserRole.CANDIDATE });
+            .where('user.role = :candRole', { candRole: user_entity_1.UserRole.CANDIDATE })
+            .andWhere('user.status = :candStatus', { candStatus: user_entity_1.UserStatus.ACTIVE });
         const searchKeyword = (params?.query || params?.skill || '').trim();
         if (searchKeyword) {
             const isBoolean = /\b(AND|OR|NOT)\b/i.test(searchKeyword);

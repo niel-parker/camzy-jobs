@@ -642,6 +642,12 @@ export class JobPortalSdk {
     });
   }
 
+  async deleteAdminUser(id: string): Promise<{ success: boolean; id?: string }> {
+    return this.request<{ success: boolean; id?: string }>(`/admin/users/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
   // --- Super Admin Cross-Company Jobs ---
   async getAdminJobs(params?: { tenantId?: string; search?: string }): Promise<CrossCompanyJobItem[]> {
     const sp = new URLSearchParams();
@@ -677,6 +683,34 @@ export class JobPortalSdk {
       method: 'POST',
       body: JSON.stringify({ days, jobIds }),
     });
+  }
+
+  async updateAdminJob(id: string, jobData: any): Promise<any> {
+    return this.request(`/admin/jobs/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(jobData),
+    });
+  }
+
+  async deleteAdminJob(id: string): Promise<{ success: boolean; id?: string }> {
+    return this.request<{ success: boolean; id?: string }>(`/admin/jobs/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // --- Super Admin Companies / Tenants ---
+  async updateAdminTenant(id: string, data: { name?: string; industry?: string; type?: string; status?: string; isVerified?: boolean; slug?: string }): Promise<any> {
+    return this.request(`/admin/tenants/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteAdminTenant(id: string, deleteUsers = false): Promise<{ success: boolean; id?: string }> {
+    return this.request<{ success: boolean; id?: string }>(
+      `/admin/tenants/${id}${deleteUsers ? '?deleteUsers=true' : ''}`,
+      { method: 'DELETE' }
+    );
   }
 
   // --- Super Admin Companies Directory ---

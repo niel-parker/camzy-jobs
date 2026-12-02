@@ -196,20 +196,94 @@ export class AdminController {
   }
 
   @Put('tenants/:id/status')
-  @ApiOperation({ summary: 'Super Admin: Update tenant status (ACTIVE/SUSPENDED/PENDING)' })
+  @ApiOperation({ summary: 'Super Admin: Update tenant status (ACTIVE/SUSPENDED/INACTIVE/PENDING)' })
   async updateTenantStatus(
     @Param('id') id: string,
-    @Body() body: { status?: TenantStatus },
+    @Body() body: { status?: TenantStatus | string },
   ) {
     const tenant = await this.tenantRepo.findOne({ where: { id } });
     if (!tenant) {
-      throw new Error('Tenant not found');
+      throw new NotFoundException('Tenant not found');
     }
 
-    if (body.status !== undefined) tenant.status = body.status;
+    if (body.status !== undefined) tenant.status = body.status as TenantStatus;
 
     await this.tenantRepo.save(tenant);
     return tenant;
+  }
+
+  @Put('tenants/:id')
+  @ApiOperation({ summary: 'Super Admin: Edit company/agency tenant details' })
+  async updateTenant(
+    @Param('id') id: string,
+    @Body() body: {
+      name?: string;
+      industry?: string;
+      type?: TenantType | string;
+      status?: TenantStatus | string;
+      isVerified?: boolean;
+      slug?: string;
+    },
+  ) {
+    const tenant = await this.tenantRepo.findOne({ where: { id } });
+    if (!tenant) {
+      throw new NotFoundException(`Tenant ${id} not found`);
+    }
+
+    if (body.name !== undefined && body.name.trim()) tenant.name = body.name.trim();
+    if (body.industry !== undefined) tenant.industry = body.industry.trim();
+    if (body.type !== undefined) tenant.type = body.type as TenantType;
+    if (body.status !== undefined) tenant.status = body.status as TenantStatus;
+    if (body.isVerified !== undefined) tenant.isVerified = body.isVerified;
+    if (body.slug !== undefined && body.slug.trim()) tenant.slug = body.slug.trim().toLowerCase();
+
+    return await this.tenantRepo.save(tenant);
+  }
+
+  @Delete('tenants/:id')
+  @ApiOperation({ summary: 'Super Admin: Delete company/agency tenant and related records' })
+  async deleteTenant(
+    @Param('id') id: string,
+    @Query('deleteUsers') deleteUsers?: string,
+  ) {
+    const tenant = await this.tenantRepo.findOne({ where: { id } });
+    if (!tenant) {
+      throw new NotFoundException(`Tenant ${id} not found`);
+    }
+
+    // Delete jobs and their applications belonging to this tenant
+    const tenantJobs = await this.jobRepo.find({ where: { tenantId: id } });
+    for (const job of tenantJobs) {
+      await this.appRepo.delete({ jobId: job.id });
+    }
+    if (tenantJobs.length > 0) {
+      await this.jobRepo.delete({ tenantId: id });
+    }
+
+    await this.subRepo.delete({ tenantId: id });
+    await this.txnRepo.delete({ tenantId: id });
+
+    if (deleteUsers === 'true') {
+      const tenantUsers = await this.userRepo.find({ where: { tenantId: id } });
+      for (const u of tenantUsers) {
+        if (u.role !== UserRole.SUPER_ADMIN) {
+          await this.deleteUser(u.id);
+        } else {
+          u.tenantId = null as any;
+          await this.userRepo.save(u);
+        }
+      }
+    } else {
+      await this.userRepo
+        .createQueryBuilder()
+        .update(User)
+        .set({ tenantId: null as any })
+        .where('tenant_id = :id', { id })
+        .execute();
+    }
+
+    await this.tenantRepo.delete(id);
+    return { success: true, id };
   }
 
   @Get('app-config')
@@ -547,18 +621,20 @@ export class AdminController {
     return saved;
   }
 
+  private normalizeUserStatus(status?: string): UserStatus {
+    const clean = (status || '').toUpperCase().trim();
+    if (clean === 'SUSPENDED') return UserStatus.SUSPENDED;
+    if (clean === 'INACTIVE' || clean === 'DEACTIVATED') return UserStatus.INACTIVE;
+    if (clean === 'BANNED') return UserStatus.BANNED;
+    return UserStatus.ACTIVE;
+  }
+
   @Put('users/:id/status')
-  @ApiOperation({ summary: 'Super Admin: Update user status' })
+  @ApiOperation({ summary: 'Super Admin: Update user status (ACTIVE, INACTIVE/Deactivated, SUSPENDED, BANNED)' })
   async updateUserStatus(@Param('id') id: string, @Body() body: { status: string }) {
     const user = await this.userRepo.findOne({ where: { id } });
     if (!user) throw new NotFoundException(`User ${id} not found`);
-    let nextStatus: UserStatus = UserStatus.ACTIVE;
-    if (body.status === 'SUSPENDED' || body.status === 'INACTIVE') {
-      nextStatus = UserStatus.INACTIVE;
-    } else if (body.status === 'BANNED') {
-      nextStatus = UserStatus.BANNED;
-    }
-    user.status = nextStatus;
+    user.status = this.normalizeUserStatus(body.status);
     await this.userRepo.save(user);
     return user;
   }
@@ -598,9 +674,7 @@ export class AdminController {
       user.phoneNumber = (body.phoneNumber !== undefined ? body.phoneNumber : body.phone)?.trim() || null;
     }
     if (body.status !== undefined) {
-      if (body.status === 'SUSPENDED' || body.status === 'INACTIVE') user.status = UserStatus.INACTIVE;
-      else if (body.status === 'BANNED') user.status = UserStatus.BANNED;
-      else user.status = UserStatus.ACTIVE;
+      user.status = this.normalizeUserStatus(body.status);
     }
     if (body.role !== undefined) user.role = body.role;
     if (body.tenantId !== undefined) user.tenantId = body.tenantId || null;
@@ -677,12 +751,54 @@ export class AdminController {
   }
 
   @Delete('users/:id')
-  @ApiOperation({ summary: 'Super Admin: Delete user' })
+  @ApiOperation({ summary: 'Super Admin: Permanently delete user (Candidate, Employer, or Internal Staff)' })
   async deleteUser(@Param('id') id: string) {
     const user = await this.userRepo.findOne({ where: { id } });
-    if (!user) throw new Error(`User ${id} not found`);
-    await this.userRepo.remove(user);
-    return { success: true };
+    if (!user) throw new NotFoundException(`User ${id} not found`);
+
+    if (user.role === UserRole.SUPER_ADMIN) {
+      const superAdmins = await this.userRepo.find({ where: { role: UserRole.SUPER_ADMIN } });
+      if (superAdmins.length <= 1) {
+        throw new BadRequestException('Cannot delete the last Super Admin account.');
+      }
+    }
+
+    // 1. Clean up candidate profile & applications if present
+    const cand = await this.candidateRepo.findOne({ where: { userId: user.id } });
+    if (cand) {
+      await this.appRepo.delete({ candidateId: cand.id });
+      await this.candidateRepo.delete({ id: cand.id });
+    }
+
+    // 2. Reassign job postings posted_by_user_id so NO ACTION FK never blocks user deletion
+    const postedJobsCount = await this.jobRepo.count({ where: { postedByUserId: user.id } });
+    if (postedJobsCount > 0) {
+      const fallbackAdmin = await this.userRepo
+        .createQueryBuilder('u')
+        .where('u.role = :role AND u.id != :id', { role: UserRole.SUPER_ADMIN, id: user.id })
+        .getOne();
+
+      if (fallbackAdmin) {
+        await this.jobRepo
+          .createQueryBuilder()
+          .update(JobPosting)
+          .set({ postedByUserId: fallbackAdmin.id })
+          .where('posted_by_user_id = :id', { id: user.id })
+          .execute();
+      } else {
+        const orphanedJobs = await this.jobRepo.find({ where: { postedByUserId: user.id } });
+        for (const j of orphanedJobs) {
+          await this.appRepo.delete({ jobId: j.id });
+        }
+        await this.jobRepo.delete({ postedByUserId: user.id });
+      }
+    }
+
+    // 3. Clean up login audit entries for this user
+    await this.loginActivityRepo.delete({ userId: user.id });
+
+    await this.userRepo.delete(user.id);
+    return { success: true, id: user.id };
   }
 
   // ==========================================
@@ -709,9 +825,15 @@ export class AdminController {
     return jobs.map((j: any) => ({
       id: j.id,
       title: j.title,
+      description: j.description,
       companyName: j.tenant?.name || 'Verified Corporate Partner',
       tenantId: j.tenantId,
       category: j.category,
+      employmentType: j.employmentType,
+      experienceLevel: j.experienceLevel,
+      locationCity: j.locationCity,
+      locationState: j.locationState,
+      locationCountry: j.locationCountry,
       location: j.locationCity ? `${j.locationCity}, ${j.locationCountry}` : 'Remote',
       status: j.status,
       isFeatured: j.isFeatured,
@@ -868,6 +990,62 @@ export class AdminController {
       expiresAt: saved.expiresAt,
       status: saved.status,
     };
+  }
+
+  @Put('jobs/:id')
+  @ApiOperation({ summary: 'Super Admin: Full edit of any job posting' })
+  async updateJobAsAdmin(@Param('id') id: string, @Body() body: any) {
+    const job = await this.jobRepo.findOne({ where: { id } });
+    if (!job) throw new NotFoundException(`Job ${id} not found`);
+
+    if (body.title !== undefined && body.title.trim()) job.title = body.title.trim();
+    if (body.description !== undefined) job.description = body.description;
+    if (body.category !== undefined) job.category = body.category;
+    if (body.employmentType !== undefined) job.employmentType = normalizeEmploymentType(body.employmentType);
+    if (body.experienceLevel !== undefined) job.experienceLevel = normalizeExperienceLevel(body.experienceLevel);
+    if (body.locationCity !== undefined) job.locationCity = body.locationCity;
+    if (body.locationState !== undefined) job.locationState = body.locationState;
+    if (body.locationCountry !== undefined) job.locationCountry = body.locationCountry;
+    if (body.isRemote !== undefined) job.isRemote = Boolean(body.isRemote);
+    if (body.salaryMin !== undefined) job.salaryMin = Number(body.salaryMin) || 0;
+    if (body.salaryMax !== undefined) job.salaryMax = Number(body.salaryMax) || 0;
+    if (body.minExperience !== undefined) job.minExperience = Number(body.minExperience) || 0;
+    if (body.maxExperience !== undefined) job.maxExperience = Number(body.maxExperience) || 0;
+    if (body.isFeatured !== undefined) job.isFeatured = Boolean(body.isFeatured);
+    if (body.tenantId !== undefined && body.tenantId) job.tenantId = body.tenantId;
+    if (body.skills !== undefined) {
+      job.skills = Array.isArray(body.skills)
+        ? body.skills
+        : typeof body.skills === 'string'
+        ? body.skills.split(',').map((s: string) => s.trim()).filter(Boolean)
+        : job.skills;
+    }
+    if (body.status !== undefined) {
+      let st = String(body.status).toUpperCase().trim();
+      if (st === 'ACTIVE') st = JobStatus.PUBLISHED;
+      else if (st === 'PAUSED' || st === 'DEACTIVATED' || st === 'INACTIVE') st = JobStatus.DRAFT;
+      else if (st === 'CLOSED') st = JobStatus.ARCHIVED;
+      if (Object.values(JobStatus).includes(st as JobStatus)) {
+        job.status = st as JobStatus;
+      }
+    }
+    if (body.expiresAt !== undefined && body.expiresAt) {
+      const exp = new Date(body.expiresAt);
+      if (!isNaN(exp.getTime())) job.expiresAt = exp;
+    }
+
+    return await this.jobRepo.save(job);
+  }
+
+  @Delete('jobs/:id')
+  @ApiOperation({ summary: 'Super Admin: Permanently delete any job posting' })
+  async deleteJobAsAdmin(@Param('id') id: string) {
+    const job = await this.jobRepo.findOne({ where: { id } });
+    if (!job) throw new NotFoundException(`Job ${id} not found`);
+
+    await this.appRepo.delete({ jobId: id });
+    await this.jobRepo.delete(id);
+    return { success: true, id };
   }
 
   // ==========================================

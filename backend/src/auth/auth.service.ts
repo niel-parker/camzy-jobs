@@ -227,18 +227,24 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password.');
     }
 
-    if (user.status === UserStatus.BANNED || user.status === UserStatus.INACTIVE) {
+    if (user.status !== UserStatus.ACTIVE) {
+      const reason =
+        user.status === UserStatus.SUSPENDED
+          ? 'Your account has been suspended by an administrator.'
+          : user.status === UserStatus.BANNED
+          ? 'Your account has been banned.'
+          : 'Your account has been deactivated.';
       await this.recordLoginActivity({
         email: cleanEmail,
         userId: user.id,
         userName: `${user.firstName || ''} ${user.lastName || ''}`.trim(),
         role: user.role,
         status: LoginStatus.FAILED,
-        failureReason: 'Account has been disabled or suspended',
+        failureReason: reason,
         loginMethod: LoginMethod.PASSWORD,
         ...meta,
       });
-      throw new UnauthorizedException('Your account has been disabled or suspended.');
+      throw new UnauthorizedException(reason);
     }
 
     return user;
@@ -370,8 +376,8 @@ export class AuthService {
       relations: { tenant: true },
     });
 
-    if (!user || user.status === UserStatus.BANNED || user.status === UserStatus.INACTIVE) {
-      throw new UnauthorizedException('Your account is inactive or no longer available.');
+    if (!user || user.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException('Your account is deactivated, suspended, or no longer available.');
     }
 
     user.lastLoginAt = new Date();

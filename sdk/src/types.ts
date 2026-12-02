@@ -501,9 +501,15 @@ export interface AdminUserProfile {
 export interface CrossCompanyJobItem {
   id: string;
   title: string;
+  description?: string;
   companyName: string;
   tenantId: string;
   category: string;
+  employmentType?: string;
+  experienceLevel?: string;
+  locationCity?: string;
+  locationState?: string;
+  locationCountry?: string;
   location: string;
   status: string;
   isFeatured: boolean;

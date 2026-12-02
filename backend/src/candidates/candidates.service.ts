@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, ForbiddenException, BadRequestException 
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Candidate, ProfileVisibility } from './entities/candidate.entity';
-import { User, UserRole } from '../users/entities/user.entity';
+import { User, UserRole, UserStatus } from '../users/entities/user.entity';
 import { JobPosting } from '../jobs/entities/job-posting.entity';
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { MailService } from '../mail/mail.service';
@@ -134,7 +134,8 @@ export class CandidatesService {
   }): Promise<{ candidates: CandidateProfileDto[]; total: number; page: number; limit: number; totalPages: number }> {
     const qb = this.candidateRepo.createQueryBuilder('candidate')
       .innerJoinAndSelect('candidate.user', 'user')
-      .where('user.role = :candRole', { candRole: UserRole.CANDIDATE });
+      .where('user.role = :candRole', { candRole: UserRole.CANDIDATE })
+      .andWhere('user.status = :candStatus', { candStatus: UserStatus.ACTIVE });
 
     const searchKeyword = (params?.query || params?.skill || '').trim();
     if (searchKeyword) {

@@ -26,6 +26,7 @@ var UserStatus;
 (function (UserStatus) {
     UserStatus["ACTIVE"] = "ACTIVE";
     UserStatus["INACTIVE"] = "INACTIVE";
+    UserStatus["SUSPENDED"] = "SUSPENDED";
     UserStatus["BANNED"] = "BANNED";
 })(UserStatus || (exports.UserStatus = UserStatus = {}));
 let User = class User {

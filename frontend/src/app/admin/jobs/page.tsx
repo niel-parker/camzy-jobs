@@ -8,7 +8,7 @@ import { CrossCompanyJobItem, CompanyDirectoryItem } from '@job-portal/sdk';
 import { 
   Briefcase, Plus, Search, Building2, MapPin, Users, CheckCircle2, 
   XCircle, Loader2, RefreshCw, X, Filter, ExternalLink, Sparkles, AlertCircle,
-  Calendar, Clock, Pencil, ChevronLeft, ChevronRight
+  Calendar, Clock, Pencil, ChevronLeft, ChevronRight, Trash2
 } from 'lucide-react';
 
 export default function AdminCrossCompanyJobsPage() {
@@ -28,6 +28,28 @@ export default function AdminCrossCompanyJobsPage() {
   const [newExpiryDate, setNewExpiryDate] = useState<string>('');
   const [isUpdatingExpiry, setIsUpdatingExpiry] = useState<boolean>(false);
   const [expiryUpdateSuccess, setExpiryUpdateSuccess] = useState<string | null>(null);
+
+  // Full Edit Job Modal State
+  const [editingFullJob, setEditingFullJob] = useState<CrossCompanyJobItem | null>(null);
+  const [isSavingFullJob, setIsSavingFullJob] = useState(false);
+  const [editFullForm, setEditFullForm] = useState({
+    title: '',
+    category: 'Engineering',
+    employmentType: 'FULL_TIME',
+    experienceLevel: 'MID_LEVEL',
+    locationCity: 'Remote',
+    locationCountry: 'India',
+    minExperience: 0,
+    maxExperience: 5,
+    salaryMin: 500000,
+    salaryMax: 1500000,
+    skills: '',
+    description: '',
+    status: 'PUBLISHED',
+    isRemote: true,
+    isFeatured: false,
+    expiresAt: '',
+  });
 
   // Bulk Renew State (Super Admin)
   const [isBulkRenewModalOpen, setIsBulkRenewModalOpen] = useState<boolean>(false);
@@ -153,6 +175,73 @@ export default function AdminCrossCompanyJobsPage() {
     const cur = job.expiresAt ? new Date(job.expiresAt).toISOString().split('T')[0] : new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
     setNewExpiryDate(cur);
     setExpiryUpdateSuccess(null);
+  };
+
+  const openEditFullJobModal = (job: CrossCompanyJobItem) => {
+    setEditingFullJob(job);
+    setEditFullForm({
+      title: job.title || '',
+      category: job.category || 'Engineering',
+      employmentType: job.employmentType || 'FULL_TIME',
+      experienceLevel: job.experienceLevel || 'MID_LEVEL',
+      locationCity: job.locationCity || job.location?.split(',')[0]?.trim() || 'Remote',
+      locationCountry: job.locationCountry || 'India',
+      minExperience: job.minExperience ?? 0,
+      maxExperience: job.maxExperience ?? 5,
+      salaryMin: job.salaryMin ?? 500000,
+      salaryMax: job.salaryMax ?? 1500000,
+      skills: Array.isArray(job.skills) ? job.skills.join(', ') : '',
+      description: job.description || '',
+      status: job.status || 'PUBLISHED',
+      isRemote: job.isRemote ?? true,
+      isFeatured: job.isFeatured ?? false,
+      expiresAt: job.expiresAt ? new Date(job.expiresAt).toISOString().split('T')[0] : '',
+    });
+  };
+
+  const handleSaveFullJob = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingFullJob || !editFullForm.title.trim()) return;
+    setIsSavingFullJob(true);
+    try {
+      await sdk.updateAdminJob(editingFullJob.id, {
+        title: editFullForm.title.trim(),
+        category: editFullForm.category,
+        employmentType: editFullForm.employmentType,
+        experienceLevel: editFullForm.experienceLevel,
+        locationCity: editFullForm.locationCity.trim(),
+        locationCountry: editFullForm.locationCountry.trim(),
+        minExperience: Number(editFullForm.minExperience) || 0,
+        maxExperience: Number(editFullForm.maxExperience) || 0,
+        salaryMin: Number(editFullForm.salaryMin) || 0,
+        salaryMax: Number(editFullForm.salaryMax) || 0,
+        skills: editFullForm.skills.split(',').map((s) => s.trim()).filter(Boolean),
+        description: editFullForm.description,
+        status: editFullForm.status,
+        isRemote: editFullForm.isRemote,
+        isFeatured: editFullForm.isFeatured,
+        expiresAt: editFullForm.expiresAt ? new Date(`${editFullForm.expiresAt}T23:59:59.000Z`).toISOString() : undefined,
+      });
+      setEditingFullJob(null);
+      const refreshed = await sdk.getAdminJobs();
+      setJobs(refreshed);
+    } catch (err: any) {
+      alert(err?.message || 'Failed to update job');
+    } finally {
+      setIsSavingFullJob(false);
+    }
+  };
+
+  const handleDeleteJob = async (job: CrossCompanyJobItem) => {
+    if (!confirm(`Permanently delete job "${job.title}" (${job.companyName})? This will also delete its applications.`)) {
+      return;
+    }
+    try {
+      await sdk.deleteAdminJob(job.id);
+      setJobs((prev) => prev.filter((j) => j.id !== job.id));
+    } catch (err: any) {
+      alert(err?.message || 'Failed to delete job');
+    }
   };
 
   // Super Admin: Save modified expiry date
@@ -709,16 +798,36 @@ export default function AdminCrossCompanyJobsPage() {
                         </button>
                       </td>
 
-                      <td className="py-3.5 px-4 text-right">
-                        <a
-                          href={`/jobs/${job.id}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border theme-border theme-text hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold transition-colors"
-                        >
-                          <span>View</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5 justify-end">
+                          <a
+                            href={`/jobs/${job.id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border theme-border theme-text hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold transition-colors"
+                            title="View Live Job"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => openEditFullJobModal(job)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border theme-border text-xs font-bold theme-text hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            title="Edit Job Details"
+                          >
+                            <Pencil className="w-3.5 h-3.5 text-amber-500" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteJob(job)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold transition-colors cursor-pointer"
+                            title="Delete Job"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1288,6 +1397,203 @@ export default function AdminCrossCompanyJobsPage() {
                   </span>
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* 5. FULL EDIT JOB MODAL (SUPER ADMIN) */}
+        {editingFullJob && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 bg-slate-950/75 backdrop-blur-sm animate-fade-in overflow-y-auto">
+            <div className="relative w-full max-w-2xl max-h-[90vh] my-auto flex flex-col theme-surface border theme-border rounded-2xl shadow-2xl overflow-hidden">
+              <div className="flex-shrink-0 p-4 sm:p-5 border-b theme-border flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-black theme-text truncate">
+                    Edit Job: {editingFullJob.title}
+                  </h3>
+                  <p className="text-[11px] theme-muted truncate">
+                    Company: {editingFullJob.companyName}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingFullJob(null)}
+                  className="p-1.5 rounded-xl theme-muted hover:theme-text hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveFullJob} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+                <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="font-bold theme-text block mb-1">Job Title *</label>
+                      <input
+                        type="text"
+                        required
+                        value={editFullForm.title}
+                        onChange={(e) => setEditFullForm({ ...editFullForm, title: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border theme-border theme-surface theme-text"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold theme-text block mb-1">Category</label>
+                      <input
+                        type="text"
+                        value={editFullForm.category}
+                        onChange={(e) => setEditFullForm({ ...editFullForm, category: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border theme-border theme-surface theme-text"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="font-bold theme-text block mb-1">City</label>
+                      <input
+                        type="text"
+                        value={editFullForm.locationCity}
+                        onChange={(e) => setEditFullForm({ ...editFullForm, locationCity: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border theme-border theme-surface theme-text"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold theme-text block mb-1">Country</label>
+                      <input
+                        type="text"
+                        value={editFullForm.locationCountry}
+                        onChange={(e) => setEditFullForm({ ...editFullForm, locationCountry: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border theme-border theme-surface theme-text"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold theme-text block mb-1">Status</label>
+                      <select
+                        value={editFullForm.status}
+                        onChange={(e) => setEditFullForm({ ...editFullForm, status: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border theme-border theme-surface theme-text"
+                      >
+                        <option value="PUBLISHED">PUBLISHED (Active)</option>
+                        <option value="DRAFT">DRAFT (Deactivated / Hidden)</option>
+                        <option value="PENDING_APPROVAL">PENDING APPROVAL</option>
+                        <option value="EXPIRED">EXPIRED</option>
+                        <option value="ARCHIVED">ARCHIVED (Closed)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="font-bold theme-text block mb-1">Min Exp (Yrs)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={editFullForm.minExperience}
+                        onChange={(e) => setEditFullForm({ ...editFullForm, minExperience: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-xl border theme-border theme-surface theme-text"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold theme-text block mb-1">Max Exp (Yrs)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={editFullForm.maxExperience}
+                        onChange={(e) => setEditFullForm({ ...editFullForm, maxExperience: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-xl border theme-border theme-surface theme-text"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold theme-text block mb-1">Salary Min</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={editFullForm.salaryMin}
+                        onChange={(e) => setEditFullForm({ ...editFullForm, salaryMin: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-xl border theme-border theme-surface theme-text"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold theme-text block mb-1">Salary Max</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={editFullForm.salaryMax}
+                        onChange={(e) => setEditFullForm({ ...editFullForm, salaryMax: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-xl border theme-border theme-surface theme-text"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="font-bold theme-text block mb-1">Skills (comma-separated)</label>
+                      <input
+                        type="text"
+                        value={editFullForm.skills}
+                        onChange={(e) => setEditFullForm({ ...editFullForm, skills: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border theme-border theme-surface theme-text"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold theme-text block mb-1">Expiry Date</label>
+                      <input
+                        type="date"
+                        value={editFullForm.expiresAt}
+                        onChange={(e) => setEditFullForm({ ...editFullForm, expiresAt: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border theme-border theme-surface theme-text"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="font-bold theme-text block mb-1">Description</label>
+                    <textarea
+                      rows={4}
+                      value={editFullForm.description}
+                      onChange={(e) => setEditFullForm({ ...editFullForm, description: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border theme-border theme-surface theme-text"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-6 pt-1">
+                    <label className="inline-flex items-center gap-2 font-bold theme-text cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={editFullForm.isRemote}
+                        onChange={(e) => setEditFullForm({ ...editFullForm, isRemote: e.target.checked })}
+                      />
+                      Remote Role
+                    </label>
+                    <label className="inline-flex items-center gap-2 font-bold theme-text cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={editFullForm.isFeatured}
+                        onChange={(e) => setEditFullForm({ ...editFullForm, isFeatured: e.target.checked })}
+                      />
+                      Featured Listing
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex-shrink-0 p-4 sm:p-5 border-t theme-border flex justify-end gap-2 bg-slate-50/50 dark:bg-slate-900/50">
+                  <button
+                    type="button"
+                    onClick={() => setEditingFullJob(null)}
+                    className="px-4 py-2 rounded-xl border theme-border text-xs font-bold theme-text hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingFullJob}
+                    className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-md shadow-indigo-600/20 disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                  >
+                    {isSavingFullJob && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Save Job</span>
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}

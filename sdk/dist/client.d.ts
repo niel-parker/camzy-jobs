@@ -233,6 +233,10 @@ export declare class JobPortalSdk {
         success: boolean;
         message: string;
     }>;
+    deleteAdminUser(id: string): Promise<{
+        success: boolean;
+        id?: string;
+    }>;
     getAdminJobs(params?: {
         tenantId?: string;
         search?: string;
@@ -247,6 +251,23 @@ export declare class JobPortalSdk {
         affected: number;
         newExpiresAt: string;
         message: string;
+    }>;
+    updateAdminJob(id: string, jobData: any): Promise<any>;
+    deleteAdminJob(id: string): Promise<{
+        success: boolean;
+        id?: string;
+    }>;
+    updateAdminTenant(id: string, data: {
+        name?: string;
+        industry?: string;
+        type?: string;
+        status?: string;
+        isVerified?: boolean;
+        slug?: string;
+    }): Promise<any>;
+    deleteAdminTenant(id: string, deleteUsers?: boolean): Promise<{
+        success: boolean;
+        id?: string;
     }>;
     getAdminCompanies(): Promise<CompanyDirectoryItem[]>;
     registerCompanyDirect(data: {

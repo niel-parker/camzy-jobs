@@ -10,7 +10,7 @@ import {
   Users, UserCheck, ShieldCheck, Search, Plus, Download, Eye, 
   Building2, Mail, Phone, CheckCircle2, XCircle, Loader2, RefreshCw, X, AlertCircle, Activity, ArrowUpRight,
   Pencil, KeyRound, Copy, Check, EyeOff, Lock, Briefcase, MapPin, IndianRupee, Clock, Sparkles,
-  ChevronLeft, ChevronRight
+  ChevronLeft, ChevronRight, Trash2, PauseCircle
 } from 'lucide-react';
 import { ProfileResumeModal } from '../../../components/ProfileResumeModal';
 import { SearchableSelect } from '../../../components/SearchableSelect';
@@ -161,8 +161,7 @@ function AdminUserProfilesContent() {
     router.push(`/admin/profiles?tab=${tab}`);
   };
 
-  const handleToggleStatus = async (userId: string, currentStatus: string) => {
-    const nextStatus = currentStatus === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+  const handleSetStatus = async (userId: string, nextStatus: string) => {
     try {
       await sdk.updateAdminUserStatus(userId, nextStatus);
       setProfiles((prev) =>
@@ -170,6 +169,24 @@ function AdminUserProfilesContent() {
       );
     } catch (err: any) {
       alert(err.message || 'Failed to update user status');
+    }
+  };
+
+  const handleToggleStatus = async (userId: string, currentStatus: string) => {
+    const nextStatus = currentStatus === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+    await handleSetStatus(userId, nextStatus);
+  };
+
+  const handleDeleteUser = async (profile: AdminUserProfile) => {
+    const label = profile.name || profile.email;
+    if (!confirm(`Permanently delete "${label}" (${profile.email})? This cannot be undone.`)) {
+      return;
+    }
+    try {
+      await sdk.deleteAdminUser(profile.id);
+      setProfiles((prev) => prev.filter((p) => p.id !== profile.id));
+    } catch (err: any) {
+      alert(err.message || 'Failed to delete user');
     }
   };
 
@@ -613,27 +630,50 @@ function AdminUserProfilesContent() {
                       )}
 
                       <td className="py-3.5 px-4 text-center">
-                        <button
-                          onClick={() => handleToggleStatus(p.id, p.status)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                            p.status === 'ACTIVE'
-                              ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 hover:bg-emerald-500/20'
-                              : 'bg-rose-500/10 text-rose-500 border border-rose-500/20 hover:bg-rose-500/20'
-                          }`}
-                          title="Click to toggle status"
-                        >
-                          {p.status === 'ACTIVE' ? (
-                            <>
-                              <CheckCircle2 className="w-3 h-3" />
-                              Active
-                            </>
-                          ) : (
-                            <>
-                              <XCircle className="w-3 h-3" />
-                              Suspended
-                            </>
-                          )}
-                        </button>
+                        <div className="inline-flex flex-col items-center gap-1">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                              p.status === 'ACTIVE'
+                                ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
+                                : p.status === 'INACTIVE'
+                                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                                : 'bg-rose-500/10 text-rose-500 border border-rose-500/20'
+                            }`}
+                          >
+                            {p.status === 'ACTIVE' ? (
+                              <>
+                                <CheckCircle2 className="w-3 h-3" />
+                                Active
+                              </>
+                            ) : p.status === 'INACTIVE' ? (
+                              <>
+                                <PauseCircle className="w-3 h-3" />
+                                Deactivated
+                              </>
+                            ) : p.status === 'BANNED' ? (
+                              <>
+                                <XCircle className="w-3 h-3" />
+                                Banned
+                              </>
+                            ) : (
+                              <>
+                                <XCircle className="w-3 h-3" />
+                                Suspended
+                              </>
+                            )}
+                          </span>
+                          <select
+                            aria-label={`Change status for ${p.name || p.email}`}
+                            value={p.status || 'ACTIVE'}
+                            onChange={(e) => handleSetStatus(p.id, e.target.value)}
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-md border theme-border theme-surface theme-text cursor-pointer focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          >
+                            <option value="ACTIVE">Activate</option>
+                            <option value="INACTIVE">Deactivate</option>
+                            <option value="SUSPENDED">Suspend</option>
+                            <option value="BANNED">Ban</option>
+                          </select>
+                        </div>
                       </td>
 
                       <td className="py-3.5 px-4 font-mono text-[11px] theme-muted">
@@ -686,11 +726,22 @@ function AdminUserProfilesContent() {
                           <button
                             type="button"
                             onClick={() => handleOpenResetPasswordModal(p)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-xs font-bold transition-colors cursor-pointer"
                             title={`Reset password for ${p.name || p.email}`}
                           >
                             <KeyRound className="w-3.5 h-3.5" />
                             <span>Reset Pass</span>
+                          </button>
+
+                          {/* Universal Delete User Action */}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(p)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold transition-colors cursor-pointer"
+                            title={`Delete ${p.name || p.email}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete</span>
                           </button>
                         </div>
                       </td>
@@ -854,8 +905,9 @@ function AdminUserProfilesContent() {
                         className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       >
                         <option value="ACTIVE">ACTIVE (Full Access)</option>
-                        <option value="INACTIVE">INACTIVE / SUSPENDED</option>
-                        <option value="BANNED">BANNED (Blocked)</option>
+                        <option value="INACTIVE">DEACTIVATED (Inactive)</option>
+                        <option value="SUSPENDED">SUSPENDED (Temporarily Blocked)</option>
+                        <option value="BANNED">BANNED (Permanently Blocked)</option>
                       </select>
                     </div>
 

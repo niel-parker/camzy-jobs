@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { ProfileResumeModal } from '../../../../components/ProfileResumeModal';
 import { LocationSearchDropdown } from '../../../../components/LocationSearchDropdown';
+import { MultiSkillSearchInput } from '../../../../components/MultiSkillSearchInput';
 
 // Sample pre-configured searches for instant 1-click recruiter recall
 const RECENT_SEARCHES = [
@@ -36,6 +37,7 @@ export default function CandidateSearchPage() {
   const [showSavedSearchesModal, setShowSavedSearchesModal] = useState(false);
 
   // Core Search State
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
   const [keywordQuery, setKeywordQuery] = useState('');
   const [excludeKeywords, setExcludeKeywords] = useState('');
   const [locationQuery, setLocationQuery] = useState('');
@@ -362,8 +364,14 @@ Hiring Team | ${comp}`,
     setIsLoading(true);
     setHasSearched(true);
     try {
+      const combinedQuery = isBooleanOn
+        ? keywordQuery.trim()
+        : [...selectedSkills, ...(keywordQuery.trim() ? [keywordQuery.trim()] : [])]
+            .filter(Boolean)
+            .join(', ');
+
       const params: any = {
-        query: keywordQuery.trim() || undefined,
+        query: combinedQuery || undefined,
         excludeKeywords: excludeKeywords.trim() || undefined,
         city: locationQuery.trim() || undefined,
         minExp: minExp ? Number(minExp) : undefined,
@@ -416,6 +424,7 @@ Hiring Team | ${comp}`,
   };
 
   const handleResetFilters = () => {
+    setSelectedSkills([]);
     setKeywordQuery('');
     setExcludeKeywords('');
     setLocationQuery('');
@@ -438,7 +447,9 @@ Hiring Team | ${comp}`,
   };
 
   const handleQuickSearchClick = (preset: typeof RECENT_SEARCHES[0]) => {
-    setKeywordQuery(preset.query);
+    const presetSkills = preset.query.split(',').map((s) => s.trim()).filter(Boolean);
+    setSelectedSkills(presetSkills);
+    setKeywordQuery('');
     setMinExp(String(preset.minExp));
     setMaxExp(String(preset.maxExp));
     setHasSearched(true);
@@ -473,14 +484,15 @@ Hiring Team | ${comp}`,
   };
 
   const handleSaveSearch = () => {
-    if (!keywordQuery && !locationQuery) {
-      alert('Please enter a keyword or location to save this search.');
+    const activeTerms = [...selectedSkills, ...(keywordQuery.trim() ? [keywordQuery.trim()] : [])].join(', ');
+    if (!activeTerms && !locationQuery) {
+      alert('Please select or enter a skill/keyword or location to save this search.');
       return;
     }
     const newSaved = {
       id: Date.now(),
-      name: keywordQuery ? `${keywordQuery} (${minExp || 0}-${maxExp || 'Any'} Yrs)` : `Location: ${locationQuery}`,
-      keyword: keywordQuery,
+      name: activeTerms ? `${activeTerms} (${minExp || 0}-${maxExp || 'Any'} Yrs)` : `Location: ${locationQuery}`,
+      keyword: activeTerms,
       location: locationQuery,
       minExp,
       maxExp,
@@ -700,29 +712,37 @@ Hiring Team | ${comp}`,
               )}
             </div>
 
-            <div className="relative">
-              <Search className="absolute left-3.5 top-3.5 w-4 h-4 theme-muted" />
-              <input
-                type="text"
-                placeholder={
-                  isBooleanOn
-                    ? 'e.g. (Java AND Spring Boot) AND (Microservices OR Docker) NOT Fresher'
-                    : 'Enter keywords like Java, React, Microservices, Python, Project Manager...'
-                }
-                value={keywordQuery}
-                onChange={(e) => setKeywordQuery(e.target.value)}
-                className="w-full pl-10 pr-28 py-3 rounded-xl border theme-border theme-surface theme-text text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-inner"
+            {isBooleanOn ? (
+              <div className="relative">
+                <Search className="absolute left-3.5 top-3.5 w-4 h-4 theme-muted" />
+                <input
+                  type="text"
+                  placeholder="e.g. (Java AND Spring Boot) AND (Microservices OR Docker) NOT Fresher"
+                  value={keywordQuery}
+                  onChange={(e) => setKeywordQuery(e.target.value)}
+                  className="w-full pl-10 pr-28 py-3 rounded-xl border theme-border theme-surface theme-text text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-inner"
+                />
+                {keywordQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setKeywordQuery('')}
+                    className="absolute right-3 top-3 text-[11px] font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  >
+                    Clear all
+                  </button>
+                )}
+              </div>
+            ) : (
+              <MultiSkillSearchInput
+                selectedSkills={selectedSkills}
+                onChangeSkills={setSelectedSkills}
+                inputValue={keywordQuery}
+                onChangeInput={setKeywordQuery}
+                placeholder="Click to pick skills from skillset or type keywords (Java, React, Python...)"
+                maxSkills={15}
+                onSearch={() => fetchCandidates(1)}
               />
-              {keywordQuery && (
-                <button
-                  type="button"
-                  onClick={() => setKeywordQuery('')}
-                  className="absolute right-3 top-3 text-[11px] font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                >
-                  Clear all
-                </button>
-              )}
-            </div>
+            )}
           </div>
 
           {/* Quick Filter Inputs: Experience, Location */}
@@ -1258,7 +1278,10 @@ Hiring Team | ${comp}`,
                           <span className="w-24 sm:w-28 flex-shrink-0 text-slate-500 dark:text-slate-400 font-medium pt-1">Skills:</span>
                           <div className="flex-1 flex flex-wrap gap-1.5 items-center">
                             {visibleSkills.map((sk: string, idx: number) => {
-                              const isMatched = keywordQuery && keywordQuery.toLowerCase().includes(sk.toLowerCase());
+                              const lower = sk.toLowerCase();
+                              const isMatched =
+                                selectedSkills.some((sel) => sel.toLowerCase() === lower || lower.includes(sel.toLowerCase())) ||
+                                (keywordQuery && keywordQuery.toLowerCase().includes(lower));
                               return (
                                 <span
                                   key={idx}

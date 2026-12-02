@@ -179,12 +179,68 @@ let AdminController = class AdminController {
     async updateTenantStatus(id, body) {
         const tenant = await this.tenantRepo.findOne({ where: { id } });
         if (!tenant) {
-            throw new Error('Tenant not found');
+            throw new common_1.NotFoundException('Tenant not found');
         }
         if (body.status !== undefined)
             tenant.status = body.status;
         await this.tenantRepo.save(tenant);
         return tenant;
+    }
+    async updateTenant(id, body) {
+        const tenant = await this.tenantRepo.findOne({ where: { id } });
+        if (!tenant) {
+            throw new common_1.NotFoundException(`Tenant ${id} not found`);
+        }
+        if (body.name !== undefined && body.name.trim())
+            tenant.name = body.name.trim();
+        if (body.industry !== undefined)
+            tenant.industry = body.industry.trim();
+        if (body.type !== undefined)
+            tenant.type = body.type;
+        if (body.status !== undefined)
+            tenant.status = body.status;
+        if (body.isVerified !== undefined)
+            tenant.isVerified = body.isVerified;
+        if (body.slug !== undefined && body.slug.trim())
+            tenant.slug = body.slug.trim().toLowerCase();
+        return await this.tenantRepo.save(tenant);
+    }
+    async deleteTenant(id, deleteUsers) {
+        const tenant = await this.tenantRepo.findOne({ where: { id } });
+        if (!tenant) {
+            throw new common_1.NotFoundException(`Tenant ${id} not found`);
+        }
+        const tenantJobs = await this.jobRepo.find({ where: { tenantId: id } });
+        for (const job of tenantJobs) {
+            await this.appRepo.delete({ jobId: job.id });
+        }
+        if (tenantJobs.length > 0) {
+            await this.jobRepo.delete({ tenantId: id });
+        }
+        await this.subRepo.delete({ tenantId: id });
+        await this.txnRepo.delete({ tenantId: id });
+        if (deleteUsers === 'true') {
+            const tenantUsers = await this.userRepo.find({ where: { tenantId: id } });
+            for (const u of tenantUsers) {
+                if (u.role !== user_entity_1.UserRole.SUPER_ADMIN) {
+                    await this.deleteUser(u.id);
+                }
+                else {
+                    u.tenantId = null;
+                    await this.userRepo.save(u);
+                }
+            }
+        }
+        else {
+            await this.userRepo
+                .createQueryBuilder()
+                .update(user_entity_1.User)
+                .set({ tenantId: null })
+                .where('tenant_id = :id', { id })
+                .execute();
+        }
+        await this.tenantRepo.delete(id);
+        return { success: true, id };
     }
     getAppConfig() {
         return this.appConfigService.getAppConfig();
@@ -444,18 +500,21 @@ let AdminController = class AdminController {
         }
         return saved;
     }
+    normalizeUserStatus(status) {
+        const clean = (status || '').toUpperCase().trim();
+        if (clean === 'SUSPENDED')
+            return user_entity_1.UserStatus.SUSPENDED;
+        if (clean === 'INACTIVE' || clean === 'DEACTIVATED')
+            return user_entity_1.UserStatus.INACTIVE;
+        if (clean === 'BANNED')
+            return user_entity_1.UserStatus.BANNED;
+        return user_entity_1.UserStatus.ACTIVE;
+    }
     async updateUserStatus(id, body) {
         const user = await this.userRepo.findOne({ where: { id } });
         if (!user)
             throw new common_1.NotFoundException(`User ${id} not found`);
-        let nextStatus = user_entity_1.UserStatus.ACTIVE;
-        if (body.status === 'SUSPENDED' || body.status === 'INACTIVE') {
-            nextStatus = user_entity_1.UserStatus.INACTIVE;
-        }
-        else if (body.status === 'BANNED') {
-            nextStatus = user_entity_1.UserStatus.BANNED;
-        }
-        user.status = nextStatus;
+        user.status = this.normalizeUserStatus(body.status);
         await this.userRepo.save(user);
         return user;
     }
@@ -491,12 +550,7 @@ let AdminController = class AdminController {
             user.phoneNumber = (body.phoneNumber !== undefined ? body.phoneNumber : body.phone)?.trim() || null;
         }
         if (body.status !== undefined) {
-            if (body.status === 'SUSPENDED' || body.status === 'INACTIVE')
-                user.status = user_entity_1.UserStatus.INACTIVE;
-            else if (body.status === 'BANNED')
-                user.status = user_entity_1.UserStatus.BANNED;
-            else
-                user.status = user_entity_1.UserStatus.ACTIVE;
+            user.status = this.normalizeUserStatus(body.status);
         }
         if (body.role !== undefined)
             user.role = body.role;
@@ -573,9 +627,43 @@ let AdminController = class AdminController {
     async deleteUser(id) {
         const user = await this.userRepo.findOne({ where: { id } });
         if (!user)
-            throw new Error(`User ${id} not found`);
-        await this.userRepo.remove(user);
-        return { success: true };
+            throw new common_1.NotFoundException(`User ${id} not found`);
+        if (user.role === user_entity_1.UserRole.SUPER_ADMIN) {
+            const superAdmins = await this.userRepo.find({ where: { role: user_entity_1.UserRole.SUPER_ADMIN } });
+            if (superAdmins.length <= 1) {
+                throw new common_1.BadRequestException('Cannot delete the last Super Admin account.');
+            }
+        }
+        const cand = await this.candidateRepo.findOne({ where: { userId: user.id } });
+        if (cand) {
+            await this.appRepo.delete({ candidateId: cand.id });
+            await this.candidateRepo.delete({ id: cand.id });
+        }
+        const postedJobsCount = await this.jobRepo.count({ where: { postedByUserId: user.id } });
+        if (postedJobsCount > 0) {
+            const fallbackAdmin = await this.userRepo
+                .createQueryBuilder('u')
+                .where('u.role = :role AND u.id != :id', { role: user_entity_1.UserRole.SUPER_ADMIN, id: user.id })
+                .getOne();
+            if (fallbackAdmin) {
+                await this.jobRepo
+                    .createQueryBuilder()
+                    .update(job_posting_entity_1.JobPosting)
+                    .set({ postedByUserId: fallbackAdmin.id })
+                    .where('posted_by_user_id = :id', { id: user.id })
+                    .execute();
+            }
+            else {
+                const orphanedJobs = await this.jobRepo.find({ where: { postedByUserId: user.id } });
+                for (const j of orphanedJobs) {
+                    await this.appRepo.delete({ jobId: j.id });
+                }
+                await this.jobRepo.delete({ postedByUserId: user.id });
+            }
+        }
+        await this.loginActivityRepo.delete({ userId: user.id });
+        await this.userRepo.delete(user.id);
+        return { success: true, id: user.id };
     }
     async getAllJobsAcrossCompanies(tenantId, search) {
         const qb = this.jobRepo.createQueryBuilder('job')
@@ -592,9 +680,15 @@ let AdminController = class AdminController {
         return jobs.map((j) => ({
             id: j.id,
             title: j.title,
+            description: j.description,
             companyName: j.tenant?.name || 'Verified Corporate Partner',
             tenantId: j.tenantId,
             category: j.category,
+            employmentType: j.employmentType,
+            experienceLevel: j.experienceLevel,
+            locationCity: j.locationCity,
+            locationState: j.locationState,
+            locationCountry: j.locationCountry,
             location: j.locationCity ? `${j.locationCity}, ${j.locationCountry}` : 'Remote',
             status: j.status,
             isFeatured: j.isFeatured,
@@ -732,6 +826,74 @@ let AdminController = class AdminController {
             expiresAt: saved.expiresAt,
             status: saved.status,
         };
+    }
+    async updateJobAsAdmin(id, body) {
+        const job = await this.jobRepo.findOne({ where: { id } });
+        if (!job)
+            throw new common_1.NotFoundException(`Job ${id} not found`);
+        if (body.title !== undefined && body.title.trim())
+            job.title = body.title.trim();
+        if (body.description !== undefined)
+            job.description = body.description;
+        if (body.category !== undefined)
+            job.category = body.category;
+        if (body.employmentType !== undefined)
+            job.employmentType = (0, jobs_service_1.normalizeEmploymentType)(body.employmentType);
+        if (body.experienceLevel !== undefined)
+            job.experienceLevel = (0, jobs_service_1.normalizeExperienceLevel)(body.experienceLevel);
+        if (body.locationCity !== undefined)
+            job.locationCity = body.locationCity;
+        if (body.locationState !== undefined)
+            job.locationState = body.locationState;
+        if (body.locationCountry !== undefined)
+            job.locationCountry = body.locationCountry;
+        if (body.isRemote !== undefined)
+            job.isRemote = Boolean(body.isRemote);
+        if (body.salaryMin !== undefined)
+            job.salaryMin = Number(body.salaryMin) || 0;
+        if (body.salaryMax !== undefined)
+            job.salaryMax = Number(body.salaryMax) || 0;
+        if (body.minExperience !== undefined)
+            job.minExperience = Number(body.minExperience) || 0;
+        if (body.maxExperience !== undefined)
+            job.maxExperience = Number(body.maxExperience) || 0;
+        if (body.isFeatured !== undefined)
+            job.isFeatured = Boolean(body.isFeatured);
+        if (body.tenantId !== undefined && body.tenantId)
+            job.tenantId = body.tenantId;
+        if (body.skills !== undefined) {
+            job.skills = Array.isArray(body.skills)
+                ? body.skills
+                : typeof body.skills === 'string'
+                    ? body.skills.split(',').map((s) => s.trim()).filter(Boolean)
+                    : job.skills;
+        }
+        if (body.status !== undefined) {
+            let st = String(body.status).toUpperCase().trim();
+            if (st === 'ACTIVE')
+                st = job_posting_entity_1.JobStatus.PUBLISHED;
+            else if (st === 'PAUSED' || st === 'DEACTIVATED' || st === 'INACTIVE')
+                st = job_posting_entity_1.JobStatus.DRAFT;
+            else if (st === 'CLOSED')
+                st = job_posting_entity_1.JobStatus.ARCHIVED;
+            if (Object.values(job_posting_entity_1.JobStatus).includes(st)) {
+                job.status = st;
+            }
+        }
+        if (body.expiresAt !== undefined && body.expiresAt) {
+            const exp = new Date(body.expiresAt);
+            if (!isNaN(exp.getTime()))
+                job.expiresAt = exp;
+        }
+        return await this.jobRepo.save(job);
+    }
+    async deleteJobAsAdmin(id) {
+        const job = await this.jobRepo.findOne({ where: { id } });
+        if (!job)
+            throw new common_1.NotFoundException(`Job ${id} not found`);
+        await this.appRepo.delete({ jobId: id });
+        await this.jobRepo.delete(id);
+        return { success: true, id };
     }
     async getAllCompanies() {
         const companies = await this.tenantRepo.find({
@@ -2949,13 +3111,31 @@ __decorate([
 ], AdminController.prototype, "upgradeTenantPlan", null);
 __decorate([
     (0, common_1.Put)('tenants/:id/status'),
-    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Update tenant status (ACTIVE/SUSPENDED/PENDING)' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Update tenant status (ACTIVE/SUSPENDED/INACTIVE/PENDING)' }),
     __param(0, (0, common_1.Param)('id')),
     __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String, Object]),
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "updateTenantStatus", null);
+__decorate([
+    (0, common_1.Put)('tenants/:id'),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Edit company/agency tenant details' }),
+    __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:returntype", Promise)
+], AdminController.prototype, "updateTenant", null);
+__decorate([
+    (0, common_1.Delete)('tenants/:id'),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Delete company/agency tenant and related records' }),
+    __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, common_1.Query)('deleteUsers')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, String]),
+    __metadata("design:returntype", Promise)
+], AdminController.prototype, "deleteTenant", null);
 __decorate([
     (0, common_1.Get)('app-config'),
     (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Fetch global Job Portal platform configuration' }),
@@ -3098,7 +3278,7 @@ __decorate([
 ], AdminController.prototype, "createUser", null);
 __decorate([
     (0, common_1.Put)('users/:id/status'),
-    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Update user status' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Update user status (ACTIVE, INACTIVE/Deactivated, SUSPENDED, BANNED)' }),
     __param(0, (0, common_1.Param)('id')),
     __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),
@@ -3125,7 +3305,7 @@ __decorate([
 ], AdminController.prototype, "updateUser", null);
 __decorate([
     (0, common_1.Delete)('users/:id'),
-    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Delete user' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Permanently delete user (Candidate, Employer, or Internal Staff)' }),
     __param(0, (0, common_1.Param)('id')),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String]),
@@ -3174,6 +3354,23 @@ __decorate([
     __metadata("design:paramtypes", [String, Object]),
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "updateJobExpiry", null);
+__decorate([
+    (0, common_1.Put)('jobs/:id'),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Full edit of any job posting' }),
+    __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:returntype", Promise)
+], AdminController.prototype, "updateJobAsAdmin", null);
+__decorate([
+    (0, common_1.Delete)('jobs/:id'),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Permanently delete any job posting' }),
+    __param(0, (0, common_1.Param)('id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", Promise)
+], AdminController.prototype, "deleteJobAsAdmin", null);
 __decorate([
     (0, common_1.Get)('companies/all'),
     (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Get all registered companies with subscription and job metrics' }),

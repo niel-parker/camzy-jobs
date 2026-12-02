@@ -481,6 +481,11 @@ class JobPortalSdk {
             body: JSON.stringify({ password }),
         });
     }
+    async deleteAdminUser(id) {
+        return this.request(`/admin/users/${id}`, {
+            method: 'DELETE',
+        });
+    }
     // --- Super Admin Cross-Company Jobs ---
     async getAdminJobs(params) {
         const sp = new URLSearchParams();
@@ -514,6 +519,27 @@ class JobPortalSdk {
             method: 'POST',
             body: JSON.stringify({ days, jobIds }),
         });
+    }
+    async updateAdminJob(id, jobData) {
+        return this.request(`/admin/jobs/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify(jobData),
+        });
+    }
+    async deleteAdminJob(id) {
+        return this.request(`/admin/jobs/${id}`, {
+            method: 'DELETE',
+        });
+    }
+    // --- Super Admin Companies / Tenants ---
+    async updateAdminTenant(id, data) {
+        return this.request(`/admin/tenants/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify(data),
+        });
+    }
+    async deleteAdminTenant(id, deleteUsers = false) {
+        return this.request(`/admin/tenants/${id}${deleteUsers ? '?deleteUsers=true' : ''}`, { method: 'DELETE' });
     }
     // --- Super Admin Companies Directory ---
     async getAdminCompanies() {

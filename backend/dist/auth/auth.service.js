@@ -198,18 +198,23 @@ let AuthService = AuthService_1 = class AuthService {
             });
             throw new common_1.UnauthorizedException('Invalid email or password.');
         }
-        if (user.status === user_entity_1.UserStatus.BANNED || user.status === user_entity_1.UserStatus.INACTIVE) {
+        if (user.status !== user_entity_1.UserStatus.ACTIVE) {
+            const reason = user.status === user_entity_1.UserStatus.SUSPENDED
+                ? 'Your account has been suspended by an administrator.'
+                : user.status === user_entity_1.UserStatus.BANNED
+                    ? 'Your account has been banned.'
+                    : 'Your account has been deactivated.';
             await this.recordLoginActivity({
                 email: cleanEmail,
                 userId: user.id,
                 userName: `${user.firstName || ''} ${user.lastName || ''}`.trim(),
                 role: user.role,
                 status: login_activity_entity_1.LoginStatus.FAILED,
-                failureReason: 'Account has been disabled or suspended',
+                failureReason: reason,
                 loginMethod: login_activity_entity_1.LoginMethod.PASSWORD,
                 ...meta,
             });
-            throw new common_1.UnauthorizedException('Your account has been disabled or suspended.');
+            throw new common_1.UnauthorizedException(reason);
         }
         return user;
     }
@@ -312,8 +317,8 @@ let AuthService = AuthService_1 = class AuthService {
             where: { id: challenge.userId },
             relations: { tenant: true },
         });
-        if (!user || user.status === user_entity_1.UserStatus.BANNED || user.status === user_entity_1.UserStatus.INACTIVE) {
-            throw new common_1.UnauthorizedException('Your account is inactive or no longer available.');
+        if (!user || user.status !== user_entity_1.UserStatus.ACTIVE) {
+            throw new common_1.UnauthorizedException('Your account is deactivated, suspended, or no longer available.');
         }
         user.lastLoginAt = new Date();
         await this.userRepo.save(user);

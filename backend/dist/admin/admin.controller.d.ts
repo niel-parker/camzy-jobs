@@ -92,8 +92,20 @@ export declare class AdminController {
         maxTeamSeats: number;
     }>;
     updateTenantStatus(id: string, body: {
-        status?: TenantStatus;
+        status?: TenantStatus | string;
     }): Promise<Tenant>;
+    updateTenant(id: string, body: {
+        name?: string;
+        industry?: string;
+        type?: TenantType | string;
+        status?: TenantStatus | string;
+        isVerified?: boolean;
+        slug?: string;
+    }): Promise<Tenant>;
+    deleteTenant(id: string, deleteUsers?: string): Promise<{
+        success: boolean;
+        id: string;
+    }>;
     getAppConfig(): AppConfigDto;
     updateAppConfig(body: Partial<AppConfigDto>): Promise<AppConfigDto>;
     getLocations(query?: string, popular?: string): Promise<Location[]>;
@@ -151,6 +163,7 @@ export declare class AdminController {
         createdAt: Date;
     }[]>;
     createUser(body: any): Promise<User>;
+    private normalizeUserStatus;
     updateUserStatus(id: string, body: {
         status: string;
     }): Promise<User>;
@@ -164,13 +177,20 @@ export declare class AdminController {
     updateUser(id: string, body: any): Promise<User>;
     deleteUser(id: string): Promise<{
         success: boolean;
+        id: string;
     }>;
     getAllJobsAcrossCompanies(tenantId?: string, search?: string): Promise<{
         id: any;
         title: any;
+        description: any;
         companyName: any;
         tenantId: any;
         category: any;
+        employmentType: any;
+        experienceLevel: any;
+        locationCity: any;
+        locationState: any;
+        locationCountry: any;
         location: string;
         status: any;
         isFeatured: any;
@@ -207,6 +227,11 @@ export declare class AdminController {
         id: string;
         expiresAt: Date;
         status: JobStatus;
+    }>;
+    updateJobAsAdmin(id: string, body: any): Promise<JobPosting>;
+    deleteJobAsAdmin(id: string): Promise<{
+        success: boolean;
+        id: string;
     }>;
     getAllCompanies(): Promise<{
         id: string;
