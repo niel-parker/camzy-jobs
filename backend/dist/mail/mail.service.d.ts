@@ -1,7 +1,9 @@
+import { AppConfigService } from '../admin/app-config.service';
 export declare class MailService {
+    private readonly appConfigService;
     private readonly logger;
     private transporter;
-    constructor();
+    constructor(appConfigService: AppConfigService);
     private initTransporter;
     verifyConnection(): Promise<{
         success: boolean;

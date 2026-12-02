@@ -188,8 +188,8 @@ let AdminController = class AdminController {
     getAppConfig() {
         return this.appConfigService.getAppConfig();
     }
-    updateAppConfig(body) {
-        return this.appConfigService.updateAppConfig(body);
+    async updateAppConfig(body) {
+        return await this.appConfigService.updateAppConfig(body);
     }
     async getLocations(query, popular) {
         const qb = this.locationRepo.createQueryBuilder('loc').where('loc.isActive = :active', { active: true });
@@ -2852,7 +2852,7 @@ __decorate([
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),
-    __metadata("design:returntype", Object)
+    __metadata("design:returntype", Promise)
 ], AdminController.prototype, "updateAppConfig", null);
 __decorate([
     (0, common_1.Get)('locations'),

@@ -100,6 +100,7 @@ export interface AppConfig {
     siteTagline: string;
     siteDescription: string;
     supportEmail: string;
+    notificationEmail?: string;
     defaultCurrency: 'USD' | 'EUR' | 'GBP' | 'INR';
     enableConsultancies: boolean;
     enableFreeJobPosting: boolean;

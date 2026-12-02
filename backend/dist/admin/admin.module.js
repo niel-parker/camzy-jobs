@@ -10,7 +10,6 @@ exports.AdminModule = void 0;
 const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const admin_controller_1 = require("./admin.controller");
-const app_config_service_1 = require("./app-config.service");
 const job_posting_entity_1 = require("../jobs/entities/job-posting.entity");
 const tenant_entity_1 = require("../tenants/entities/tenant.entity");
 const candidate_entity_1 = require("../candidates/entities/candidate.entity");
@@ -70,8 +69,6 @@ exports.AdminModule = AdminModule = __decorate([
             ]),
         ],
         controllers: [admin_controller_1.AdminController],
-        providers: [app_config_service_1.AppConfigService],
-        exports: [app_config_service_1.AppConfigService],
     })
 ], AdminModule);
 //# sourceMappingURL=admin.module.js.map

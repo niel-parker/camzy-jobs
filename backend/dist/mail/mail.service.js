@@ -13,8 +13,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.MailService = void 0;
 const common_1 = require("@nestjs/common");
 const nodemailer = require("nodemailer");
+const app_config_service_1 = require("../admin/app-config.service");
 let MailService = MailService_1 = class MailService {
-    constructor() {
+    constructor(appConfigService) {
+        this.appConfigService = appConfigService;
         this.logger = new common_1.Logger(MailService_1.name);
         this.initTransporter();
     }
@@ -422,7 +424,7 @@ let MailService = MailService_1 = class MailService {
         }
     }
     async sendContactUsNotification(data) {
-        const notifyEmail = process.env.ADMIN_NOTIFICATION_EMAIL || 'mercymafia17@gmail.com';
+        const notifyEmail = this.appConfigService.getNotificationEmail();
         const defaultFrom = process.env.MAIL_FROM ||
             (process.env.MAIL_USERNAME
                 ? `"Camzy Jobs Inquiries" <${process.env.MAIL_USERNAME}>`
@@ -503,7 +505,7 @@ let MailService = MailService_1 = class MailService {
         }
     }
     async sendLeadNotification(data) {
-        const notifyEmail = process.env.ADMIN_NOTIFICATION_EMAIL || 'mercymafia17@gmail.com';
+        const notifyEmail = this.appConfigService.getNotificationEmail();
         const defaultFrom = process.env.MAIL_FROM ||
             (process.env.MAIL_USERNAME
                 ? `"Camzy Jobs Inquiries" <${process.env.MAIL_USERNAME}>`
@@ -723,6 +725,6 @@ let MailService = MailService_1 = class MailService {
 exports.MailService = MailService;
 exports.MailService = MailService = MailService_1 = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [])
+    __metadata("design:paramtypes", [app_config_service_1.AppConfigService])
 ], MailService);
 //# sourceMappingURL=mail.service.js.map

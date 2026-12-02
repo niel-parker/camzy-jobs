@@ -634,7 +634,7 @@ export class AuthService {
     const saved = await this.demoRepo.save(demoReq);
     this.logger.log(`[Demo Request #${saved.id}] Lead: ${saved.name} (${saved.email}) for company "${saved.companyName}" (Hires: ${saved.hiresCount || 'N/A'}, City: ${saved.city || 'N/A'}, Source: ${saved.source})`);
 
-    // Dispatch email notification to mercymafia17@gmail.com
+    // Dispatch email notification to configured admin notification email
     this.mailService
       .sendLeadNotification({
         type: saved.source === 'TALK_TO_US' ? 'TALK_TO_US' : 'DEMO_REQUEST',
@@ -647,7 +647,7 @@ export class AuthService {
         source: saved.source,
       })
       .catch((err) => {
-        this.logger.error(`Failed to send lead notification to mercymafia17@gmail.com: ${err?.message || err}`);
+        this.logger.error(`Failed to send lead notification email: ${err?.message || err}`);
       });
 
     return {
@@ -689,7 +689,7 @@ export class AuthService {
 
     this.logger.log(`[Contact Us #${saved.id}] From: ${name} <${email}>, Subject: ${subject}`);
 
-    // Dispatch email notification to mercymafia17@gmail.com
+    // Dispatch email notification to configured admin notification email
     this.mailService
       .sendContactUsNotification({
         name,
@@ -699,7 +699,7 @@ export class AuthService {
         message,
       })
       .catch((err) => {
-        this.logger.error(`Failed to send Contact Us notification to mercymafia17@gmail.com: ${err?.message || err}`);
+        this.logger.error(`Failed to send Contact Us notification email: ${err?.message || err}`);
       });
 
     return {

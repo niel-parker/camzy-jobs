@@ -44,10 +44,13 @@ export default function SuperAdminSettingsPage() {
   // General Settings State
   const [appName, setAppName] = useState('Camzy Jobs');
   const [supportEmail, setSupportEmail] = useState('support@camzyjobs.com');
+  const [notificationEmail, setNotificationEmail] = useState('mercymafia17@gmail.com');
   const [currency, setCurrency] = useState<'USD' | 'EUR' | 'GBP' | 'INR'>('INR');
   const [enableConsultancies, setEnableConsultancies] = useState(false);
   const [enableFreeJobPosting, setEnableFreeJobPosting] = useState(true);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [savingGeneral, setSavingGeneral] = useState(false);
   const [loadingGeneral, setLoadingGeneral] = useState(true);
 
   // Locations State
@@ -123,6 +126,7 @@ export default function SuperAdminSettingsPage() {
         if (config) {
           setAppName(config.siteName || 'Camzy Jobs');
           setSupportEmail(config.supportEmail || 'support@camzyjobs.com');
+          setNotificationEmail(config.notificationEmail || 'mercymafia17@gmail.com');
           setCurrency(config.defaultCurrency || 'INR');
           setEnableConsultancies(config.enableConsultancies ?? false);
           setEnableFreeJobPosting(config.enableFreeJobPosting ?? true);
@@ -292,18 +296,27 @@ export default function SuperAdminSettingsPage() {
   // General Save
   const handleSaveGeneral = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaveError(null);
+    setSavingGeneral(true);
     try {
-      await sdk.updateAppConfig({
+      const updated = await sdk.updateAppConfig({
         siteName: appName,
         supportEmail,
+        notificationEmail: notificationEmail.trim().toLowerCase(),
         defaultCurrency: currency,
         enableConsultancies,
         enableFreeJobPosting,
       });
+      if (updated?.notificationEmail) {
+        setNotificationEmail(updated.notificationEmail);
+      }
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 3000);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error saving platform settings:', err);
+      setSaveError(err?.message || 'Failed to save platform configuration.');
+    } finally {
+      setSavingGeneral(false);
     }
   };
 
@@ -483,6 +496,12 @@ export default function SuperAdminSettingsPage() {
           </div>
         )}
 
+        {saveError && (
+          <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center animate-in fade-in">
+            <AlertTriangle className="h-4 w-4 mr-2" /> {saveError}
+          </div>
+        )}
+
         {/* ========================================================= */}
         {/* TAB 1: GENERAL & PLATFORM                                 */}
         {/* ========================================================= */}
@@ -497,7 +516,7 @@ export default function SuperAdminSettingsPage() {
               <form onSubmit={handleSaveGeneral} className="space-y-6">
                 <div className="p-6 rounded-2xl border theme-border theme-surface space-y-4 shadow-sm">
                   <h3 className="text-sm font-bold theme-text border-b theme-border pb-3 flex items-center gap-2">
-                    <Globe className="w-4 h-4 text-indigo-500" /> Branding & Metadata
+                    <Globe className="w-4 h-4 text-indigo-500" /> Branding &amp; Notification Emails
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
@@ -523,6 +542,23 @@ export default function SuperAdminSettingsPage() {
                         onChange={(e) => setSupportEmail(e.target.value)}
                         className="w-full px-3.5 py-2.5 rounded-xl border theme-border theme-input theme-text text-xs focus:ring-2 focus:ring-indigo-500 outline-none"
                       />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-bold theme-text uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                        <Mail className="w-3.5 h-3.5 text-indigo-500" />
+                        <span>Admin Notification Email (Inquiries &amp; Leads)</span>
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        placeholder="e.g. alerts@camzyjobs.com"
+                        value={notificationEmail}
+                        onChange={(e) => setNotificationEmail(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border theme-border theme-input theme-text text-xs focus:ring-2 focus:ring-indigo-500 outline-none"
+                      />
+                      <p className="text-[11px] theme-muted mt-1">
+                        Receives instant email alerts when users submit <strong>Contact Us</strong>, <strong>Talk to Us</strong> callbacks, or <strong>Demo Requests</strong>.
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -575,9 +611,11 @@ export default function SuperAdminSettingsPage() {
                 <div className="flex justify-end">
                   <button
                     type="submit"
-                    className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md transition-all flex items-center gap-2"
+                    disabled={savingGeneral}
+                    className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-black text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
                   >
-                    <Save className="w-4 h-4" /> Save Configuration
+                    {savingGeneral ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    <span>{savingGeneral ? 'Saving...' : 'Save Configuration'}</span>
                   </button>
                 </div>
               </form>

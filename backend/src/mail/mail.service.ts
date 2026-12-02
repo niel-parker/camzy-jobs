@@ -1,12 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
+import { AppConfigService } from '../admin/app-config.service';
 
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
   private transporter: nodemailer.Transporter;
 
-  constructor() {
+  constructor(private readonly appConfigService: AppConfigService) {
     this.initTransporter();
   }
 
@@ -493,7 +494,7 @@ export class MailService {
     subject: string;
     message: string;
   }): Promise<boolean> {
-    const notifyEmail = process.env.ADMIN_NOTIFICATION_EMAIL || 'mercymafia17@gmail.com';
+    const notifyEmail = this.appConfigService.getNotificationEmail();
     const defaultFrom =
       process.env.MAIL_FROM ||
       (process.env.MAIL_USERNAME
@@ -590,7 +591,7 @@ export class MailService {
     city?: string;
     source?: string;
   }): Promise<boolean> {
-    const notifyEmail = process.env.ADMIN_NOTIFICATION_EMAIL || 'mercymafia17@gmail.com';
+    const notifyEmail = this.appConfigService.getNotificationEmail();
     const defaultFrom =
       process.env.MAIL_FROM ||
       (process.env.MAIL_USERNAME

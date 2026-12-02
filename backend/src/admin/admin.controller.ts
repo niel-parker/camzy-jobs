@@ -221,8 +221,8 @@ export class AdminController {
   @Put('app-config')
   @ApiOperation({ summary: 'Super Admin: Update Job Portal platform configuration settings' })
   @ApiResponse({ status: 200, description: 'Updated platform configuration details' })
-  updateAppConfig(@Body() body: Partial<AppConfigDto>): AppConfigDto {
-    return this.appConfigService.updateAppConfig(body);
+  async updateAppConfig(@Body() body: Partial<AppConfigDto>): Promise<AppConfigDto> {
+    return await this.appConfigService.updateAppConfig(body);
   }
 
   // ==========================================

@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminController } from './admin.controller';
-import { AppConfigService } from './app-config.service';
 import { JobPosting } from '../jobs/entities/job-posting.entity';
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { Candidate } from '../candidates/entities/candidate.entity';
@@ -58,7 +57,5 @@ import { MailModule } from '../mail/mail.module';
     ]),
   ],
   controllers: [AdminController],
-  providers: [AppConfigService],
-  exports: [AppConfigService],
 })
 export class AdminModule {}

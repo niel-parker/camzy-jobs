@@ -526,7 +526,7 @@ let AuthService = AuthService_1 = class AuthService {
             source: saved.source,
         })
             .catch((err) => {
-            this.logger.error(`Failed to send lead notification to mercymafia17@gmail.com: ${err?.message || err}`);
+            this.logger.error(`Failed to send lead notification email: ${err?.message || err}`);
         });
         return {
             success: true,
@@ -571,7 +571,7 @@ let AuthService = AuthService_1 = class AuthService {
             message,
         })
             .catch((err) => {
-            this.logger.error(`Failed to send Contact Us notification to mercymafia17@gmail.com: ${err?.message || err}`);
+            this.logger.error(`Failed to send Contact Us notification email: ${err?.message || err}`);
         });
         return {
             success: true,

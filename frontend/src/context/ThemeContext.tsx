@@ -43,6 +43,7 @@ const defaultAppConfig: AppConfig = {
   siteTagline: 'Enterprise Multi-Tenant Job Portal for Companies & Employers',
   siteDescription: 'Enterprise talent acquisition platform built for companies to post jobs, manage applicants, and source top talent.',
   supportEmail: 'support@camzyjobs.com',
+  notificationEmail: 'mercymafia17@gmail.com',
   defaultCurrency: 'INR',
   enableConsultancies: false,
   enableFreeJobPosting: true,
