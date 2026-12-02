@@ -33,6 +33,8 @@ import {
   Star,
   Quote,
   Menu,
+  ArrowLeft,
+  RefreshCw,
 } from 'lucide-react';
 import { useTheme } from '../../../context/ThemeContext';
 
@@ -83,12 +85,24 @@ function EmployerLoginContent() {
   const [activeTab, setActiveTab] = useState<'login' | 'demo'>(initialTab);
   const [subMode, setSubMode] = useState<'login' | 'signup'>(initialSubMode);
 
-  // Login Form State
+  // Login Form State (with Two-Factor Auth Step)
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginStep, setLoginStep] = useState<'CREDENTIALS' | 'OTP_2FA'>('CREDENTIALS');
+  const [twoFactorChallengeToken, setTwoFactorChallengeToken] = useState<string | null>(null);
+  const [twoFactorOtp, setTwoFactorOtp] = useState('');
+  const [twoFactorInfo, setTwoFactorInfo] = useState<{
+    maskedEmail?: string;
+    maskedPhone?: string;
+    emailDispatched?: boolean;
+    smsDispatched?: boolean;
+    message?: string;
+  } | null>(null);
+  const [twoFactorTimer, setTwoFactorTimer] = useState(0);
+  const [isResendingTwoFactor, setIsResendingTwoFactor] = useState(false);
 
   // Sign Up Form State
   const [fullName, setFullName] = useState('');
@@ -131,16 +145,17 @@ function EmployerLoginContent() {
   // Countdown Timers
   useEffect(() => {
     let t: any = null;
-    if (emailTimer > 0 || mobileTimer > 0) {
+    if (emailTimer > 0 || mobileTimer > 0 || twoFactorTimer > 0) {
       t = setInterval(() => {
         setEmailTimer((prev) => (prev > 0 ? prev - 1 : 0));
         setMobileTimer((prev) => (prev > 0 ? prev - 1 : 0));
+        setTwoFactorTimer((prev) => (prev > 0 ? prev - 1 : 0));
       }, 1000);
     }
     return () => {
       if (t) clearInterval(t);
     };
-  }, [emailTimer, mobileTimer]);
+  }, [emailTimer, mobileTimer, twoFactorTimer]);
 
   // Request Demo Form State
   const [demoName, setDemoName] = useState('');
@@ -185,7 +200,7 @@ function EmployerLoginContent() {
     }
   };
 
-  // Handle Login Submit
+  // Handle Login Step 1: Verify Username & Password -> Trigger 2FA OTP
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
@@ -196,18 +211,76 @@ function EmployerLoginContent() {
 
     setIsLoggingIn(true);
     try {
-      const user = await login(loginIdentifier.trim(), loginPassword);
-      if (user.role === 'SUPER_ADMIN') {
-        router.push('/admin/dashboard');
-      } else if (user.role === 'COMPANY_ADMIN' || user.role === 'RECRUITER') {
-        router.push('/employer/dashboard');
-      } else {
-        router.push('/candidate/profile');
+      const challenge = await sdk.employerLogin(loginIdentifier.trim(), loginPassword);
+      if (challenge.requiresTwoFactor && challenge.challengeToken) {
+        setTwoFactorChallengeToken(challenge.challengeToken);
+        setTwoFactorInfo({
+          maskedEmail: challenge.maskedEmail,
+          maskedPhone: challenge.maskedPhone,
+          emailDispatched: challenge.emailDispatched,
+          smsDispatched: challenge.smsDispatched,
+          message: challenge.message,
+        });
+        setTwoFactorOtp('');
+        setTwoFactorTimer(60);
+        setLoginStep('OTP_2FA');
       }
     } catch (err: any) {
       setLoginError(err.message || 'Invalid username or password. Please verify your credentials.');
     } finally {
       setIsLoggingIn(false);
+    }
+  };
+
+  // Handle Login Step 2: Verify 2FA OTP -> Complete Sign-In
+  const handleVerifyTwoFactorSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    if (!twoFactorChallengeToken) {
+      setLoginError('Verification session expired. Please sign in again.');
+      setLoginStep('CREDENTIALS');
+      return;
+    }
+    if (!twoFactorOtp.trim() || twoFactorOtp.trim().length < 6) {
+      setLoginError('Please enter the 6-digit OTP verification code.');
+      return;
+    }
+
+    setIsLoggingIn(true);
+    try {
+      const authRes = await sdk.verifyEmployerTwoFactor(twoFactorChallengeToken, twoFactorOtp.trim());
+      setUser(authRes.user);
+      if (authRes.user.role === 'SUPER_ADMIN') {
+        router.push('/admin/dashboard');
+      } else if (authRes.user.role === 'COMPANY_ADMIN' || authRes.user.role === 'RECRUITER') {
+        router.push('/employer/dashboard');
+      } else {
+        router.push('/candidate/profile');
+      }
+    } catch (err: any) {
+      setLoginError(err.message || 'Invalid OTP code. Please try again.');
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const handleResendTwoFactor = async () => {
+    if (!twoFactorChallengeToken || twoFactorTimer > 0) return;
+    setLoginError(null);
+    setIsResendingTwoFactor(true);
+    try {
+      const res = await sdk.resendEmployerTwoFactorOtp(twoFactorChallengeToken);
+      setTwoFactorTimer(60);
+      setTwoFactorInfo((prev) => ({
+        ...prev,
+        emailDispatched: res.emailDispatched,
+        smsDispatched: res.smsDispatched,
+        message: res.message,
+      }));
+    } catch (err: any) {
+      setLoginError(err.message || 'Failed to resend 2FA OTP. Please log in again.');
+    } finally {
+      setIsResendingTwoFactor(false);
     }
   };
 
@@ -499,8 +572,8 @@ function EmployerLoginContent() {
                   {/* ================= TAB 1: LOGIN / SIGN UP ================= */}
                   {activeTab === 'login' && (
                     <>
-                      {/* Sub-mode: LOGIN (Matches Screenshot Exactly) */}
-                      {subMode === 'login' && (
+                      {/* Sub-mode: LOGIN (Step 1: Username & Password -> Step 2: 2FA OTP) */}
+                      {subMode === 'login' && loginStep === 'CREDENTIALS' && (
                         <form onSubmit={handleLoginSubmit} className="space-y-4">
                           {loginError && (
                             <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-start space-x-2">
@@ -518,7 +591,7 @@ function EmployerLoginContent() {
                               type="text"
                               value={loginIdentifier}
                               onChange={(e) => setLoginIdentifier(e.target.value)}
-                              placeholder="Enter Username"
+                              placeholder="Enter Email or Mobile Number"
                               required
                               className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#5e17eb] focus:ring-1 focus:ring-[#5e17eb] transition-all"
                             />
@@ -572,7 +645,7 @@ function EmployerLoginContent() {
                             {isLoggingIn ? (
                               <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                             ) : (
-                              <span>Login</span>
+                              <span>Continue to 2FA Verification</span>
                             )}
                           </button>
 
@@ -587,6 +660,104 @@ function EmployerLoginContent() {
                               Sign Up
                             </button>
                           </div>
+                        </form>
+                      )}
+
+                      {/* Sub-mode: LOGIN STEP 2 (Two-Factor OTP Verification) */}
+                      {subMode === 'login' && loginStep === 'OTP_2FA' && (
+                        <form onSubmit={handleVerifyTwoFactorSubmit} className="space-y-4">
+                          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#5e17eb]">
+                              <ShieldCheck className="w-4 h-4" />
+                              Two-Factor Auth
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLoginStep('CREDENTIALS');
+                                setTwoFactorChallengeToken(null);
+                                setTwoFactorOtp('');
+                                setLoginError(null);
+                              }}
+                              className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1 cursor-pointer"
+                            >
+                              <ArrowLeft className="w-3 h-3" /> Back
+                            </button>
+                          </div>
+
+                          <div className="p-3 rounded-lg bg-purple-50 border border-purple-100 text-xs text-purple-950 space-y-1">
+                            <p className="font-bold text-[#5e17eb]">
+                              Credentials verified! Enter your 6-digit OTP
+                            </p>
+                            <p className="text-[11px] text-slate-600 leading-relaxed">
+                              Sent to{' '}
+                              {twoFactorInfo?.maskedEmail && (
+                                <span className="font-semibold text-slate-800">{twoFactorInfo.maskedEmail}</span>
+                              )}
+                              {twoFactorInfo?.maskedEmail && twoFactorInfo?.maskedPhone && ' and '}
+                              {twoFactorInfo?.maskedPhone && (
+                                <span className="font-semibold text-slate-800">{twoFactorInfo.maskedPhone}</span>
+                              )}
+                              {!twoFactorInfo?.maskedEmail && !twoFactorInfo?.maskedPhone && 'your registered contact'}
+                              .
+                            </p>
+                          </div>
+
+                          {loginError && (
+                            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-start space-x-2">
+                              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                              <span>{loginError}</span>
+                            </div>
+                          )}
+
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <label className="block text-xs font-semibold text-slate-800">
+                                6-Digit Verification OTP
+                              </label>
+                              {twoFactorTimer > 0 ? (
+                                <span className="text-[11px] font-mono text-slate-400">
+                                  Resend in {twoFactorTimer}s
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={handleResendTwoFactor}
+                                  disabled={isResendingTwoFactor}
+                                  className="text-[11px] font-bold text-[#5e17eb] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                                >
+                                  <RefreshCw className={`w-3 h-3 ${isResendingTwoFactor ? 'animate-spin' : ''}`} />
+                                  Resend OTP
+                                </button>
+                              )}
+                            </div>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={6}
+                              value={twoFactorOtp}
+                              onChange={(e) => setTwoFactorOtp(e.target.value.replace(/\D/g, ''))}
+                              placeholder="Enter 6-digit OTP"
+                              autoFocus
+                              required
+                              className="w-full px-3.5 py-3 text-center tracking-[0.4em] font-mono font-extrabold text-lg rounded-lg border border-slate-300 text-slate-900 placeholder:text-slate-400 placeholder:text-xs placeholder:tracking-normal focus:outline-none focus:border-[#5e17eb] focus:ring-1 focus:ring-[#5e17eb] transition-all"
+                            />
+                          </div>
+
+                          <button
+                            type="submit"
+                            disabled={isLoggingIn || twoFactorOtp.length < 6}
+                            className="w-full py-3 rounded-lg bg-[#5e17eb] hover:bg-[#4d0ec5] text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center space-x-2 disabled:opacity-60 cursor-pointer"
+                          >
+                            {isLoggingIn ? (
+                              <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                            ) : (
+                              <>
+                                <ShieldCheck className="w-4 h-4" />
+                                <span>Verify OTP &amp; Login</span>
+                              </>
+                            )}
+                          </button>
                         </form>
                       )}
 

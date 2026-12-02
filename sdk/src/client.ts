@@ -117,6 +117,43 @@ export class JobPortalSdk {
     return data;
   }
 
+  async employerLogin(
+    email: string,
+    password: string,
+  ): Promise<{
+    requiresTwoFactor: boolean;
+    challengeToken: string;
+    message: string;
+    maskedEmail?: string;
+    maskedPhone?: string;
+    emailDispatched?: boolean;
+    smsDispatched?: boolean;
+    expiresInSeconds: number;
+  }> {
+    return this.request('/auth/employer/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+  }
+
+  async verifyEmployerTwoFactor(challengeToken: string, otp: string): Promise<AuthResponse> {
+    const data = await this.request<AuthResponse>('/auth/employer/verify-2fa', {
+      method: 'POST',
+      body: JSON.stringify({ challengeToken, otp }),
+    });
+    this.setToken(data.accessToken);
+    return data;
+  }
+
+  async resendEmployerTwoFactorOtp(
+    challengeToken: string,
+  ): Promise<{ success: boolean; message: string; emailDispatched?: boolean; smsDispatched?: boolean; expiresInSeconds: number }> {
+    return this.request('/auth/employer/resend-2fa', {
+      method: 'POST',
+      body: JSON.stringify({ challengeToken }),
+    });
+  }
+
   async requestOtp(identifier: string): Promise<{ success: boolean; message: string; expiresInSeconds: number; isEmail: boolean; smsDispatched?: boolean; otpCode?: string }> {
     return this.request('/auth/request-otp', {
       method: 'POST',

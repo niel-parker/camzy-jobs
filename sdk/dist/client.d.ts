@@ -8,6 +8,24 @@ export declare class JobPortalSdk {
     getToken(): string | null;
     request<T>(endpoint: string, options?: RequestInit): Promise<T>;
     login(email: string, password_hash: string): Promise<AuthResponse>;
+    employerLogin(email: string, password: string): Promise<{
+        requiresTwoFactor: boolean;
+        challengeToken: string;
+        message: string;
+        maskedEmail?: string;
+        maskedPhone?: string;
+        emailDispatched?: boolean;
+        smsDispatched?: boolean;
+        expiresInSeconds: number;
+    }>;
+    verifyEmployerTwoFactor(challengeToken: string, otp: string): Promise<AuthResponse>;
+    resendEmployerTwoFactorOtp(challengeToken: string): Promise<{
+        success: boolean;
+        message: string;
+        emailDispatched?: boolean;
+        smsDispatched?: boolean;
+        expiresInSeconds: number;
+    }>;
     requestOtp(identifier: string): Promise<{
         success: boolean;
         message: string;

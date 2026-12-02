@@ -36,6 +36,18 @@ let AuthController = class AuthController {
         const meta = this.getClientMeta(req);
         return await this.authService.login(body.email, pwd, meta);
     }
+    async employerLogin(body, req) {
+        const pwd = body.password || body.password_hash || body.passwordHash;
+        const meta = this.getClientMeta(req);
+        return await this.authService.employerLogin(body.email, pwd, meta);
+    }
+    async verifyEmployerTwoFactor(body, req) {
+        const meta = this.getClientMeta(req);
+        return await this.authService.verifyEmployerTwoFactor(body.challengeToken, body.otp, meta);
+    }
+    async resendEmployerTwoFactor(body) {
+        return await this.authService.resendEmployerTwoFactorOtp(body.challengeToken);
+    }
     async registerCompany(body) {
         return await this.authService.registerCompany(body);
     }
@@ -91,6 +103,32 @@ __decorate([
     __metadata("design:paramtypes", [Object, Object]),
     __metadata("design:returntype", Promise)
 ], AuthController.prototype, "login", null);
+__decorate([
+    (0, common_1.Post)('employer/login'),
+    (0, swagger_1.ApiOperation)({ summary: 'Step 1 of Employer 2FA Login: verify username & password and send OTP' }),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "employerLogin", null);
+__decorate([
+    (0, common_1.Post)('employer/verify-2fa'),
+    (0, swagger_1.ApiOperation)({ summary: 'Step 2 of Employer 2FA Login: verify OTP and complete login' }),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "verifyEmployerTwoFactor", null);
+__decorate([
+    (0, common_1.Post)('employer/resend-2fa'),
+    (0, swagger_1.ApiOperation)({ summary: 'Resend 2FA OTP for an active employer login challenge' }),
+    __param(0, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "resendEmployerTwoFactor", null);
 __decorate([
     (0, common_1.Post)('register/company'),
     (0, swagger_1.ApiOperation)({ summary: 'Onboard new hiring company tenant & admin user into database' }),

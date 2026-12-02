@@ -39,6 +39,7 @@ export declare class AuthService {
     private readonly smsService;
     private readonly logger;
     private otpStore;
+    private twoFactorStore;
     constructor(userRepo: Repository<User>, tenantRepo: Repository<Tenant>, candidateRepo: Repository<Candidate>, subRepo: Repository<TenantSubscription>, planRepo: Repository<SubscriptionPlan>, domainRepo: Repository<RestrictedDomain>, activityRepo: Repository<LoginActivity>, demoRepo: Repository<DemoRequest>, mailService: MailService, smsService: SmsService);
     private parseUserAgent;
     recordLoginActivity(data: {
@@ -52,12 +53,43 @@ export declare class AuthService {
         ipAddress?: string;
         userAgent?: string;
     }): Promise<void>;
+    private maskEmail;
+    private maskPhone;
+    private authenticateUserCredentials;
+    private dispatchTwoFactorOtps;
     login(email: string, rawPassword?: string, meta?: {
         ipAddress?: string;
         userAgent?: string;
     }): Promise<{
         accessToken: string;
         user: UserDto;
+    }>;
+    employerLogin(email: string, rawPassword?: string, meta?: {
+        ipAddress?: string;
+        userAgent?: string;
+    }): Promise<{
+        requiresTwoFactor: boolean;
+        challengeToken: `${string}-${string}-${string}-${string}-${string}`;
+        message: string;
+        maskedEmail: string;
+        maskedPhone: string;
+        emailDispatched: boolean;
+        smsDispatched: boolean;
+        expiresInSeconds: number;
+    }>;
+    verifyEmployerTwoFactor(challengeToken: string, otpCode: string, meta?: {
+        ipAddress?: string;
+        userAgent?: string;
+    }): Promise<{
+        accessToken: string;
+        user: UserDto;
+    }>;
+    resendEmployerTwoFactorOtp(challengeToken: string): Promise<{
+        success: boolean;
+        message: string;
+        emailDispatched: boolean;
+        smsDispatched: boolean;
+        expiresInSeconds: number;
     }>;
     checkDomainRestriction(emailOrDomain: string): Promise<{
         restricted: boolean;

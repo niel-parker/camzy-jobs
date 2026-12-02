@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException, BadRequestException, NotFoundExcepti
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
+import * as crypto from 'crypto';
 import { User, UserRole, UserStatus } from '../users/entities/user.entity';
 import { Tenant, TenantType, TenantStatus } from '../tenants/entities/tenant.entity';
 import { Candidate } from '../candidates/entities/candidate.entity';
@@ -35,6 +36,10 @@ export interface UserDto {
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private otpStore = new Map<string, { code: string; expiresAt: number }>();
+  private twoFactorStore = new Map<
+    string,
+    { userId: string; email: string; phoneNumber?: string | null; otpCode: string; expiresAt: number; attempts: number }
+  >();
 
   constructor(
     @InjectRepository(User)
@@ -134,7 +139,25 @@ export class AuthService {
     }
   }
 
-  async login(email: string, rawPassword?: string, meta?: { ipAddress?: string; userAgent?: string }) {
+  private maskEmail(email?: string | null): string | undefined {
+    if (!email || !email.includes('@') || email.endsWith('@phoneuser.com')) return undefined;
+    const [local, domain] = email.split('@');
+    if (local.length <= 2) return `${local[0] || '*'}***@${domain}`;
+    return `${local.slice(0, 2)}${'*'.repeat(Math.min(5, local.length - 2))}@${domain}`;
+  }
+
+  private maskPhone(phone?: string | null): string | undefined {
+    if (!phone) return undefined;
+    const digits = phone.replace(/[^0-9]/g, '');
+    if (digits.length < 4) return undefined;
+    return `${'*'.repeat(Math.max(4, digits.length - 4))}${digits.slice(-4)}`;
+  }
+
+  private async authenticateUserCredentials(
+    email: string,
+    rawPassword?: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+  ): Promise<User> {
     if (!email || !rawPassword) {
       await this.recordLoginActivity({
         email: email || 'unknown',
@@ -147,16 +170,27 @@ export class AuthService {
     }
 
     const cleanEmail = email.toLowerCase().trim();
+    const digitsOnly = cleanEmail.replace(/[^0-9]/g, '');
+    const normalizedPhone = !cleanEmail.includes('@') && digitsOnly ? this.smsService.normalizeMobileNumber(cleanEmail) : '';
 
     // Query user by email or phone number from database
-    const user = await this.userRepo.findOne({
+    let user = await this.userRepo.findOne({
       where: [
         { email: cleanEmail },
         { phoneNumber: cleanEmail },
-        { phoneNumber: cleanEmail.replace(/[^0-9]/g, '') },
+        ...(digitsOnly ? [{ phoneNumber: digitsOnly }] : []),
+        ...(normalizedPhone ? [{ phoneNumber: normalizedPhone }] : []),
       ],
       relations: { tenant: true },
     });
+
+    if (!user && !cleanEmail.includes('@') && digitsOnly.length >= 10) {
+      const allUsers = await this.userRepo.find({ relations: { tenant: true } });
+      user =
+        allUsers.find(
+          (u) => u.phoneNumber && u.phoneNumber.replace(/[^0-9]/g, '').endsWith(digitsOnly.slice(-10)),
+        ) || null;
+    }
 
     if (!user) {
       await this.recordLoginActivity({
@@ -207,11 +241,41 @@ export class AuthService {
       throw new UnauthorizedException('Your account has been disabled or suspended.');
     }
 
+    return user;
+  }
+
+  private async dispatchTwoFactorOtps(user: User, otpCode: string) {
+    let emailDispatched = false;
+    let smsDispatched = false;
+
+    if (user.email && user.email.includes('@') && !user.email.endsWith('@phoneuser.com')) {
+      try {
+        emailDispatched = await this.mailService.sendOtpEmail(user.email, otpCode);
+      } catch (err: any) {
+        this.logger.warn(`Employer 2FA Email dispatch warning for ${user.email}: ${err?.message || err}`);
+      }
+    }
+
+    if (user.phoneNumber && this.smsService.normalizeMobileNumber(user.phoneNumber).length >= 10) {
+      const smsRes = await this.smsService.sendOtpSms(user.phoneNumber, otpCode);
+      smsDispatched = smsRes.success;
+      if (!smsRes.success) {
+        this.logger.warn(`Employer 2FA SMS dispatch warning for ${user.phoneNumber}: ${smsRes.error || smsRes.message}`);
+      }
+    }
+
+    return { emailDispatched, smsDispatched };
+  }
+
+  async login(email: string, rawPassword?: string, meta?: { ipAddress?: string; userAgent?: string }) {
+    const cleanEmail = (email || '').toLowerCase().trim();
+    const user = await this.authenticateUserCredentials(email, rawPassword, meta);
+
     user.lastLoginAt = new Date();
     await this.userRepo.save(user);
 
     await this.recordLoginActivity({
-      email: cleanEmail,
+      email: cleanEmail || user.email,
       userId: user.id,
       userName: `${user.firstName || ''} ${user.lastName || ''}`.trim(),
       role: user.role,
@@ -225,6 +289,143 @@ export class AuthService {
     return {
       accessToken: `jwt-user-token-${user.id}-${Date.now()}`,
       user: dto,
+    };
+  }
+
+  async employerLogin(email: string, rawPassword?: string, meta?: { ipAddress?: string; userAgent?: string }) {
+    const user = await this.authenticateUserCredentials(email, rawPassword, meta);
+
+    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const challengeToken = crypto.randomUUID();
+    const expiresAt = Date.now() + 5 * 60 * 1000; // 5 minutes
+
+    this.twoFactorStore.set(challengeToken, {
+      userId: user.id,
+      email: user.email,
+      phoneNumber: user.phoneNumber,
+      otpCode,
+      expiresAt,
+      attempts: 0,
+    });
+
+    const { emailDispatched, smsDispatched } = await this.dispatchTwoFactorOtps(user, otpCode);
+
+    this.logger.log(
+      `[Employer 2FA Challenge] Password verified for ${user.email} (${user.id}). OTP dispatched (email=${emailDispatched}, sms=${smsDispatched}).`,
+    );
+
+    return {
+      requiresTwoFactor: true,
+      challengeToken,
+      message: 'Credentials verified! Enter the 6-digit 2FA OTP sent to your registered Email and Mobile Number.',
+      maskedEmail: this.maskEmail(user.email),
+      maskedPhone: this.maskPhone(user.phoneNumber),
+      emailDispatched,
+      smsDispatched,
+      expiresInSeconds: 300,
+    };
+  }
+
+  async verifyEmployerTwoFactor(
+    challengeToken: string,
+    otpCode: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+  ) {
+    if (!challengeToken || !otpCode || !otpCode.trim()) {
+      throw new BadRequestException('Verification challenge and 6-digit OTP code are required.');
+    }
+
+    const challenge = this.twoFactorStore.get(challengeToken);
+    if (!challenge) {
+      throw new UnauthorizedException('Invalid or expired 2FA session. Please log in again with your username and password.');
+    }
+
+    if (Date.now() > challenge.expiresAt) {
+      this.twoFactorStore.delete(challengeToken);
+      throw new UnauthorizedException('2FA OTP has expired. Please log in again to receive a new verification code.');
+    }
+
+    challenge.attempts += 1;
+    if (challenge.attempts > 5) {
+      this.twoFactorStore.delete(challengeToken);
+      throw new UnauthorizedException('Too many invalid OTP attempts. Please sign in again with your username and password.');
+    }
+
+    if (otpCode.trim() !== challenge.otpCode) {
+      await this.recordLoginActivity({
+        email: challenge.email,
+        userId: challenge.userId,
+        status: LoginStatus.FAILED,
+        failureReason: 'Invalid employer 2FA OTP code',
+        loginMethod: LoginMethod.OTP,
+        ...meta,
+      });
+      throw new UnauthorizedException('Invalid OTP verification code. Please check your Email/SMS and try again.');
+    }
+
+    this.twoFactorStore.delete(challengeToken);
+
+    const user = await this.userRepo.findOne({
+      where: { id: challenge.userId },
+      relations: { tenant: true },
+    });
+
+    if (!user || user.status === UserStatus.BANNED || user.status === UserStatus.INACTIVE) {
+      throw new UnauthorizedException('Your account is inactive or no longer available.');
+    }
+
+    user.lastLoginAt = new Date();
+    await this.userRepo.save(user);
+
+    await this.recordLoginActivity({
+      email: user.email,
+      userId: user.id,
+      userName: `${user.firstName || ''} ${user.lastName || ''}`.trim(),
+      role: user.role,
+      status: LoginStatus.SUCCESS,
+      loginMethod: LoginMethod.OTP,
+      ...meta,
+    });
+
+    const dto = await this.mapToDto(user);
+
+    return {
+      accessToken: `jwt-user-token-${user.id}-${Date.now()}`,
+      user: dto,
+    };
+  }
+
+  async resendEmployerTwoFactorOtp(challengeToken: string) {
+    if (!challengeToken) {
+      throw new BadRequestException('2FA challenge session is required.');
+    }
+
+    const challenge = this.twoFactorStore.get(challengeToken);
+    if (!challenge || Date.now() > challenge.expiresAt) {
+      if (challenge) this.twoFactorStore.delete(challengeToken);
+      throw new UnauthorizedException('2FA session expired. Please re-enter your username and password.');
+    }
+
+    const user = await this.userRepo.findOne({ where: { id: challenge.userId } });
+    if (!user) {
+      this.twoFactorStore.delete(challengeToken);
+      throw new NotFoundException('User account not found.');
+    }
+
+    const newOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    challenge.otpCode = newOtp;
+    challenge.expiresAt = Date.now() + 5 * 60 * 1000;
+    challenge.attempts = 0;
+
+    const { emailDispatched, smsDispatched } = await this.dispatchTwoFactorOtps(user, newOtp);
+    this.logger.log(`[Employer 2FA Resend] New OTP dispatched for ${user.email} (email=${emailDispatched}, sms=${smsDispatched}).`);
+
+    return {
+      success: true,
+      message: 'A new 6-digit verification OTP has been dispatched to your registered Email and Mobile Number.',
+      emailDispatched,
+      smsDispatched,
+      expiresInSeconds: 300,
     };
   }
 

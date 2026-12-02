@@ -34,6 +34,33 @@ export class AuthController {
     return await this.authService.login(body.email, pwd, meta);
   }
 
+  @Post('employer/login')
+  @ApiOperation({ summary: 'Step 1 of Employer 2FA Login: verify username & password and send OTP' })
+  async employerLogin(
+    @Body() body: { email: string; password?: string; password_hash?: string; passwordHash?: string },
+    @Req() req: Request,
+  ) {
+    const pwd = body.password || body.password_hash || body.passwordHash;
+    const meta = this.getClientMeta(req);
+    return await this.authService.employerLogin(body.email, pwd, meta);
+  }
+
+  @Post('employer/verify-2fa')
+  @ApiOperation({ summary: 'Step 2 of Employer 2FA Login: verify OTP and complete login' })
+  async verifyEmployerTwoFactor(
+    @Body() body: { challengeToken: string; otp: string },
+    @Req() req: Request,
+  ) {
+    const meta = this.getClientMeta(req);
+    return await this.authService.verifyEmployerTwoFactor(body.challengeToken, body.otp, meta);
+  }
+
+  @Post('employer/resend-2fa')
+  @ApiOperation({ summary: 'Resend 2FA OTP for an active employer login challenge' })
+  async resendEmployerTwoFactor(@Body() body: { challengeToken: string }) {
+    return await this.authService.resendEmployerTwoFactorOtp(body.challengeToken);
+  }
+
   @Post('register/company')
   @ApiOperation({ summary: 'Onboard new hiring company tenant & admin user into database' })
   async registerCompany(@Body() body: any) {

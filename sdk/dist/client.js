@@ -69,6 +69,26 @@ class JobPortalSdk {
         this.setToken(data.accessToken);
         return data;
     }
+    async employerLogin(email, password) {
+        return this.request('/auth/employer/login', {
+            method: 'POST',
+            body: JSON.stringify({ email, password }),
+        });
+    }
+    async verifyEmployerTwoFactor(challengeToken, otp) {
+        const data = await this.request('/auth/employer/verify-2fa', {
+            method: 'POST',
+            body: JSON.stringify({ challengeToken, otp }),
+        });
+        this.setToken(data.accessToken);
+        return data;
+    }
+    async resendEmployerTwoFactorOtp(challengeToken) {
+        return this.request('/auth/employer/resend-2fa', {
+            method: 'POST',
+            body: JSON.stringify({ challengeToken }),
+        });
+    }
     async requestOtp(identifier) {
         return this.request('/auth/request-otp', {
             method: 'POST',

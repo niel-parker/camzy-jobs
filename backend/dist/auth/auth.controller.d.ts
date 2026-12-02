@@ -18,6 +18,37 @@ export declare class AuthController {
         accessToken: string;
         user: import("./auth.service").UserDto;
     }>;
+    employerLogin(body: {
+        email: string;
+        password?: string;
+        password_hash?: string;
+        passwordHash?: string;
+    }, req: Request): Promise<{
+        requiresTwoFactor: boolean;
+        challengeToken: `${string}-${string}-${string}-${string}-${string}`;
+        message: string;
+        maskedEmail: string;
+        maskedPhone: string;
+        emailDispatched: boolean;
+        smsDispatched: boolean;
+        expiresInSeconds: number;
+    }>;
+    verifyEmployerTwoFactor(body: {
+        challengeToken: string;
+        otp: string;
+    }, req: Request): Promise<{
+        accessToken: string;
+        user: import("./auth.service").UserDto;
+    }>;
+    resendEmployerTwoFactor(body: {
+        challengeToken: string;
+    }): Promise<{
+        success: boolean;
+        message: string;
+        emailDispatched: boolean;
+        smsDispatched: boolean;
+        expiresInSeconds: number;
+    }>;
     registerCompany(body: any): Promise<{
         accessToken: string;
         user: import("./auth.service").UserDto;
