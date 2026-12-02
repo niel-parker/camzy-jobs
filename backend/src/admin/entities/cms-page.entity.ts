@@ -27,6 +27,9 @@ export class CmsPage {
   @Column({ type: 'text', nullable: true })
   seoDescription: string;
 
+  @Column({ type: 'json', nullable: true })
+  structuredData: Record<string, any> | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

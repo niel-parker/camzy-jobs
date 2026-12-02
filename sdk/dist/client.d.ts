@@ -263,9 +263,16 @@ export declare class JobPortalSdk {
     }): Promise<{
         success: boolean;
     }>;
-    getCmsPages(): Promise<CmsPageItem[]>;
+    getCmsPages(locale?: string): Promise<CmsPageItem[]>;
     getCmsPageById(id: string): Promise<CmsPageItem>;
+    getCmsPageBySlug(slug: string, locale?: string): Promise<CmsPageItem>;
     saveCmsPage(page: Partial<CmsPageItem>): Promise<CmsPageItem>;
+    syncDefaultCmsPages(reset?: boolean): Promise<{
+        removedDuplicates: number;
+        upserted: number;
+        total: number;
+        pages: CmsPageItem[];
+    }>;
     deleteCmsPage(id: string): Promise<{
         success: boolean;
     }>;

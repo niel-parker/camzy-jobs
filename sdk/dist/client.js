@@ -532,16 +532,31 @@ class JobPortalSdk {
         });
     }
     // --- Super Admin CMS Pages ---
-    async getCmsPages() {
-        return this.request('/admin/cms/pages');
+    async getCmsPages(locale) {
+        const query = locale ? `?locale=${encodeURIComponent(locale)}` : '';
+        return this.request(`/admin/cms/pages${query}`);
     }
     async getCmsPageById(id) {
         return this.request(`/admin/cms/pages/${id}`);
     }
+    async getCmsPageBySlug(slug, locale = 'en') {
+        return this.request(`/admin/cms/pages/slug/${encodeURIComponent(slug)}?locale=${encodeURIComponent(locale)}`);
+    }
     async saveCmsPage(page) {
+        if (page.id) {
+            return this.request(`/admin/cms/pages/${page.id}`, {
+                method: 'PUT',
+                body: JSON.stringify(page),
+            });
+        }
         return this.request('/admin/cms/pages', {
             method: 'POST',
             body: JSON.stringify(page),
+        });
+    }
+    async syncDefaultCmsPages(reset = false) {
+        return this.request(`/admin/cms/sync-defaults${reset ? '?reset=true' : ''}`, {
+            method: 'POST',
         });
     }
     async deleteCmsPage(id) {

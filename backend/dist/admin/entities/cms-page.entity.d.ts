@@ -7,6 +7,7 @@ export declare class CmsPage {
     isPublished: boolean;
     seoTitle: string;
     seoDescription: string;
+    structuredData: Record<string, any> | null;
     createdAt: Date;
     updatedAt: Date;
 }

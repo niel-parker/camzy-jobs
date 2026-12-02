@@ -31,6 +31,7 @@ const skill_keyword_entity_1 = require("../admin/entities/skill-keyword.entity")
 const experience_range_entity_1 = require("../admin/entities/experience-range.entity");
 const system_taxonomy_entity_1 = require("../admin/entities/system-taxonomy.entity");
 const cms_page_entity_1 = require("../admin/entities/cms-page.entity");
+const cms_defaults_1 = require("../admin/cms-defaults");
 const blog_post_entity_1 = require("../admin/entities/blog-post.entity");
 const seo_config_entity_1 = require("../admin/entities/seo-config.entity");
 const faq_item_entity_1 = require("../admin/entities/faq-item.entity");
@@ -1001,42 +1002,22 @@ let SeedService = SeedService_1 = class SeedService {
         const cmsCount = await this.cmsRepo.count();
         if (cmsCount === 0) {
             this.logger.log('Seeding default CMS Pages...');
-            const pages = [
-                {
-                    title: 'About Camzy Jobs',
-                    slug: 'about-us',
-                    locale: 'en',
-                    contentHtml: '<h1>About Camzy Jobs</h1><p>Camzy Jobs is the next-generation multi-tenant enterprise recruitment ecosystem empowering companies and recruitment agencies.</p>',
-                    seoTitle: 'About Us | Camzy Jobs Enterprise Ecosystem',
-                    seoDescription: 'Learn about the mission, infrastructure, and hiring solutions provided by Camzy Jobs.',
-                },
-                {
-                    title: 'Terms of Service',
-                    slug: 'terms-of-service',
-                    locale: 'en',
-                    contentHtml: '<h1>Terms of Service</h1><p>Please review our terms governing employer subscriptions, job postings, candidate resume access, and quotas.</p>',
-                    seoTitle: 'Terms of Service | Camzy Jobs',
-                    seoDescription: 'Official terms and conditions for employers and candidates using the Camzy Jobs portal.',
-                },
-                {
-                    title: 'Privacy Policy',
-                    slug: 'privacy-policy',
-                    locale: 'en',
-                    contentHtml: '<h1>Privacy Policy</h1><p>Your privacy is paramount. We safeguard resume data and ensure strict multi-tenant isolation across all organizations.</p>',
-                    seoTitle: 'Privacy Policy | Camzy Jobs',
-                    seoDescription: 'Data protection policies, privacy standards, and candidate confidentiality guidelines.',
-                },
-                {
-                    title: 'Refund & Cancellation Policy',
-                    slug: 'refund-policy',
-                    locale: 'en',
-                    contentHtml: '<h1>Refund & Cancellation Policy</h1><p>Our transparent refund rules ensure fair credit usage and subscription renewals for all corporate tenants.</p>',
-                    seoTitle: 'Refund Policy | Camzy Jobs',
-                    seoDescription: 'Refund and billing cancellation rules for subscription plans.',
-                },
-            ];
-            await this.cmsRepo.save(pages.map((p) => this.cmsRepo.create(p)));
+            await this.cmsRepo.save(cms_defaults_1.DEFAULT_CMS_PAGES.map((p) => this.cmsRepo.create(p)));
             this.logger.log('✅ Seeded default CMS Pages!');
+        }
+        else {
+            for (const def of cms_defaults_1.DEFAULT_CMS_PAGES) {
+                const match = await this.cmsRepo.findOne({ where: { slug: def.slug, locale: def.locale } });
+                if (!match) {
+                    await this.cmsRepo.save(this.cmsRepo.create(def));
+                }
+                else if (def.structuredData && !match.structuredData) {
+                    match.structuredData = def.structuredData;
+                    if (!match.contentHtml)
+                        match.contentHtml = def.contentHtml;
+                    await this.cmsRepo.save(match);
+                }
+            }
         }
         const blogCount = await this.blogPostRepo.count();
         if (blogCount === 0) {

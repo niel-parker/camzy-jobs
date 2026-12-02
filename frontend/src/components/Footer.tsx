@@ -78,9 +78,17 @@ export const Footer: React.FC = () => {
 
         <div className="pt-8 border-t border-slate-200 dark:border-slate-900 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px]">
           <span>© 2026 {appConfig.siteName || 'Camzy Jobs'} Enterprise Platform. All rights reserved.</span>
-          {/* <span className="flex items-center gap-1">
-            Engineered with Next.js, Tailwind CSS & NestJS
-          </span> */}
+          <div className="flex items-center gap-4">
+            <Link href="/pages/privacy-policy" className="hover:text-indigo-600 transition-colors">
+              Privacy Policy
+            </Link>
+            <Link href="/pages/terms-of-service" className="hover:text-indigo-600 transition-colors">
+              Terms of Service
+            </Link>
+            <Link href="/pages/refund-policy" className="hover:text-indigo-600 transition-colors">
+              Refund Policy
+            </Link>
+          </div>
         </div>
       </div>
     </footer>

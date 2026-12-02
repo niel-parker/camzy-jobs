@@ -18,6 +18,7 @@ import { SkillKeyword } from './entities/skill-keyword.entity';
 import { ExperienceRange } from './entities/experience-range.entity';
 import { SystemTaxonomy } from './entities/system-taxonomy.entity';
 import { CmsPage } from './entities/cms-page.entity';
+import { DEFAULT_CMS_PAGES } from './cms-defaults';
 import { BlogPost, BlogCategory } from './entities/blog-post.entity';
 import { SeoConfig } from './entities/seo-config.entity';
 import { FaqItem } from './entities/faq-item.entity';
@@ -993,44 +994,178 @@ export class AdminController {
   // 5. CMS PAGES & TRANSLATIONS
   // ==========================================
 
+  private normalizeCmsPayload(body: any): Partial<CmsPage> {
+    const rawSlug = body.slug ?? body.title ?? '';
+    const normalizedSlug = String(rawSlug)
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
+    return {
+      title: body.title,
+      slug: normalizedSlug || undefined,
+      locale: body.locale ?? body.language,
+      contentHtml: body.contentHtml ?? body.content,
+      isPublished: body.isPublished,
+      seoTitle: body.seoTitle ?? body.metaTitle,
+      seoDescription: body.seoDescription ?? body.metaDescription,
+      structuredData: body.structuredData,
+    };
+  }
+
   @Get('cms/pages')
   @ApiOperation({ summary: 'Super Admin / Public: Get all CMS pages' })
   async getCmsPages(@Query('locale') locale?: string) {
     const where: any = {};
     if (locale) where.locale = locale;
-    return await this.cmsRepo.find({ where, order: { title: 'ASC' } });
+    return await this.cmsRepo.find({ where, order: { title: 'ASC', updatedAt: 'DESC' } });
+  }
+
+  @Get('cms/pages/slug/:slug')
+  @ApiOperation({ summary: 'Public: Get published CMS page by slug and locale' })
+  async getCmsPageBySlug(
+    @Param('slug') slug: string,
+    @Query('locale') locale?: string,
+    @Query('includeUnpublished') includeUnpublished?: string,
+  ) {
+    const normalizedSlug = slug.toLowerCase().trim();
+    const targetLocale = locale || 'en';
+    const allowUnpublished = includeUnpublished === 'true';
+
+    let page = await this.cmsRepo.findOne({
+      where: allowUnpublished
+        ? { slug: normalizedSlug, locale: targetLocale }
+        : { slug: normalizedSlug, locale: targetLocale, isPublished: true },
+      order: { updatedAt: 'DESC' },
+    });
+
+    if (!page && targetLocale !== 'en') {
+      page = await this.cmsRepo.findOne({
+        where: allowUnpublished
+          ? { slug: normalizedSlug, locale: 'en' }
+          : { slug: normalizedSlug, locale: 'en', isPublished: true },
+        order: { updatedAt: 'DESC' },
+      });
+    }
+
+    if (!page) {
+      const def = DEFAULT_CMS_PAGES.find((p) => p.slug === normalizedSlug);
+      if (def) {
+        return def;
+      }
+      throw new NotFoundException(`CMS page "${normalizedSlug}" not found`);
+    }
+
+    return page;
+  }
+
+  @Get('cms/pages/:id')
+  @ApiOperation({ summary: 'Super Admin: Get CMS page by ID' })
+  async getCmsPageById(@Param('id') id: string) {
+    const page = await this.cmsRepo.findOne({ where: { id } });
+    if (!page) throw new NotFoundException(`CMS page ${id} not found`);
+    return page;
   }
 
   @Post('cms/pages')
-  @ApiOperation({ summary: 'Super Admin: Create CMS page or translated page' })
-  async createCmsPage(@Body() body: Partial<CmsPage>) {
-    const page = this.cmsRepo.create({
-      title: body.title,
-      slug: body.slug?.toLowerCase().trim() || body.title.toLowerCase().replace(/[^a-z0-9]/g, '-'),
-      locale: body.locale || 'en',
-      contentHtml: body.contentHtml || '',
-      isPublished: body.isPublished ?? true,
-      seoTitle: body.seoTitle,
-      seoDescription: body.seoDescription,
+  @ApiOperation({ summary: 'Super Admin: Create or upsert CMS page or translated page' })
+  async createCmsPage(@Body() body: any) {
+    const normalized = this.normalizeCmsPayload(body);
+    const targetLocale = normalized.locale || 'en';
+    const targetSlug = normalized.slug || 'page';
+
+    let page: CmsPage | null = null;
+    if (body.id) {
+      page = await this.cmsRepo.findOne({ where: { id: body.id } });
+    }
+    if (!page) {
+      page = await this.cmsRepo.findOne({ where: { slug: targetSlug, locale: targetLocale } });
+    }
+
+    if (page) {
+      if (normalized.title !== undefined) page.title = normalized.title;
+      page.slug = targetSlug;
+      page.locale = targetLocale;
+      if (normalized.contentHtml !== undefined) page.contentHtml = normalized.contentHtml;
+      if (normalized.isPublished !== undefined) page.isPublished = normalized.isPublished;
+      if (normalized.seoTitle !== undefined) page.seoTitle = normalized.seoTitle;
+      if (normalized.seoDescription !== undefined) page.seoDescription = normalized.seoDescription;
+      if (normalized.structuredData !== undefined) page.structuredData = normalized.structuredData;
+      return await this.cmsRepo.save(page);
+    }
+
+    const created = this.cmsRepo.create({
+      title: normalized.title || 'Untitled Page',
+      slug: targetSlug,
+      locale: targetLocale,
+      contentHtml: normalized.contentHtml || '',
+      isPublished: normalized.isPublished ?? true,
+      seoTitle: normalized.seoTitle,
+      seoDescription: normalized.seoDescription,
+      structuredData: normalized.structuredData ?? null,
     });
-    return await this.cmsRepo.save(page);
+    return await this.cmsRepo.save(created);
   }
 
   @Put('cms/pages/:id')
   @ApiOperation({ summary: 'Super Admin: Update CMS page' })
-  async updateCmsPage(@Param('id') id: string, @Body() body: Partial<CmsPage>) {
+  async updateCmsPage(@Param('id') id: string, @Body() body: any) {
     const page = await this.cmsRepo.findOne({ where: { id } });
-    if (!page) throw new Error(`CMS page ${id} not found`);
+    if (!page) throw new NotFoundException(`CMS page ${id} not found`);
 
-    if (body.title !== undefined) page.title = body.title;
-    if (body.slug !== undefined) page.slug = body.slug;
-    if (body.locale !== undefined) page.locale = body.locale;
-    if (body.contentHtml !== undefined) page.contentHtml = body.contentHtml;
-    if (body.isPublished !== undefined) page.isPublished = body.isPublished;
-    if (body.seoTitle !== undefined) page.seoTitle = body.seoTitle;
-    if (body.seoDescription !== undefined) page.seoDescription = body.seoDescription;
+    const normalized = this.normalizeCmsPayload(body);
+    if (normalized.title !== undefined) page.title = normalized.title;
+    if (normalized.slug !== undefined) page.slug = normalized.slug;
+    if (normalized.locale !== undefined) page.locale = normalized.locale;
+    if (normalized.contentHtml !== undefined) page.contentHtml = normalized.contentHtml;
+    if (normalized.isPublished !== undefined) page.isPublished = normalized.isPublished;
+    if (normalized.seoTitle !== undefined) page.seoTitle = normalized.seoTitle;
+    if (normalized.seoDescription !== undefined) page.seoDescription = normalized.seoDescription;
+    if (normalized.structuredData !== undefined) page.structuredData = normalized.structuredData;
 
     return await this.cmsRepo.save(page);
+  }
+
+  @Post('cms/sync-defaults')
+  @ApiOperation({ summary: 'Super Admin: Sync canonical website pages into CMS and deduplicate' })
+  async syncDefaultCmsPages(@Query('reset') reset?: string) {
+    const shouldReset = reset === 'true';
+    const existing = await this.cmsRepo.find({ order: { updatedAt: 'DESC' } });
+
+    // Remove duplicate (slug, locale) entries keeping the most recently updated one
+    const seen = new Set<string>();
+    let removedDuplicates = 0;
+    for (const row of existing) {
+      const key = `${row.slug.toLowerCase().trim()}::${row.locale || 'en'}`;
+      if (seen.has(key)) {
+        await this.cmsRepo.delete(row.id);
+        removedDuplicates++;
+      } else {
+        seen.add(key);
+      }
+    }
+
+    let upserted = 0;
+    for (const def of DEFAULT_CMS_PAGES) {
+      const match = await this.cmsRepo.findOne({ where: { slug: def.slug, locale: def.locale } });
+      if (!match) {
+        await this.cmsRepo.save(this.cmsRepo.create(def));
+        upserted++;
+      } else if (shouldReset || (def.structuredData && !match.structuredData)) {
+        match.title = def.title;
+        match.contentHtml = shouldReset || !match.contentHtml ? def.contentHtml : match.contentHtml;
+        match.seoTitle = shouldReset || !match.seoTitle ? def.seoTitle : match.seoTitle;
+        match.seoDescription = shouldReset || !match.seoDescription ? def.seoDescription : match.seoDescription;
+        match.structuredData = shouldReset || !match.structuredData ? (def.structuredData ?? null) : match.structuredData;
+        match.isPublished = true;
+        await this.cmsRepo.save(match);
+        upserted++;
+      }
+    }
+
+    const pages = await this.cmsRepo.find({ order: { title: 'ASC' } });
+    return { removedDuplicates, upserted, total: pages.length, pages };
   }
 
   @Delete('cms/pages/:id')

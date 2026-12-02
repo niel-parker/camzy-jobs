@@ -287,6 +287,7 @@ export interface CmsPageItem {
     seoDescription?: string;
     metaTitle?: string;
     metaDescription?: string;
+    structuredData?: Record<string, any> | null;
     createdAt?: string;
     updatedAt?: string;
 }

@@ -225,9 +225,18 @@ export declare class AdminController {
     }[]>;
     registerCompanyDirect(body: any): Promise<Tenant>;
     updateCompanyStatus(id: string, body: any): Promise<Tenant>;
+    private normalizeCmsPayload;
     getCmsPages(locale?: string): Promise<CmsPage[]>;
-    createCmsPage(body: Partial<CmsPage>): Promise<CmsPage>;
-    updateCmsPage(id: string, body: Partial<CmsPage>): Promise<CmsPage>;
+    getCmsPageBySlug(slug: string, locale?: string, includeUnpublished?: string): Promise<import("./cms-defaults").DefaultCmsPageDefinition>;
+    getCmsPageById(id: string): Promise<CmsPage>;
+    createCmsPage(body: any): Promise<CmsPage>;
+    updateCmsPage(id: string, body: any): Promise<CmsPage>;
+    syncDefaultCmsPages(reset?: string): Promise<{
+        removedDuplicates: number;
+        upserted: number;
+        total: number;
+        pages: CmsPage[];
+    }>;
     deleteCmsPage(id: string): Promise<{
         success: boolean;
     }>;

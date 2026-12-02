@@ -48,6 +48,10 @@ __decorate([
     __metadata("design:type", String)
 ], CmsPage.prototype, "seoDescription", void 0);
 __decorate([
+    (0, typeorm_1.Column)({ type: 'json', nullable: true }),
+    __metadata("design:type", Object)
+], CmsPage.prototype, "structuredData", void 0);
+__decorate([
     (0, typeorm_1.CreateDateColumn)(),
     __metadata("design:type", Date)
 ], CmsPage.prototype, "createdAt", void 0);

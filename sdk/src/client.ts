@@ -699,18 +699,42 @@ export class JobPortalSdk {
   }
 
   // --- Super Admin CMS Pages ---
-  async getCmsPages(): Promise<CmsPageItem[]> {
-    return this.request<CmsPageItem[]>('/admin/cms/pages');
+  async getCmsPages(locale?: string): Promise<CmsPageItem[]> {
+    const query = locale ? `?locale=${encodeURIComponent(locale)}` : '';
+    return this.request<CmsPageItem[]>(`/admin/cms/pages${query}`);
   }
 
   async getCmsPageById(id: string): Promise<CmsPageItem> {
     return this.request<CmsPageItem>(`/admin/cms/pages/${id}`);
   }
 
+  async getCmsPageBySlug(slug: string, locale = 'en'): Promise<CmsPageItem> {
+    return this.request<CmsPageItem>(
+      `/admin/cms/pages/slug/${encodeURIComponent(slug)}?locale=${encodeURIComponent(locale)}`
+    );
+  }
+
   async saveCmsPage(page: Partial<CmsPageItem>): Promise<CmsPageItem> {
+    if (page.id) {
+      return this.request<CmsPageItem>(`/admin/cms/pages/${page.id}`, {
+        method: 'PUT',
+        body: JSON.stringify(page),
+      });
+    }
     return this.request<CmsPageItem>('/admin/cms/pages', {
       method: 'POST',
       body: JSON.stringify(page),
+    });
+  }
+
+  async syncDefaultCmsPages(reset = false): Promise<{
+    removedDuplicates: number;
+    upserted: number;
+    total: number;
+    pages: CmsPageItem[];
+  }> {
+    return this.request(`/admin/cms/sync-defaults${reset ? '?reset=true' : ''}`, {
+      method: 'POST',
     });
   }
 
