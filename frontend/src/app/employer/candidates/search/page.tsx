@@ -577,18 +577,19 @@ Hiring Team | ${comp}`,
         {/* ========================================================= */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-2xl border theme-border theme-surface shadow-sm bg-gradient-to-r from-indigo-50/50 via-slate-50/50 to-purple-50/50 dark:from-indigo-950/20 dark:via-slate-900/50 dark:to-purple-950/20">
           <div>
-            <div className="flex items-center space-x-2">
+            {/* <div className="flex items-center space-x-2">
               <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-600 text-white shadow-sm flex items-center gap-1">
                 <Sparkles className="w-3 h-3 text-amber-300" /> CamzyJobs Talent Search
               </span>
               <span className="text-xs font-bold theme-muted">Resume Sourcing & Candidate Database</span>
-            </div>
+            </div> */}
             <h1 className="text-2xl font-black theme-text tracking-tight mt-1 flex items-center gap-2">
               <Search className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
               Talent Sourcing & Candidate Search Engine
             </h1>
             <p className="text-xs theme-muted mt-0.5">
-              Source from over <strong>11,750+ verified resumes</strong>. Search by skills, designations, notice periods, locations, and Boolean expressions.
+              {/* Source from over <strong>11,750+ verified resumes</strong>.  */}
+              Search by skills, designations, notice periods, locations, and Boolean expressions.
             </p>
           </div>
 
@@ -601,10 +602,10 @@ Hiring Team | ${comp}`,
               <Bookmark className="w-3.5 h-3.5 text-indigo-500" />
               <span>Saved Searches ({savedSearches.length})</span>
             </button>
-            <div className="px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-xs font-extrabold flex items-center gap-2 shadow-sm">
+            {/* <div className="px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-xs font-extrabold flex items-center gap-2 shadow-sm">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span>11,752 Active Resumes</span>
-            </div>
+            </div> */}
           </div>
         </div>
 

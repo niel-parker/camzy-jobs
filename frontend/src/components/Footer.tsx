@@ -78,9 +78,9 @@ export const Footer: React.FC = () => {
 
         <div className="pt-8 border-t border-slate-200 dark:border-slate-900 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px]">
           <span>© 2026 {appConfig.siteName || 'Camzy Jobs'} Enterprise Platform. All rights reserved.</span>
-          <span className="flex items-center gap-1">
+          {/* <span className="flex items-center gap-1">
             Engineered with Next.js, Tailwind CSS & NestJS
-          </span>
+          </span> */}
         </div>
       </div>
     </footer>
