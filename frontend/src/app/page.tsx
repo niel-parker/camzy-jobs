@@ -9,7 +9,7 @@ import { SearchableSelect } from '../components/SearchableSelect';
 import { LocationSearchDropdown } from '../components/LocationSearchDropdown';
 import { MultiSkillSearchInput } from '../components/MultiSkillSearchInput';
 import { JobListing } from '@job-portal/sdk';
-import { Search, MapPin, Building2, Award, Sparkles, Filter, ShieldCheck, ArrowRight, Palette, CheckCircle2, Tag, X, Clock } from 'lucide-react';
+import { Search, MapPin, Building2, Award, Sparkles, Filter, ShieldCheck, ArrowRight, Palette, CheckCircle2, Tag, X, Clock, ChevronDown } from 'lucide-react';
 
 export default function HomePage() {
   const router = useRouter();
@@ -112,9 +112,9 @@ export default function HomePage() {
               onSubmit={handleSearch}
               className="max-w-5xl mx-auto glass-card rounded-2xl p-3 sm:p-4 shadow-xl border-slate-200 dark:border-slate-700/60 mt-8"
             >
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
+              <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center">
                 {/* 1. Skills Multi-Select with Workday Autocomplete & Chips */}
-                <div className="md:col-span-5 relative">
+                <div className="flex-1 min-w-0 relative">
                   <MultiSkillSearchInput
                     selectedSkills={selectedSkills}
                     onChangeSkills={setSelectedSkills}
@@ -126,12 +126,13 @@ export default function HomePage() {
                 </div>
 
                 {/* 2. Experience Level Dropdown */}
-                <div className="md:col-span-2">
+                <div className="w-full md:w-52 shrink-0">
                   <div className="relative">
+                    <Clock className="w-4 h-4 text-indigo-500 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
                     <select
                       value={selectedExpRangeId}
                       onChange={(e) => setSelectedExpRangeId(e.target.value)}
-                      className="w-full px-3 py-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 font-medium cursor-pointer appearance-none"
+                      className="w-full pl-9 pr-8 py-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 font-semibold cursor-pointer appearance-none truncate"
                     >
                       <option value="all">All Experience Levels</option>
                       {masterExpRanges.map((r) => (
@@ -140,14 +141,12 @@ export default function HomePage() {
                         </option>
                       ))}
                     </select>
-                    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5 text-slate-400">
-                      <Clock className="w-3.5 h-3.5" />
-                    </div>
+                    <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
                   </div>
                 </div>
 
                 {/* 3. Locations Dropdown */}
-                <div className="md:col-span-3">
+                <div className="w-full md:w-56 shrink-0">
                   <LocationSearchDropdown
                     value={selectedLocation}
                     onChange={(val) => setSelectedLocation(val)}
@@ -156,10 +155,10 @@ export default function HomePage() {
                 </div>
 
                 {/* Submit Search Button */}
-                <div className="md:col-span-2">
+                <div className="w-full md:w-32 shrink-0">
                   <button
                     type="submit"
-                    className="w-full py-2.5 rounded-xl font-bold text-xs text-white shadow-md flex items-center justify-center gap-1.5 theme-transition hover:opacity-90 active:scale-95 cursor-pointer whitespace-nowrap"
+                    className="w-full py-2.5 px-4 rounded-xl font-bold text-xs text-white shadow-md flex items-center justify-center gap-1.5 theme-transition hover:opacity-90 active:scale-95 cursor-pointer whitespace-nowrap"
                     style={{ backgroundColor: theme.primaryColor }}
                   >
                     <Search className="w-3.5 h-3.5" /> Search

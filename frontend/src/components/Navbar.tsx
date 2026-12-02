@@ -39,13 +39,13 @@ export const Navbar: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-20">
             {/* Logo */}
-            <Link href="/" className="flex flex-col items-start justify-center group">
+            <Link href="/" className="flex flex-col items-center justify-center group py-1 shrink-0">
               <img
                 src="/logo.png"
                 alt={appConfig.siteName || 'Camzy Jobs'}
-                className="h-10 sm:h-11 w-auto object-contain transition-transform group-hover:scale-105"
+                className="h-11 sm:h-12 w-auto object-contain transition-transform group-hover:scale-105"
               />
-              <span className="text-[10px] sm:text-[11px] theme-muted font-medium leading-tight mt-0.5">
+              <span className="text-[10px] theme-muted font-semibold tracking-tight leading-none mt-1 whitespace-nowrap">
                 Hiring Platform for Companies
               </span>
             </Link>

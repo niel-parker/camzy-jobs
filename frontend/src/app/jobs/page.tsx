@@ -13,6 +13,7 @@ import {
   Clock,
   ChevronRight,
   ChevronLeft,
+  ChevronDown,
   CheckCircle2,
   ArrowRight,
   Bookmark,
@@ -607,9 +608,9 @@ function JobDirectoryContent() {
         </div>
 
         {/* Harmonized Main Filter Bar with Dedicated Search Button */}
-        <form onSubmit={handleSearch} className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center pt-2">
+        <form onSubmit={handleSearch} className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center pt-2">
           {/* 1. Skills Multi-select / Keyword Search */}
-          <div className="md:col-span-4 relative">
+          <div className="flex-1 min-w-0 relative">
             <MultiSkillSearchInput
               selectedSkills={selectedSkills}
               onChangeSkills={(skills) => setSelectedSkills(skills)}
@@ -621,12 +622,13 @@ function JobDirectoryContent() {
           </div>
 
           {/* 2. Experience Level Dropdown (masterExpRanges) */}
-          <div className="md:col-span-2">
+          <div className="w-full md:w-52 shrink-0">
             <div className="relative">
+              <Clock className="w-4 h-4 text-indigo-500 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
               <select
                 value={selectedExpRangeId}
                 onChange={(e) => setSelectedExpRangeId(e.target.value)}
-                className="w-full px-3 py-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 font-medium cursor-pointer appearance-none"
+                className="w-full pl-9 pr-8 py-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500 font-semibold cursor-pointer appearance-none truncate"
               >
                 <option value="all">All Experience Levels</option>
                 {masterExpRanges.map((r) => (
@@ -635,14 +637,12 @@ function JobDirectoryContent() {
                   </option>
                 ))}
               </select>
-              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5 text-slate-400">
-                <Clock className="w-3.5 h-3.5" />
-              </div>
+              <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
             </div>
           </div>
 
           {/* 3. Location Dropdown */}
-          <div className="md:col-span-3">
+          <div className="w-full md:w-56 shrink-0">
             <LocationSearchDropdown
               value={selectedLocation === 'all' ? '' : selectedLocation}
               onChange={(val) => setSelectedLocation(val || 'all')}
@@ -651,11 +651,11 @@ function JobDirectoryContent() {
           </div>
 
           {/* 4. Actions: Search & Reset */}
-          <div className="md:col-span-3 flex items-center gap-2">
+          <div className="w-full md:w-auto shrink-0 flex items-center gap-2">
             <button
               type="submit"
               disabled={isLoadingJobs}
-              className="flex-1 py-2.5 px-4 rounded-xl font-bold text-xs text-white shadow-md flex items-center justify-center gap-1.5 transition-all hover:opacity-90 active:scale-95 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+              className="flex-1 md:flex-none py-2.5 px-5 rounded-xl font-bold text-xs text-white shadow-md flex items-center justify-center gap-1.5 transition-all hover:opacity-90 active:scale-95 disabled:opacity-60 cursor-pointer whitespace-nowrap"
               style={{ backgroundColor: theme.primaryColor || '#4f46e5' }}
             >
               {isLoadingJobs ? (
