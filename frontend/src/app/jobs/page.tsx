@@ -56,7 +56,7 @@ interface JobItem {
   tags: string[];
   minExperience?: number;
   maxExperience?: number;
-  matchScore: number;
+  matchScore?: number | null;
   screeningQuestions?: ScreeningQ[];
 }
 
@@ -112,8 +112,9 @@ function JobDirectoryContent() {
   const [appliedFilters, setAppliedFilters] = useState<JobFilterState>(DEFAULT_FILTERS);
   const [sortBy, setSortBy] = useState<'relevance' | 'date' | 'salary'>('relevance');
 
-  // Bookmark Saved State
+  // Bookmark Saved & Candidate Profile State
   const [savedJobsMap, setSavedJobsMap] = useState<Record<string, boolean>>({});
+  const [candidateProfile, setCandidateProfile] = useState<any>(null);
 
   // Dynamic Jobs List
   const [jobsList, setJobsList] = useState<JobItem[]>([]);
@@ -167,9 +168,8 @@ function JobDirectoryContent() {
             maxExperience: j.maxExperience ?? 5,
             salary:
               j.isSalaryVisible && j.salaryMin
-                ? `₹${Number(j.salaryMin).toLocaleString('en-IN')}${
-                    j.salaryMax ? ` - ₹${Number(j.salaryMax).toLocaleString('en-IN')}` : ''
-                  }`
+                ? `₹${Number(j.salaryMin).toLocaleString('en-IN')}${j.salaryMax ? ` - ₹${Number(j.salaryMax).toLocaleString('en-IN')}` : ''
+                }`
                 : 'Competitive',
             salaryMin: j.salaryMin || 0,
             isFeatured: j.isFeatured || false,
@@ -177,7 +177,6 @@ function JobDirectoryContent() {
             createdAt: j.createdAt,
             description: j.description,
             tags: j.skills && j.skills.length > 0 ? j.skills : [j.category || 'Tech', j.employmentType || 'Full Time'],
-            matchScore: 95,
             screeningQuestions: j.screeningQuestions,
           }));
           setJobsList(mappedJobs);
@@ -259,17 +258,26 @@ function JobDirectoryContent() {
     async function loadCandidateSavedJobs() {
       if (!user) {
         setSavedJobsMap({});
+        setCandidateProfile(null);
         return;
+      }
+      if (user.role !== 'CANDIDATE') {
+        setCandidateProfile(null);
       }
       try {
         const candidateId = user.candidateId || user.id;
         const profile = await sdk.getCandidateProfile(candidateId);
-        if (profile && Array.isArray(profile.savedJobIds)) {
-          const map: Record<string, boolean> = {};
-          profile.savedJobIds.forEach((jid: string) => {
-            map[jid] = true;
-          });
-          setSavedJobsMap(map);
+        if (profile) {
+          if (user.role === 'CANDIDATE') {
+            setCandidateProfile(profile);
+          }
+          if (Array.isArray(profile.savedJobIds)) {
+            const map: Record<string, boolean> = {};
+            profile.savedJobIds.forEach((jid: string) => {
+              map[jid] = true;
+            });
+            setSavedJobsMap(map);
+          }
         }
       } catch (err) {
         console.warn('Could not fetch candidate saved jobs:', err);
@@ -277,6 +285,84 @@ function JobDirectoryContent() {
     }
     loadCandidateSavedJobs();
   }, [user, sdk]);
+
+  const computeCandidateMatchScore = useCallback(
+    (job: JobItem): number | null => {
+      if (!user || user.role !== 'CANDIDATE' || !candidateProfile) {
+        return null;
+      }
+
+      const rawSkills = candidateProfile.skills;
+      const candSkills: string[] = Array.isArray(rawSkills)
+        ? rawSkills.map((s: any) => String(s).trim().toLowerCase()).filter(Boolean)
+        : typeof rawSkills === 'string'
+        ? rawSkills
+            .split(',')
+            .map((s) => s.trim().toLowerCase())
+            .filter(Boolean)
+        : [];
+
+      // Require real candidate skills before displaying a personalized match percentage
+      if (candSkills.length === 0) {
+        return null;
+      }
+
+      // 1. Skills Match (up to 65 pts)
+      const jobTags = (job.tags || []).map((t) => t.toLowerCase().trim()).filter(Boolean);
+      let skillPoints = 0;
+      if (jobTags.length > 0) {
+        const matchedTags = jobTags.filter((jt) =>
+          candSkills.some((cs) => jt.includes(cs) || cs.includes(jt)),
+        ).length;
+        skillPoints = (matchedTags / jobTags.length) * 65;
+      } else {
+        const titleLower = (job.title || '').toLowerCase();
+        const titleMatches = candSkills.filter((cs) => titleLower.includes(cs)).length;
+        skillPoints = Math.min(65, titleMatches * 22);
+      }
+
+      // 2. Experience Match (up to 20 pts)
+      let expPoints = 10;
+      if (typeof candidateProfile.experienceYears === 'number') {
+        const exp = candidateProfile.experienceYears;
+        const minE = job.minExperience ?? 0;
+        const maxE = job.maxExperience ?? 10;
+        if (exp >= minE && exp <= maxE) {
+          expPoints = 20;
+        } else if (exp >= minE - 2 && exp <= maxE + 2) {
+          expPoints = 10;
+        } else {
+          expPoints = 0;
+        }
+      }
+
+      // 3. Location Match (up to 15 pts)
+      let locPoints = 0;
+      if (job.workMode === 'Remote') {
+        locPoints = 15;
+      } else if (Array.isArray(candidateProfile.preferredLocations) && candidateProfile.preferredLocations.length > 0) {
+        const jobLocLower = (job.location || '').toLowerCase();
+        const locMatched = candidateProfile.preferredLocations.some((pl: string) => {
+          const city = String(pl).split(',')[0].trim().toLowerCase();
+          return city && jobLocLower.includes(city);
+        });
+        if (locMatched) locPoints = 15;
+      } else {
+        locPoints = 8;
+      }
+
+      return Math.min(99, Math.max(10, Math.round(skillPoints + expPoints + locPoints)));
+    },
+    [user, candidateProfile],
+  );
+
+  const canShowMatchScore = useMemo(() => {
+    if (!user || user.role !== 'CANDIDATE' || !candidateProfile) return false;
+    const rawSkills = candidateProfile.skills;
+    if (Array.isArray(rawSkills)) return rawSkills.length > 0;
+    if (typeof rawSkills === 'string') return rawSkills.trim().length > 0;
+    return false;
+  }, [user, candidateProfile]);
 
   const toggleBookmark = async (id: string) => {
     if (!user) {
@@ -486,9 +572,14 @@ function JobDirectoryContent() {
           }).length;
           if (scoreB !== scoreA) return scoreB - scoreA;
         }
+        if (canShowMatchScore) {
+          const mA = computeCandidateMatchScore(a) ?? 0;
+          const mB = computeCandidateMatchScore(b) ?? 0;
+          if (mB !== mA) return mB - mA;
+        }
         return 0;
       });
-  }, [jobsList, appliedFilters, masterExpRanges, sortBy]);
+  }, [jobsList, appliedFilters, masterExpRanges, sortBy, canShowMatchScore, computeCandidateMatchScore]);
 
   const pagedJobs = filteredJobs.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -505,14 +596,14 @@ function JobDirectoryContent() {
               Explore verified company openings with salary transparency and candidate profile applications.
             </p>
           </div>
-
+          {/* 
           <a
             href="/auth/login"
             className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center space-x-1"
           >
             <Award className="h-4 w-4 mr-1" />
             <span>Sign In / Create Profile</span>
-          </a>
+          </a> */}
         </div>
 
         {/* Harmonized Main Filter Bar with Dedicated Search Button */}
@@ -771,7 +862,7 @@ function JobDirectoryContent() {
                 onChange={(e) => setSortBy(e.target.value as 'relevance' | 'date' | 'salary')}
                 className="bg-transparent font-bold theme-text focus:outline-none cursor-pointer"
               >
-                <option value="relevance">Relevance & Match Score</option>
+                <option value="relevance">{canShowMatchScore ? 'Relevance & Match Score' : 'Relevance'}</option>
                 <option value="date">Most Recent</option>
                 <option value="salary">Salary (High to Low)</option>
               </select>
@@ -799,14 +890,15 @@ function JobDirectoryContent() {
               </button>
             </div>
           ) : (
-            pagedJobs.map((job) => (
+            pagedJobs.map((job) => {
+              const matchScore = computeCandidateMatchScore(job);
+              return (
               <div
                 key={job.id}
-                className={`p-6 rounded-2xl border transition-all duration-200 theme-surface hover:shadow-lg space-y-4 ${
-                  job.isFeatured
-                    ? 'border-indigo-500/50 bg-indigo-50/20 dark:bg-indigo-950/20'
-                    : 'theme-border'
-                }`}
+                className={`p-6 rounded-2xl border transition-all duration-200 theme-surface hover:shadow-lg space-y-4 ${job.isFeatured
+                  ? 'border-indigo-500/50 bg-indigo-50/20 dark:bg-indigo-950/20'
+                  : 'theme-border'
+                  }`}
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="flex items-start gap-4 flex-1 min-w-0">
@@ -849,8 +941,12 @@ function JobDirectoryContent() {
                         <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] theme-text">
                           {job.companyType}
                         </span>
-                        <span className="theme-muted">•</span>
-                        <span className="text-emerald-500 font-bold">{job.matchScore}% Match Score</span>
+                        {matchScore !== null && (
+                          <>
+                            <span className="theme-muted">•</span>
+                            <span className="text-emerald-500 font-bold">{matchScore}% Match Score</span>
+                          </>
+                        )}
                       </div>
 
                       {/* Metadata Pill Specs */}
@@ -891,9 +987,8 @@ function JobDirectoryContent() {
                   <div className="flex sm:flex-col items-center sm:items-end justify-between gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 theme-border">
                     <button
                       onClick={() => toggleBookmark(job.id)}
-                      className={`p-2 rounded-lg border theme-border transition-all ${
-                        savedJobsMap[job.id] ? 'text-amber-500 bg-amber-500/10' : 'theme-muted hover:theme-text'
-                      }`}
+                      className={`p-2 rounded-lg border theme-border transition-all ${savedJobsMap[job.id] ? 'text-amber-500 bg-amber-500/10' : 'theme-muted hover:theme-text'
+                        }`}
                       title="Save Job"
                     >
                       <Bookmark className="h-4 w-4" />
@@ -909,7 +1004,8 @@ function JobDirectoryContent() {
                   </div>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
 
           {/* Job Feed Pagination */}
