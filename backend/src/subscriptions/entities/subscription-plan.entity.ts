@@ -40,6 +40,9 @@ export class SubscriptionPlan {
   @Column({ type: 'int', default: 1 })
   maxTeamSeats: number;
 
+  @Column({ type: 'int', default: 0 })
+  maxCandidateInvites: number;
+
   @Column({ default: true })
   isActive: boolean;
 

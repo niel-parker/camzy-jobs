@@ -117,10 +117,10 @@ let CandidatesController = class CandidatesController {
         return await this.candidatesService.getSavedJobs(id);
     }
     async inviteCandidates(body, req) {
-        return await this.candidatesService.inviteCandidate(body, req.user);
+        return await this.candidatesService.inviteCandidate(body, req.user, req?.headers?.authorization);
     }
     async inviteSingleCandidate(id, body, req) {
-        return await this.candidatesService.inviteCandidate({ ...body, candidateId: id }, req.user);
+        return await this.candidatesService.inviteCandidate({ ...body, candidateId: id }, req.user, req?.headers?.authorization);
     }
 };
 exports.CandidatesController = CandidatesController;

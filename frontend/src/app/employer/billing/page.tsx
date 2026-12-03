@@ -6,7 +6,7 @@ import { useTheme } from '../../../context/ThemeContext';
 import { 
   CreditCard, Check, Zap, Download, Users, Briefcase, RefreshCw, 
   Loader2, Sparkles, FileText, Printer, X, ShieldCheck, ArrowRight,
-  Lock, AlertTriangle, Building2, CheckCircle2, Calendar, ExternalLink
+  Lock, AlertTriangle, Building2, CheckCircle2, Calendar, ExternalLink, Send
 } from 'lucide-react';
 
 interface CheckoutState {
@@ -19,7 +19,7 @@ interface CheckoutState {
   priceYearly: number;
   billingCycle: 'monthly' | 'yearly';
   features?: string[];
-  quotaSummary?: { activeJobs?: number; resumeDownloads?: number; teamSeats?: number };
+  quotaSummary?: { activeJobs?: number; resumeDownloads?: number; teamSeats?: number; candidateInvites?: number };
 }
 
 export default function EmployerBillingPage() {
@@ -252,6 +252,7 @@ export default function EmployerBillingPage() {
         activeJobs: p.maxActiveJobs,
         resumeDownloads: p.maxResumeDownloads,
         teamSeats: p.maxTeamSeats,
+        candidateInvites: p.maxCandidateInvites ?? 0,
       },
     });
   };
@@ -454,7 +455,7 @@ export default function EmployerBillingPage() {
           </div>
 
           {/* Quotas Progress Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {/* Active Job Quota */}
             <div className="p-4 rounded-xl border theme-border bg-slate-50/50 dark:bg-slate-900/50 space-y-2">
               <div className="flex items-center justify-between text-xs font-bold theme-muted">
@@ -485,7 +486,7 @@ export default function EmployerBillingPage() {
                 />
               </div>
               <p className="text-[11px] theme-muted font-medium">
-                {quotas?.resumeDownloads?.remaining ?? 150} candidate resume downloads left
+                {quotas?.resumeDownloads?.remaining ?? 150} candidate resume credits left
               </p>
             </div>
 
@@ -503,6 +504,23 @@ export default function EmployerBillingPage() {
               </div>
               <p className="text-[11px] theme-muted font-medium">
                 {quotas?.teamSeats?.remaining ?? 4} sub-account seats available
+              </p>
+            </div>
+
+            {/* Candidate Invites Quota */}
+            <div className="p-4 rounded-xl border theme-border bg-slate-50/50 dark:bg-slate-900/50 space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold theme-muted">
+                <span className="flex items-center gap-1.5"><Send className="w-4 h-4 text-purple-500" /> Candidate Invites</span>
+                <span className="theme-text">{quotas?.candidateInvites?.used ?? 0} / {quotas?.candidateInvites?.limit ?? 0} Sent</span>
+              </div>
+              <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                <div
+                  className="bg-purple-500 h-full rounded-full transition-all duration-500"
+                  style={{ width: `${quotas?.candidateInvites?.percentUsed ?? 0}%` }}
+                />
+              </div>
+              <p className="text-[11px] theme-muted font-medium">
+                {quotas?.candidateInvites?.remaining ?? 0} candidate email invites left
               </p>
             </div>
           </div>
@@ -538,6 +556,8 @@ export default function EmployerBillingPage() {
                 const addonBadge =
                   addon.maxActiveJobs > 0
                     ? `+${addon.maxActiveJobs} Job Slots`
+                    : addon.maxCandidateInvites > 0
+                    ? `+${addon.maxCandidateInvites} Email Invites`
                     : addon.maxTeamSeats > 0
                     ? `+${addon.maxTeamSeats} Team Seats`
                     : `+${addon.maxResumeDownloads || 0} Resumes`;
@@ -658,6 +678,7 @@ export default function EmployerBillingPage() {
                 : [
                     `${p.maxActiveJobs} Active Job Openings`,
                     `${p.maxResumeDownloads} Candidate Resume Downloads`,
+                    `${p.maxCandidateInvites ?? 0} Candidate Email Invites`,
                     `${p.maxTeamSeats} Recruiter Team Seats`,
                     'Standard ATS & Kanban Pipeline',
                     'Candidate Profile Search',
@@ -913,14 +934,18 @@ export default function EmployerBillingPage() {
                 </div>
 
                 {checkoutModal.quotaSummary && (
-                  <div className="grid grid-cols-3 gap-2 pt-2 border-t theme-border text-center">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t theme-border text-center">
                     <div className="p-2 rounded-xl bg-white dark:bg-slate-900/60 border theme-border">
                       <span className="text-[10px] theme-muted block font-bold">Active Jobs</span>
                       <strong className="text-sm font-black theme-text">{checkoutModal.quotaSummary.activeJobs}</strong>
                     </div>
                     <div className="p-2 rounded-xl bg-white dark:bg-slate-900/60 border theme-border">
-                      <span className="text-[10px] theme-muted block font-bold">Resume Downloads</span>
+                      <span className="text-[10px] theme-muted block font-bold">Resume DB</span>
                       <strong className="text-sm font-black theme-text">{checkoutModal.quotaSummary.resumeDownloads}</strong>
+                    </div>
+                    <div className="p-2 rounded-xl bg-white dark:bg-slate-900/60 border theme-border">
+                      <span className="text-[10px] theme-muted block font-bold">Invites</span>
+                      <strong className="text-sm font-black theme-text">{checkoutModal.quotaSummary.candidateInvites ?? 0}</strong>
                     </div>
                     <div className="p-2 rounded-xl bg-white dark:bg-slate-900/60 border theme-border">
                       <span className="text-[10px] theme-muted block font-bold">Team Seats</span>

@@ -69,6 +69,9 @@ export default function CandidateSearchPage() {
   const [selectedCandidateIds, setSelectedCandidateIds] = useState<string[]>([]);
   const [revealedContacts, setRevealedContacts] = useState<Record<string, boolean>>({});
   const [bookmarkedCandidates, setBookmarkedCandidates] = useState<Record<string, boolean>>({});
+  const [subscription, setSubscription] = useState<any | null>(null);
+  const [quotaAlert, setQuotaAlert] = useState<string | null>(null);
+  const [processingCandActionId, setProcessingCandActionId] = useState<string | null>(null);
 
   // Slideout Drawer & Resume Modal State
   const [selectedCand, setSelectedCand] = useState<any | null>(null);
@@ -293,6 +296,7 @@ Hiring Team | ${comp}`,
 
     try {
       const payload: any = {
+        tenantId: user?.tenantId,
         candidateIds: inviteTargets.map((c) => c.id),
         candidateEmails: inviteTargets.map((c) => c.user?.email || c.email).filter(Boolean),
         jobId: targetJob ? targetJob.id : undefined,
@@ -313,6 +317,7 @@ Hiring Team | ${comp}`,
       };
 
       const res = await sdk.inviteCandidate(payload);
+      await loadSubscription();
       setInviteFeedback({
         type: 'success',
         message: res.message || `Invitation successfully sent to ${inviteTargets.length} candidate(s)!`,
@@ -323,6 +328,7 @@ Hiring Team | ${comp}`,
         setSelectedCandidateIds([]);
       }, 2000);
     } catch (err: any) {
+      await loadSubscription();
       setInviteFeedback({
         type: 'error',
         message: err.message || 'Failed to dispatch candidate invitation email. Please check your network and mail settings.',
@@ -332,12 +338,23 @@ Hiring Team | ${comp}`,
     }
   };
 
+  const loadSubscription = async () => {
+    try {
+      const sub = await sdk.getCurrentSubscription(user?.tenantId);
+      setSubscription(sub);
+      return sub;
+    } catch {
+      return null;
+    }
+  };
+
   useEffect(() => {
     try {
       const stored = localStorage.getItem('camzy_saved_searches');
       if (stored) setSavedSearches(JSON.parse(stored));
     } catch (e) { }
-  }, []);
+    loadSubscription();
+  }, [sdk, user?.tenantId]);
 
   const resolveResumeUrl = (rawUrl?: string) => {
     if (!rawUrl || rawUrl.includes('example.com')) {
@@ -505,12 +522,125 @@ Hiring Team | ${comp}`,
     alert('Search saved successfully! You can recall it anytime from "Saved Searches".');
   };
 
-  // Toggle reveal candidate contact info
-  const handleToggleRevealContact = (candId: string) => {
-    setRevealedContacts((prev) => ({
-      ...prev,
-      [candId]: !prev[candId],
-    }));
+  // Toggle reveal candidate contact info (-1 from Resume DB download quota on reveal)
+  const handleToggleRevealContact = async (candId: string) => {
+    if (revealedContacts[candId]) {
+      setRevealedContacts((prev) => ({
+        ...prev,
+        [candId]: false,
+      }));
+      return;
+    }
+
+    setQuotaAlert(null);
+    setProcessingCandActionId(candId);
+    try {
+      const res = await sdk.trackResumeDownload(candId, user?.tenantId);
+      await loadSubscription();
+      if (res?.quotaExceeded || res?.success === false) {
+        setQuotaAlert(
+          res?.message ||
+            'Resume DB download quota reached. Please upgrade your plan or buy a top-up add-on in Billing.'
+        );
+        return;
+      }
+      setRevealedContacts((prev) => ({
+        ...prev,
+        [candId]: true,
+      }));
+    } catch (err: any) {
+      setQuotaAlert(err?.message || 'Unable to verify Resume DB quota to reveal contact details.');
+    } finally {
+      setProcessingCandActionId(null);
+    }
+  };
+
+  // Open full candidate profile in a new tab & deduct -1 from Resume DB download quota
+  const handleViewProfileInNewTab = async (cand: any) => {
+    if (!cand?.id) return;
+    setQuotaAlert(null);
+
+    const remaining = subscription?.quotas?.resumeDownloads?.remaining;
+    if (remaining !== undefined && remaining <= 0) {
+      setQuotaAlert(
+        `Resume DB download quota reached (0 / ${subscription?.quotas?.resumeDownloads?.limit ?? 0} left). Please upgrade your plan or purchase an add-on pack.`
+      );
+      return;
+    }
+
+    const newTab = typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null;
+    setProcessingCandActionId(cand.id);
+    try {
+      const res = await sdk.trackResumeDownload(cand.id, user?.tenantId);
+      await loadSubscription();
+      if (res?.quotaExceeded || res?.success === false) {
+        if (newTab) newTab.close();
+        setQuotaAlert(
+          res?.message ||
+            'Resume DB download quota reached. Please upgrade your plan or purchase an add-on pack.'
+        );
+        return;
+      }
+
+      const targetUrl = `/employer/candidates/${cand.id}?unlocked=1`;
+      if (newTab) {
+        newTab.location.href = targetUrl;
+      } else {
+        window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err: any) {
+      if (newTab) newTab.close();
+      setQuotaAlert(err?.message || 'Unable to verify Resume DB quota to open candidate profile.');
+    } finally {
+      setProcessingCandActionId(null);
+    }
+  };
+
+  // Download or preview candidate resume & deduct -1 from Resume DB download quota
+  const handleDownloadResume = async (cand: any) => {
+    if (!cand?.id) return;
+    setQuotaAlert(null);
+
+    const remaining = subscription?.quotas?.resumeDownloads?.remaining;
+    if (remaining !== undefined && remaining <= 0) {
+      setQuotaAlert(
+        `Resume DB download quota reached (0 / ${subscription?.quotas?.resumeDownloads?.limit ?? 0} left). Please upgrade your plan or purchase an add-on pack.`
+      );
+      return;
+    }
+
+    const hasExternalResume = Boolean(cand.resumeUrl && !cand.resumeUrl.includes('example.com'));
+    const newTab = hasExternalResume && typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null;
+
+    setProcessingCandActionId(cand.id);
+    try {
+      const res = await sdk.trackResumeDownload(cand.id, user?.tenantId);
+      await loadSubscription();
+      if (res?.quotaExceeded || res?.success === false) {
+        if (newTab) newTab.close();
+        setQuotaAlert(
+          res?.message ||
+            'Resume DB download quota reached. Please upgrade your plan or purchase an add-on pack.'
+        );
+        return;
+      }
+
+      if (hasExternalResume) {
+        const url = resolveResumeUrl(cand.resumeUrl);
+        if (newTab) {
+          newTab.location.href = url;
+        } else {
+          window.open(url, '_blank', 'noopener,noreferrer');
+        }
+      } else {
+        setResumePreviewCand(cand);
+      }
+    } catch (err: any) {
+      if (newTab) newTab.close();
+      setQuotaAlert(err?.message || 'Unable to verify Resume DB quota for resume download.');
+    } finally {
+      setProcessingCandActionId(null);
+    }
   };
 
   // Expanded Skills State
@@ -606,6 +736,29 @@ Hiring Team | ${comp}`,
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {subscription?.quotas?.resumeDownloads && (
+              <Link
+                href="/employer/billing"
+                className="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-xs font-extrabold flex items-center gap-1.5 shadow-sm hover:bg-emerald-500/15"
+                title="Each View Contact, View Profile, or Download CV deducts 1 credit"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>
+                  Resume DB Quota: {subscription.quotas.resumeDownloads.remaining} / {subscription.quotas.resumeDownloads.limit} left
+                </span>
+              </Link>
+            )}
+            {subscription?.quotas?.candidateInvites && (
+              <Link
+                href="/employer/billing"
+                className="px-3 py-2 rounded-xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 text-xs font-extrabold flex items-center gap-1.5 shadow-sm hover:bg-indigo-500/15"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>
+                  Invites: {subscription.quotas.candidateInvites.remaining} / {subscription.quotas.candidateInvites.limit} left
+                </span>
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => setShowSavedSearchesModal(true)}
@@ -614,12 +767,27 @@ Hiring Team | ${comp}`,
               <Bookmark className="w-3.5 h-3.5 text-indigo-500" />
               <span>Saved Searches ({savedSearches.length})</span>
             </button>
-            {/* <div className="px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-xs font-extrabold flex items-center gap-2 shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>11,752 Active Resumes</span>
-            </div> */}
           </div>
         </div>
+
+        {quotaAlert && (
+          <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold flex flex-wrap items-center justify-between gap-3">
+            <span>{quotaAlert}</span>
+            <div className="flex items-center gap-3">
+              <Link href="/employer/billing" className="underline font-black">
+                Upgrade Plan / Buy Add-on →
+              </Link>
+              <button
+                type="button"
+                onClick={() => setQuotaAlert(null)}
+                className="p-1 rounded-lg hover:bg-rose-500/20 cursor-pointer"
+                aria-label="Dismiss quota alert"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* ========================================================= */}
         {/* CAMZYJOBS TALENT SEARCH BUILDER FORM */}
@@ -1222,13 +1390,12 @@ Hiring Team | ${comp}`,
                         {/* Identity Column */}
                         <div className="flex-1 min-w-0">
                           <h3
-                            onClick={() => {
-                              setSelectedCand(cand);
-                              setActiveDrawerTab('profile');
-                            }}
-                            className="text-base font-bold text-indigo-700 dark:text-indigo-400 hover:underline cursor-pointer transition-colors leading-snug"
+                            onClick={() => handleViewProfileInNewTab(cand)}
+                            className="text-base font-bold text-indigo-700 dark:text-indigo-400 hover:underline cursor-pointer transition-colors leading-snug inline-flex items-center gap-1.5"
+                            title="Open candidate profile in new tab (-1 Resume DB credit)"
                           >
-                            {cand.user ? `${cand.user.firstName} ${cand.user.lastName}` : 'Ravi Prakash'}
+                            <span>{cand.user ? `${cand.user.firstName} ${cand.user.lastName}` : 'Ravi Prakash'}</span>
+                            <ExternalLink className="w-3.5 h-3.5 opacity-60" />
                           </h3>
 
                           {/* Designation */}
@@ -1413,30 +1580,25 @@ Hiring Team | ${comp}`,
                         {isBookmarked ? <BookmarkCheck className="w-4 h-4 text-amber-500" /> : <Bookmark className="w-4 h-4" />}
                       </button>
 
-                      {/* View Profile */}
+                      {/* View Profile (New Tab) */}
                       <button
                         type="button"
-                        onClick={() => {
-                          setSelectedCand(cand);
-                          setActiveDrawerTab('profile');
-                        }}
-                        className="px-2.5 py-1.5 rounded text-xs text-slate-600 dark:text-slate-300 hover:text-indigo-600 font-medium flex items-center gap-1 border border-slate-200 dark:border-slate-700 hover:border-indigo-300 cursor-pointer"
+                        disabled={processingCandActionId === cand.id}
+                        onClick={() => handleViewProfileInNewTab(cand)}
+                        className="px-2.5 py-1.5 rounded text-xs text-slate-600 dark:text-slate-300 hover:text-indigo-600 font-medium flex items-center gap-1 border border-slate-200 dark:border-slate-700 hover:border-indigo-300 cursor-pointer disabled:opacity-50"
+                        title="Open full profile in new tab (-1 Resume DB credit)"
                       >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Profile</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>View Profile</span>
                       </button>
 
                       {/* Download CV */}
                       <button
                         type="button"
-                        onClick={() => {
-                          if (cand.resumeUrl && !cand.resumeUrl.includes('example.com')) {
-                            window.open(resolveResumeUrl(cand.resumeUrl), '_blank');
-                          } else {
-                            setResumePreviewCand(cand);
-                          }
-                        }}
-                        className="px-2.5 py-1.5 rounded text-xs text-slate-600 dark:text-slate-300 hover:text-indigo-600 font-medium flex items-center gap-1 border border-slate-200 dark:border-slate-700 hover:border-indigo-300 cursor-pointer"
+                        disabled={processingCandActionId === cand.id}
+                        onClick={() => handleDownloadResume(cand)}
+                        className="px-2.5 py-1.5 rounded text-xs text-slate-600 dark:text-slate-300 hover:text-indigo-600 font-medium flex items-center gap-1 border border-slate-200 dark:border-slate-700 hover:border-indigo-300 cursor-pointer disabled:opacity-50"
+                        title="Download CV (-1 Resume DB credit)"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>CV</span>
@@ -1445,8 +1607,10 @@ Hiring Team | ${comp}`,
                       {/* View Contact Button */}
                       <button
                         type="button"
+                        disabled={processingCandActionId === cand.id}
                         onClick={() => handleToggleRevealContact(cand.id)}
-                        className="px-4 py-2 rounded border border-slate-300 dark:border-slate-700 hover:border-slate-400 theme-surface theme-text font-semibold text-xs transition-colors cursor-pointer"
+                        className="px-4 py-2 rounded border border-slate-300 dark:border-slate-700 hover:border-slate-400 theme-surface theme-text font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
+                        title={isContactRevealed ? 'Hide Contact' : 'Reveal email & phone (-1 Resume DB credit)'}
                       >
                         {isContactRevealed ? 'Hide Contact' : 'View Contact'}
                       </button>
@@ -1959,6 +2123,17 @@ Hiring Team | ${comp}`,
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300">
                         {inviteTargets.length} Recipient{inviteTargets.length > 1 ? 's' : ''}
                       </span>
+                      {subscription?.quotas?.candidateInvites && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                            subscription.quotas.candidateInvites.remaining < inviteTargets.length
+                              ? 'bg-rose-500/15 text-rose-600'
+                              : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          }`}
+                        >
+                          {subscription.quotas.candidateInvites.remaining} / {subscription.quotas.candidateInvites.limit} invites left
+                        </span>
+                      )}
                     </div>
                     <p className="text-[11px] theme-muted truncate">
                       Send personalized branded email invitations directly to verified candidate inboxes
@@ -2346,7 +2521,11 @@ Hiring Team | ${comp}`,
 
                     <button
                       type="submit"
-                      disabled={sendingInvite}
+                      disabled={
+                        sendingInvite ||
+                        (subscription?.quotas?.candidateInvites !== undefined &&
+                          subscription.quotas.candidateInvites.remaining < inviteTargets.length)
+                      }
                       className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs shadow-md shadow-indigo-600/20 transition-all flex items-center space-x-2 cursor-pointer disabled:opacity-50"
                     >
                       {sendingInvite ? (

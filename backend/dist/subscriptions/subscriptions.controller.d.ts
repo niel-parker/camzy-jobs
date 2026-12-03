@@ -26,6 +26,7 @@ export declare class SubscriptionsController {
             maxActiveJobs: number;
             maxResumeDownloads: number;
             maxTeamSeats: number;
+            maxCandidateInvites: number;
             features: string[];
         };
         quotas: {
@@ -42,6 +43,12 @@ export declare class SubscriptionsController {
                 percentUsed: number;
             };
             teamSeats: {
+                used: number;
+                limit: number;
+                remaining: number;
+                percentUsed: number;
+            };
+            candidateInvites: {
                 used: number;
                 limit: number;
                 remaining: number;
@@ -78,6 +85,7 @@ export declare class SubscriptionsController {
                 maxActiveJobs: number;
                 maxResumeDownloads: number;
                 maxTeamSeats: number;
+                maxCandidateInvites: number;
                 features: string[];
             };
             quotas: {
@@ -94,6 +102,12 @@ export declare class SubscriptionsController {
                     percentUsed: number;
                 };
                 teamSeats: {
+                    used: number;
+                    limit: number;
+                    remaining: number;
+                    percentUsed: number;
+                };
+                candidateInvites: {
                     used: number;
                     limit: number;
                     remaining: number;
@@ -116,6 +130,7 @@ export declare class SubscriptionsController {
                 activeJobs: number;
                 resumeDownloads: number;
                 teamSeats: number;
+                candidateInvites: number;
             };
             periodStart: Date;
             periodEnd: Date;
@@ -143,6 +158,7 @@ export declare class SubscriptionsController {
                 activeJobs: number;
                 resumeDownloads: number;
                 teamSeats: number;
+                candidateInvites: number;
             };
             periodStart: Date;
             periodEnd: Date;
@@ -167,6 +183,7 @@ export declare class SubscriptionsController {
                 maxActiveJobs: number;
                 maxResumeDownloads: number;
                 maxTeamSeats: number;
+                maxCandidateInvites: number;
                 features: string[];
             };
             quotas: {
@@ -183,6 +200,12 @@ export declare class SubscriptionsController {
                     percentUsed: number;
                 };
                 teamSeats: {
+                    used: number;
+                    limit: number;
+                    remaining: number;
+                    percentUsed: number;
+                };
+                candidateInvites: {
                     used: number;
                     limit: number;
                     remaining: number;

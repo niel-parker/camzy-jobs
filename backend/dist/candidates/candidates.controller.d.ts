@@ -53,6 +53,11 @@ export declare class CandidatesController {
             email: string;
             name: string;
         }>;
+        inviteQuota?: {
+            used: number;
+            limit: number;
+            remaining: number;
+        };
     }>;
     inviteSingleCandidate(id: string, body: any, req: any): Promise<{
         success: boolean;
@@ -63,5 +68,10 @@ export declare class CandidatesController {
             email: string;
             name: string;
         }>;
+        inviteQuota?: {
+            used: number;
+            limit: number;
+            remaining: number;
+        };
     }>;
 }

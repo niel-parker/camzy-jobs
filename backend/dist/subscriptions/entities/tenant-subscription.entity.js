@@ -68,6 +68,10 @@ __decorate([
 __decorate([
     (0, typeorm_1.Column)({ type: 'int', default: 0 }),
     __metadata("design:type", Number)
+], TenantSubscription.prototype, "candidateInvitesUsed", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'int', default: 0 }),
+    __metadata("design:type", Number)
 ], TenantSubscription.prototype, "extraActiveJobs", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: 'int', default: 0 }),
@@ -77,6 +81,10 @@ __decorate([
     (0, typeorm_1.Column)({ type: 'int', default: 0 }),
     __metadata("design:type", Number)
 ], TenantSubscription.prototype, "extraTeamSeats", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'int', default: 0 }),
+    __metadata("design:type", Number)
+], TenantSubscription.prototype, "extraCandidateInvites", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: 'timestamp' }),
     __metadata("design:type", Date)

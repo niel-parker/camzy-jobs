@@ -13,6 +13,7 @@ export interface AddonPackDefinition {
     maxActiveJobs: number;
     maxResumeDownloads: number;
     maxTeamSeats: number;
+    maxCandidateInvites: number;
     features: string[];
     planType: 'ADDON';
 }
@@ -49,6 +50,7 @@ export declare class SubscriptionsService {
             maxActiveJobs: number;
             maxResumeDownloads: number;
             maxTeamSeats: number;
+            maxCandidateInvites: number;
             features: string[];
         };
         quotas: {
@@ -70,9 +72,16 @@ export declare class SubscriptionsService {
                 remaining: number;
                 percentUsed: number;
             };
+            candidateInvites: {
+                used: number;
+                limit: number;
+                remaining: number;
+                percentUsed: number;
+            };
         };
     }>;
     getTransactions(tenantIdOrSlug?: string): Promise<BillingTransaction[]>;
+    private ensureTenantSubscription;
     trackResumeDownload(tenantIdOrSlug?: string, candidateId?: string): Promise<{
         success: boolean;
         quotaExceeded: boolean;
@@ -80,6 +89,20 @@ export declare class SubscriptionsService {
         limit: number;
         remaining: number;
         message: string;
+    }>;
+    checkCandidateInviteQuota(tenantIdOrSlug?: string, requestedCount?: number): Promise<{
+        allowed: boolean;
+        tenantId: string;
+        used: number;
+        limit: number;
+        remaining: number;
+        requestedCount: number;
+    }>;
+    recordCandidateInvitesUsed(tenantIdOrSlug?: string, sentCount?: number): Promise<{
+        tenantId: string;
+        used: number;
+        limit: number;
+        remaining: number;
     }>;
     upgradePlan(tenantIdOrSlug: string, planCodeOrId: string, billingCycle?: 'monthly' | 'yearly', paymentMethod?: string): Promise<{
         success: boolean;
@@ -104,6 +127,7 @@ export declare class SubscriptionsService {
                 maxActiveJobs: number;
                 maxResumeDownloads: number;
                 maxTeamSeats: number;
+                maxCandidateInvites: number;
                 features: string[];
             };
             quotas: {
@@ -120,6 +144,12 @@ export declare class SubscriptionsService {
                     percentUsed: number;
                 };
                 teamSeats: {
+                    used: number;
+                    limit: number;
+                    remaining: number;
+                    percentUsed: number;
+                };
+                candidateInvites: {
                     used: number;
                     limit: number;
                     remaining: number;
@@ -142,6 +172,7 @@ export declare class SubscriptionsService {
                 activeJobs: number;
                 resumeDownloads: number;
                 teamSeats: number;
+                candidateInvites: number;
             };
             periodStart: Date;
             periodEnd: Date;
@@ -165,6 +196,7 @@ export declare class SubscriptionsService {
                 activeJobs: number;
                 resumeDownloads: number;
                 teamSeats: number;
+                candidateInvites: number;
             };
             periodStart: Date;
             periodEnd: Date;
@@ -189,6 +221,7 @@ export declare class SubscriptionsService {
                 maxActiveJobs: number;
                 maxResumeDownloads: number;
                 maxTeamSeats: number;
+                maxCandidateInvites: number;
                 features: string[];
             };
             quotas: {
@@ -205,6 +238,12 @@ export declare class SubscriptionsService {
                     percentUsed: number;
                 };
                 teamSeats: {
+                    used: number;
+                    limit: number;
+                    remaining: number;
+                    percentUsed: number;
+                };
+                candidateInvites: {
                     used: number;
                     limit: number;
                     remaining: number;

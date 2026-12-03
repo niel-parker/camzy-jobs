@@ -78,6 +78,7 @@ export declare class AdminController {
         maxActiveJobs: number;
         maxResumeDownloads: number;
         maxTeamSeats: number;
+        maxCandidateInvites: number;
         activeJobsCount: number;
         createdAt: string;
     }[]>;
@@ -90,6 +91,7 @@ export declare class AdminController {
         maxActiveJobs: number;
         maxResumeDownloads: number;
         maxTeamSeats: number;
+        maxCandidateInvites: number;
     }>;
     updateTenantStatus(id: string, body: {
         status?: TenantStatus | string;
@@ -246,6 +248,8 @@ export declare class AdminController {
         activeJobs: number;
         resumeDownloadsUsed: number;
         resumeDownloadsLimit: number;
+        candidateInvitesUsed: number;
+        candidateInvitesLimit: number;
         createdAt: Date;
     }[]>;
     registerCompanyDirect(body: any): Promise<Tenant>;

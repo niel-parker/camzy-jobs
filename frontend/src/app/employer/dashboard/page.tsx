@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTheme } from '../../../context/ThemeContext';
 import { DashboardLayout } from '../../../components/DashboardLayout';
-import { Building2, Plus, Download, Users, Briefcase, ArrowUpRight, Loader2, Search, Sparkles, CreditCard } from 'lucide-react';
+import { Building2, Plus, Download, Users, Briefcase, ArrowUpRight, Loader2, Search, Sparkles, CreditCard, Send } from 'lucide-react';
 import { JobListing } from '@job-portal/sdk';
 
 export default function EmployerDashboardPage() {
@@ -67,6 +67,13 @@ export default function EmployerDashboardPage() {
   const teamSeatsRemaining = subscription?.quotas?.teamSeats?.remaining ?? Math.max(0, teamSeatsLimit - teamSeatsUsed);
   const teamSeatsPercent = subscription?.quotas?.teamSeats?.percentUsed ?? Math.min(100, Math.round((teamSeatsUsed / teamSeatsLimit) * 100));
 
+  const candidateInvitesUsed = subscription?.quotas?.candidateInvites?.used ?? 0;
+  const candidateInvitesLimit = subscription?.quotas?.candidateInvites?.limit ?? 0;
+  const candidateInvitesRemaining = subscription?.quotas?.candidateInvites?.remaining ?? Math.max(0, candidateInvitesLimit - candidateInvitesUsed);
+  const candidateInvitesPercent =
+    subscription?.quotas?.candidateInvites?.percentUsed ??
+    (candidateInvitesLimit > 0 ? Math.min(100, Math.round((candidateInvitesUsed / candidateInvitesLimit) * 100)) : 0);
+
   return (
     <DashboardLayout role="EMPLOYER">
       <div className="space-y-8">
@@ -107,7 +114,7 @@ export default function EmployerDashboardPage() {
         </div>
 
         {/* Quota Progress Meters Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
           {/* Active Jobs Quota Card */}
           <div className="p-6 rounded-xl border theme-border theme-surface space-y-3 shadow-sm">
             <div className="flex items-center justify-between">
@@ -165,6 +172,28 @@ export default function EmployerDashboardPage() {
               <p className="text-[11px] theme-muted">{teamSeatsRemaining} sub-account seats open for team members</p>
               <Link href="/employer/seats" className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-0.5">
                 Manage Team →
+              </Link>
+            </div>
+          </div>
+
+          {/* Candidate Invites Card */}
+          <div className="p-6 rounded-xl border theme-border theme-surface space-y-3 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold theme-muted flex items-center gap-1.5">
+                <Send className="w-4 h-4 text-purple-500" /> Candidate Invites
+              </span>
+              <span className="text-xs font-bold theme-text">{candidateInvitesUsed} / {candidateInvitesLimit} Sent</span>
+            </div>
+            <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+              <div
+                className="bg-purple-500 h-full rounded-full transition-all duration-500"
+                style={{ width: `${candidateInvitesPercent}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between pt-1">
+              <p className="text-[11px] theme-muted">{candidateInvitesRemaining} email invites remaining</p>
+              <Link href="/employer/candidates/search" className="text-[11px] font-bold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-0.5">
+                Invite Candidates →
               </Link>
             </div>
           </div>

@@ -27,6 +27,7 @@ export declare class BillingTransaction {
         activeJobs?: number;
         resumeDownloads?: number;
         teamSeats?: number;
+        candidateInvites?: number;
     };
     periodStart: Date;
     periodEnd: Date;

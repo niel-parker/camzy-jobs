@@ -85,6 +85,7 @@ function EmployerKanbanContent() {
 
     try {
       const res = await sdk.inviteCandidate({
+        tenantId: user?.tenantId,
         candidateId: selectedCandidate.candidateId,
         candidateEmail: selectedCandidate.candidateEmail,
         jobId: selectedCandidate.jobId,
@@ -790,13 +791,36 @@ function EmployerKanbanContent() {
                           )}
 
                           <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800/80">
-                            <button
-                              onClick={() => handleOpenInfoModal(c)}
-                              className="text-[10px] font-bold text-indigo-500 hover:text-indigo-600 flex items-center gap-1 cursor-pointer"
-                              title="View Full Candidate Profile & Screening Answers"
-                            >
-                              <HelpCircle className="w-3 h-3" /> View Profile
-                            </button>
+                            <div className="flex items-center gap-2">
+                              {c.candidateId ? (
+                                <a
+                                  href={`/employer/candidates/${c.candidateId}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-[10px] font-bold text-indigo-500 hover:text-indigo-600 flex items-center gap-1 cursor-pointer"
+                                  title="Open Candidate Profile in New Tab (-1 Resume DB Credit)"
+                                >
+                                  <ExternalLink className="w-3 h-3" /> View Profile
+                                </a>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenInfoModal(c)}
+                                  className="text-[10px] font-bold text-indigo-500 hover:text-indigo-600 flex items-center gap-1 cursor-pointer"
+                                  title="View Candidate Application"
+                                >
+                                  <HelpCircle className="w-3 h-3" /> Evaluate
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleOpenInfoModal(c)}
+                                className="text-[10px] font-bold text-slate-500 hover:text-indigo-600 cursor-pointer"
+                                title="View Screening Answers & Evaluation"
+                              >
+                                Answers
+                              </button>
+                            </div>
 
                             <div className="flex items-center gap-1">
                               {c.stage !== 'REJECTED' && (

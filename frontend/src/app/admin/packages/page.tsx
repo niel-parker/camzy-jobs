@@ -31,6 +31,7 @@ export default function AdminSubscriptionPackagesPage() {
     maxActiveJobs: 5,
     maxResumeDownloads: 50,
     maxTeamSeats: 2,
+    maxCandidateInvites: 100,
     features: 'Standard ATS Kanban, Email Support, Basic Analytics',
   });
 
@@ -63,6 +64,7 @@ export default function AdminSubscriptionPackagesPage() {
             maxActiveJobs: 5,
             maxResumeDownloads: 0,
             maxTeamSeats: 0,
+            maxCandidateInvites: 0,
             features: 'Instant Quota Credit, Valid for Paid Plans',
           }
         : {
@@ -74,6 +76,7 @@ export default function AdminSubscriptionPackagesPage() {
             maxActiveJobs: 5,
             maxResumeDownloads: 50,
             maxTeamSeats: 2,
+            maxCandidateInvites: 100,
             features: 'Active Job Postings, Resume Database Access, Team Seats, Email Support',
           }
     );
@@ -92,6 +95,7 @@ export default function AdminSubscriptionPackagesPage() {
       maxActiveJobs: pkg.maxActiveJobs || 0,
       maxResumeDownloads: pkg.maxResumeDownloads || 0,
       maxTeamSeats: pkg.maxTeamSeats ?? 0,
+      maxCandidateInvites: pkg.maxCandidateInvites ?? 0,
       features: pkg.features?.join(', ') || '',
     });
     setErrorMsg(null);
@@ -124,6 +128,7 @@ export default function AdminSubscriptionPackagesPage() {
         maxActiveJobs: Number(form.maxActiveJobs),
         maxResumeDownloads: Number(form.maxResumeDownloads),
         maxTeamSeats: Number(form.maxTeamSeats),
+        maxCandidateInvites: Number(form.maxCandidateInvites),
         features: featuresArray,
       });
 
@@ -292,6 +297,10 @@ export default function AdminSubscriptionPackagesPage() {
                       <span className="theme-muted font-medium">Recruiter Seats:</span>
                       <span className="font-extrabold theme-text font-mono">{pkg.maxTeamSeats}</span>
                     </div>
+                    <div className="flex items-center justify-between">
+                      <span className="theme-muted font-medium">Candidate Invites:</span>
+                      <span className="font-extrabold theme-text font-mono">{pkg.maxCandidateInvites ?? 0}</span>
+                    </div>
                   </div>
 
                   {/* Feature Bullets */}
@@ -429,7 +438,7 @@ export default function AdminSubscriptionPackagesPage() {
                     )}
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <div className="space-y-1">
                       <label className="text-[10px] font-black uppercase tracking-wider theme-text">
                         Max Active Jobs
@@ -456,12 +465,24 @@ export default function AdminSubscriptionPackagesPage() {
 
                     <div className="space-y-1">
                       <label className="text-[10px] font-black uppercase tracking-wider theme-text">
+                        Candidate Invites
+                      </label>
+                      <input
+                        type="number"
+                        value={form.maxCandidateInvites}
+                        onChange={(e) => setForm({ ...form, maxCandidateInvites: parseInt(e.target.value) || 0 })}
+                        className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-black uppercase tracking-wider theme-text">
                         Team Seats
                       </label>
                       <input
                         type="number"
                         value={form.maxTeamSeats}
-                        onChange={(e) => setForm({ ...form, maxTeamSeats: parseInt(e.target.value) || 1 })}
+                        onChange={(e) => setForm({ ...form, maxTeamSeats: parseInt(e.target.value) || 0 })}
                         className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                     </div>

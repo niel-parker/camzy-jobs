@@ -6,6 +6,7 @@ import { User, UserRole, UserStatus } from '../users/entities/user.entity';
 import { JobPosting } from '../jobs/entities/job-posting.entity';
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { MailService } from '../mail/mail.service';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 
 export interface CandidateProfileDto {
   id: string;
@@ -111,7 +112,19 @@ export class CandidatesService {
     @InjectRepository(Tenant)
     private readonly tenantRepo: Repository<Tenant>,
     private readonly mailService: MailService,
+    private readonly subscriptionsService: SubscriptionsService,
   ) {}
+
+  private async resolveUserFromAuthHeader(authHeader?: string): Promise<User | null> {
+    if (!authHeader) return null;
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!token) return null;
+    const uuidMatch = token.match(/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/);
+    if (uuidMatch && uuidMatch[1]) {
+      return await this.userRepo.findOne({ where: { id: uuidMatch[1] } });
+    }
+    return null;
+  }
 
   async findAll(params?: {
     skill?: string;
@@ -582,6 +595,7 @@ export class CandidatesService {
    */
   async inviteCandidate(
     dto: {
+      tenantId?: string;
       candidateId?: string;
       candidateIds?: string[];
       candidateEmail?: string;
@@ -597,12 +611,14 @@ export class CandidatesService {
       bcc?: string | string[];
     },
     currentUser?: any,
+    authHeader?: string,
   ): Promise<{
     success: boolean;
     message: string;
     sentCount: number;
     failedCount: number;
     recipients: Array<{ email: string; name: string }>;
+    inviteQuota?: { used: number; limit: number; remaining: number };
   }> {
     interface Target {
       email: string;
@@ -679,6 +695,7 @@ export class CandidatesService {
     let resolvedLocation = dto.location || '';
     let resolvedSalary = dto.salary || '';
     let resolvedJobUrl = 'https://jobs.camzytech.com/jobs';
+    let jobTenantId: string | undefined;
 
     if (dto.jobId) {
       try {
@@ -687,6 +704,7 @@ export class CandidatesService {
           relations: { tenant: true },
         });
         if (job) {
+          jobTenantId = job.tenantId || undefined;
           resolvedJobTitle = dto.jobTitle || job.title;
           resolvedCompanyName = dto.companyName || job.tenant?.name || resolvedCompanyName;
           resolvedLocation = dto.location || job.locationCity || job.locationCountry || (job.isRemote ? 'Remote' : '');
@@ -700,10 +718,22 @@ export class CandidatesService {
       }
     }
 
+    const authUser = currentUser?.id ? currentUser : await this.resolveUserFromAuthHeader(authHeader);
+    const actingTenantId = dto.tenantId || authUser?.tenantId || jobTenantId;
+    const targets = Array.from(targetsMap.values());
+
+    // Enforce monthly Candidate Email Invite quota on subscription plan
+    const quotaCheck = await this.subscriptionsService.checkCandidateInviteQuota(actingTenantId, targets.length);
+    if (!quotaCheck.allowed) {
+      throw new ForbiddenException(
+        `Candidate email invite quota exceeded (Used ${quotaCheck.used}/${quotaCheck.limit}, Remaining ${quotaCheck.remaining}, Requested ${targets.length}). Please upgrade your subscription plan or purchase an invite add-on pack.`,
+      );
+    }
+
     // Fallback company name from authenticated user tenant
-    if (!resolvedCompanyName && currentUser?.tenantId) {
+    if (!resolvedCompanyName && quotaCheck.tenantId) {
       try {
-        const t = await this.tenantRepo.findOne({ where: { id: currentUser.tenantId } });
+        const t = await this.tenantRepo.findOne({ where: { id: quotaCheck.tenantId } });
         if (t?.name) resolvedCompanyName = t.name;
       } catch (err) {
         // ignore
@@ -713,8 +743,8 @@ export class CandidatesService {
       resolvedCompanyName = 'Camzy Infotech Talent Team';
     }
 
-    const recruiterName = currentUser
-      ? `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() || 'Hiring Recruiter'
+    const recruiterName = authUser
+      ? `${authUser.firstName || ''} ${authUser.lastName || ''}`.trim() || 'Hiring Recruiter'
       : 'Hiring Team';
 
     const defaultMsg =
@@ -723,7 +753,6 @@ export class CandidatesService {
 
     let sentCount = 0;
     let failedCount = 0;
-    const targets = Array.from(targetsMap.values());
 
     for (const target of targets) {
       try {
@@ -748,12 +777,19 @@ export class CandidatesService {
       }
     }
 
+    const updatedQuota = await this.subscriptionsService.recordCandidateInvitesUsed(quotaCheck.tenantId, sentCount);
+
     return {
       success: sentCount > 0,
       message: `Invitation successfully sent to ${sentCount} candidate(s)${failedCount > 0 ? ` (${failedCount} failed)` : ''}!`,
       sentCount,
       failedCount,
       recipients: targets,
+      inviteQuota: {
+        used: updatedQuota.used,
+        limit: updatedQuota.limit,
+        remaining: updatedQuota.remaining,
+      },
     };
   }
 }

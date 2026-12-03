@@ -107,6 +107,7 @@ export declare class JobPortalSdk {
     }>;
     getSavedJobs(candidateId: string): Promise<any[]>;
     inviteCandidate(data: {
+        tenantId?: string;
         candidateId?: string;
         candidateIds?: string[];
         candidateEmail?: string;
@@ -126,6 +127,11 @@ export declare class JobPortalSdk {
         sentCount: number;
         failedCount: number;
         recipients?: any[];
+        inviteQuota?: {
+            used: number;
+            limit: number;
+            remaining: number;
+        };
     }>;
     getActiveTheme(): Promise<ThemeConfig>;
     updateActiveTheme(themeData: Partial<ThemeConfig>): Promise<ThemeConfig>;
@@ -170,7 +176,7 @@ export declare class JobPortalSdk {
         tenantId?: string;
         planCodeOrId?: string;
         billingCycle?: 'monthly' | 'yearly';
-        topupType?: 'RESUME_50' | 'RESUME_150' | 'JOBS_5' | 'SEATS_2';
+        topupType?: string;
     }): Promise<{
         orderId: string;
         amount: number;

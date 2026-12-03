@@ -63,6 +63,10 @@ __decorate([
     __metadata("design:type", Number)
 ], SubscriptionPlan.prototype, "maxTeamSeats", void 0);
 __decorate([
+    (0, typeorm_1.Column)({ type: 'int', default: 0 }),
+    __metadata("design:type", Number)
+], SubscriptionPlan.prototype, "maxCandidateInvites", void 0);
+__decorate([
     (0, typeorm_1.Column)({ default: true }),
     __metadata("design:type", Boolean)
 ], SubscriptionPlan.prototype, "isActive", void 0);

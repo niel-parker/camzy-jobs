@@ -58,6 +58,7 @@ export class BillingTransaction {
     activeJobs?: number;
     resumeDownloads?: number;
     teamSeats?: number;
+    candidateInvites?: number;
   };
 
   @Column({ type: 'timestamp', nullable: true })

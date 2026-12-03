@@ -17,6 +17,7 @@ interface TenantItem {
   maxActiveJobs: number;
   maxResumeDownloads: number;
   maxTeamSeats: number;
+  maxCandidateInvites?: number;
   activeJobsCount: number;
   createdAt: string;
 }
@@ -292,7 +293,7 @@ export default function SuperAdminTenantsPage() {
                           {tenant.activeJobsCount} / {tenant.maxActiveJobs} Active Jobs
                         </div>
                         <div>
-                          {tenant.maxResumeDownloads} Resumes • {tenant.maxTeamSeats} Team Seats
+                          {tenant.maxResumeDownloads} Resumes • {tenant.maxCandidateInvites ?? 0} Invites • {tenant.maxTeamSeats} Seats
                         </div>
                       </td>
 

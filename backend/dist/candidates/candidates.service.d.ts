@@ -4,6 +4,7 @@ import { User } from '../users/entities/user.entity';
 import { JobPosting } from '../jobs/entities/job-posting.entity';
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { MailService } from '../mail/mail.service';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 export interface CandidateProfileDto {
     id: string;
     userId: string;
@@ -101,7 +102,9 @@ export declare class CandidatesService {
     private readonly jobRepo;
     private readonly tenantRepo;
     private readonly mailService;
-    constructor(candidateRepo: Repository<Candidate>, userRepo: Repository<User>, jobRepo: Repository<JobPosting>, tenantRepo: Repository<Tenant>, mailService: MailService);
+    private readonly subscriptionsService;
+    constructor(candidateRepo: Repository<Candidate>, userRepo: Repository<User>, jobRepo: Repository<JobPosting>, tenantRepo: Repository<Tenant>, mailService: MailService, subscriptionsService: SubscriptionsService);
+    private resolveUserFromAuthHeader;
     findAll(params?: {
         skill?: string;
         query?: string;
@@ -136,6 +139,7 @@ export declare class CandidatesService {
     getSavedJobs(candidateOrUserId: string): Promise<any[]>;
     private mapToDto;
     inviteCandidate(dto: {
+        tenantId?: string;
         candidateId?: string;
         candidateIds?: string[];
         candidateEmail?: string;
@@ -149,7 +153,7 @@ export declare class CandidatesService {
         subject?: string;
         cc?: string | string[];
         bcc?: string | string[];
-    }, currentUser?: any): Promise<{
+    }, currentUser?: any, authHeader?: string): Promise<{
         success: boolean;
         message: string;
         sentCount: number;
@@ -158,5 +162,10 @@ export declare class CandidatesService {
             email: string;
             name: string;
         }>;
+        inviteQuota?: {
+            used: number;
+            limit: number;
+            remaining: number;
+        };
     }>;
 }

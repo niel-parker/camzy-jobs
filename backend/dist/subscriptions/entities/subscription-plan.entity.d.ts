@@ -16,6 +16,7 @@ export declare class SubscriptionPlan {
     maxResumeDownloads: number;
     maxFeaturedJobs: number;
     maxTeamSeats: number;
+    maxCandidateInvites: number;
     isActive: boolean;
     features: string[];
     subscriptions: TenantSubscription[];

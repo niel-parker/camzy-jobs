@@ -78,6 +78,7 @@ export class SeedService implements OnModuleInit {
           maxActiveJobs: 2,
           maxResumeDownloads: 0,
           maxTeamSeats: 1,
+          maxCandidateInvites: 5,
           isActive: true,
         }),
       );
@@ -91,6 +92,7 @@ export class SeedService implements OnModuleInit {
           maxActiveJobs: 5,
           maxResumeDownloads: 50,
           maxTeamSeats: 3,
+          maxCandidateInvites: 100,
           isActive: true,
         }),
       );
@@ -104,6 +106,7 @@ export class SeedService implements OnModuleInit {
           maxActiveJobs: 15,
           maxResumeDownloads: 150,
           maxTeamSeats: 5,
+          maxCandidateInvites: 300,
           isActive: true,
         }),
       );
@@ -117,6 +120,7 @@ export class SeedService implements OnModuleInit {
           maxActiveJobs: 50,
           maxResumeDownloads: 500,
           maxTeamSeats: 15,
+          maxCandidateInvites: 1000,
           isActive: true,
         }),
       );
@@ -125,6 +129,21 @@ export class SeedService implements OnModuleInit {
       growthPlan = await this.planRepo.findOne({ where: { code: PlanCode.GROWTH } });
       proPlan = await this.planRepo.findOne({ where: { code: PlanCode.PRO } });
       enterprisePlan = await this.planRepo.findOne({ where: { code: PlanCode.ENTERPRISE } });
+
+      // One-time initialization for existing installations adding maxCandidateInvites
+      const allPlans = await this.planRepo.find();
+      const anyConfigured = allPlans.some((p) => Number(p.maxCandidateInvites || 0) > 0);
+      if (!anyConfigured && allPlans.length > 0) {
+        for (const p of allPlans) {
+          if (p.planType === 'ADDON') continue;
+          const code = (p.code || '').toUpperCase().trim();
+          if (code === 'ENTERPRISE') p.maxCandidateInvites = 1000;
+          else if (code === 'PRO' || code === 'PROFESSIONAL') p.maxCandidateInvites = 300;
+          else if (code === 'GROWTH') p.maxCandidateInvites = 100;
+          else p.maxCandidateInvites = 10;
+          await this.planRepo.save(p);
+        }
+      }
     }
 
     // 2. Seed Tenants (Companies)

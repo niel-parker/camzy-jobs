@@ -281,7 +281,7 @@ export class CandidatesController {
   @Post('invite')
   @ApiOperation({ summary: 'Employer / Recruiter: Send job opportunity invitation email to candidate(s)' })
   async inviteCandidates(@Body() body: any, @Req() req: any) {
-    return await this.candidatesService.inviteCandidate(body, req.user);
+    return await this.candidatesService.inviteCandidate(body, req.user, req?.headers?.authorization);
   }
 
   @Post(':id/invite')
@@ -291,6 +291,6 @@ export class CandidatesController {
     @Body() body: any,
     @Req() req: any,
   ) {
-    return await this.candidatesService.inviteCandidate({ ...body, candidateId: id }, req.user);
+    return await this.candidatesService.inviteCandidate({ ...body, candidateId: id }, req.user, req?.headers?.authorization);
   }
 }

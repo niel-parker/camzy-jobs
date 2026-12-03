@@ -144,6 +144,7 @@ export class AdminController {
           maxActiveJobs: sub?.plan?.maxActiveJobs || 15,
           maxResumeDownloads: sub?.plan?.maxResumeDownloads || 150,
           maxTeamSeats: sub?.plan?.maxTeamSeats || 5,
+          maxCandidateInvites: sub?.plan?.maxCandidateInvites || 0,
           activeJobsCount,
           createdAt: tenant.createdAt ? tenant.createdAt.toISOString() : new Date().toISOString(),
         };
@@ -193,6 +194,7 @@ export class AdminController {
       maxActiveJobs: plan.maxActiveJobs,
       maxResumeDownloads: plan.maxResumeDownloads,
       maxTeamSeats: plan.maxTeamSeats,
+      maxCandidateInvites: plan.maxCandidateInvites || 0,
     };
   }
 
@@ -1085,6 +1087,8 @@ export class AdminController {
           activeJobs: activeJobsCount,
           resumeDownloadsUsed: sub?.resumeDownloadsUsed || 0,
           resumeDownloadsLimit: sub?.plan?.maxResumeDownloads || 0,
+          candidateInvitesUsed: sub?.candidateInvitesUsed || 0,
+          candidateInvitesLimit: sub?.plan?.maxCandidateInvites || 0,
           createdAt: t.createdAt,
         };
       }),
@@ -1960,6 +1964,9 @@ export class AdminController {
         if (body.maxTeamSeats !== undefined || body.maxRecruiterSeats !== undefined) {
           existing.maxTeamSeats = Number(body.maxTeamSeats ?? body.maxRecruiterSeats);
         }
+        if (body.maxCandidateInvites !== undefined) {
+          existing.maxCandidateInvites = Number(body.maxCandidateInvites);
+        }
         if (body.isActive !== undefined) existing.isActive = Boolean(body.isActive);
         if (body.features !== undefined) existing.features = body.features;
         return await this.planRepo.save(existing);
@@ -1981,6 +1988,9 @@ export class AdminController {
       if (body.maxTeamSeats !== undefined || body.maxRecruiterSeats !== undefined) {
         byCode.maxTeamSeats = Number(body.maxTeamSeats ?? body.maxRecruiterSeats);
       }
+      if (body.maxCandidateInvites !== undefined) {
+        byCode.maxCandidateInvites = Number(body.maxCandidateInvites);
+      }
       if (body.isActive !== undefined) byCode.isActive = Boolean(body.isActive);
       if (body.features !== undefined) byCode.features = body.features;
       return await this.planRepo.save(byCode);
@@ -1995,6 +2005,7 @@ export class AdminController {
       maxActiveJobs: Number(body.maxActiveJobs ?? (targetType === 'ADDON' ? 0 : 5)),
       maxResumeDownloads: Number(body.maxResumeDownloads ?? (targetType === 'ADDON' ? 0 : 50)),
       maxTeamSeats: Number(body.maxTeamSeats ?? body.maxRecruiterSeats ?? (targetType === 'ADDON' ? 0 : 3)),
+      maxCandidateInvites: Number(body.maxCandidateInvites ?? (targetType === 'ADDON' ? 0 : 50)),
       isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
       features: body.features || (targetType === 'ADDON' ? ['Instant Quota Credit', 'Valid for Active Billing Cycle'] : ['Active Job Postings', 'Standard ATS', 'Candidate Search']),
     });
@@ -2016,6 +2027,9 @@ export class AdminController {
     if (body.maxResumeDownloads !== undefined) plan.maxResumeDownloads = Number(body.maxResumeDownloads);
     if (body.maxTeamSeats !== undefined || body.maxRecruiterSeats !== undefined) {
       plan.maxTeamSeats = Number(body.maxTeamSeats ?? body.maxRecruiterSeats);
+    }
+    if (body.maxCandidateInvites !== undefined) {
+      plan.maxCandidateInvites = Number(body.maxCandidateInvites);
     }
     if (body.isActive !== undefined) plan.isActive = Boolean(body.isActive);
     if (body.features !== undefined) plan.features = body.features;

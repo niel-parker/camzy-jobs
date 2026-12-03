@@ -321,6 +321,7 @@ export class JobPortalSdk {
   }
 
   async inviteCandidate(data: {
+    tenantId?: string;
     candidateId?: string;
     candidateIds?: string[];
     candidateEmail?: string;
@@ -334,7 +335,14 @@ export class JobPortalSdk {
     subject?: string;
     cc?: string | string[];
     bcc?: string | string[];
-  }): Promise<{ success: boolean; message: string; sentCount: number; failedCount: number; recipients?: any[] }> {
+  }): Promise<{
+    success: boolean;
+    message: string;
+    sentCount: number;
+    failedCount: number;
+    recipients?: any[];
+    inviteQuota?: { used: number; limit: number; remaining: number };
+  }> {
     return this.request('/candidates/invite', {
       method: 'POST',
       body: JSON.stringify(data),
@@ -486,7 +494,7 @@ export class JobPortalSdk {
     tenantId?: string;
     planCodeOrId?: string;
     billingCycle?: 'monthly' | 'yearly';
-    topupType?: 'RESUME_50' | 'RESUME_150' | 'JOBS_5' | 'SEATS_2';
+    topupType?: string;
   }): Promise<{
     orderId: string;
     amount: number;
