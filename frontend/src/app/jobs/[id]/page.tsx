@@ -41,7 +41,10 @@ export default function JobDetailPage() {
     skills?: string[];
     resumeUrl?: string;
     experienceYears?: number;
+    currentSalary?: number;
     expectedSalary?: number;
+    noticePeriod?: string;
+    preferredLocations?: string[];
   } | null>(null);
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
 
@@ -53,12 +56,20 @@ export default function JobDetailPage() {
 
   // Application Questionnaire State
   const [noticePeriod, setNoticePeriod] = useState('Immediate / 15 Days');
-  const [currentCtc, setCurrentCtc] = useState('120000');
-  const [expectedCtc, setExpectedCtc] = useState('150000');
-  const [currentLocation, setCurrentLocation] = useState('New York, NY');
+  const [currentCtc, setCurrentCtc] = useState('');
+  const [expectedCtc, setExpectedCtc] = useState('');
+  const [currentLocation, setCurrentLocation] = useState('');
   const [willingToRelocate, setWillingToRelocate] = useState(true);
   const [coverLetter, setCoverLetter] = useState('');
   const [customAnswers, setCustomAnswers] = useState<Record<string, string>>({});
+
+  const formatSalaryHint = (raw: string) => {
+    const num = Number(String(raw).replace(/[^0-9.]/g, ''));
+    if (!raw || isNaN(num) || num <= 0) return null;
+    if (num < 100) return `${num} LPA`;
+    const lpa = num / 100000;
+    return `₹${num.toLocaleString('en-IN')} (${lpa.toFixed(2).replace(/\.00$/, '')} LPA)`;
+  };
 
   useEffect(() => {
     async function loadJob() {
@@ -144,6 +155,21 @@ export default function JobDetailPage() {
           }
           setInlineHeadline(profile.headline || `${user.firstName} ${user.lastName} - Professional Candidate`);
           setInlineSkills(Array.isArray(profile.skills) ? profile.skills.join(', ') : profile.skills || '');
+
+          if (profile.currentSalary != null && Number(profile.currentSalary) > 0) {
+            setCurrentCtc(String(profile.currentSalary));
+          } else {
+            setCurrentCtc('');
+          }
+          if (profile.expectedSalary != null && Number(profile.expectedSalary) > 0) {
+            setExpectedCtc(String(profile.expectedSalary));
+          }
+          if (profile.noticePeriod) {
+            setNoticePeriod(profile.noticePeriod);
+          }
+          if (Array.isArray(profile.preferredLocations) && profile.preferredLocations.length > 0) {
+            setCurrentLocation(profile.preferredLocations[0]);
+          }
         }
       } catch (err) {
         console.log('Candidate profile not found or endpoint empty:', err);
@@ -263,17 +289,39 @@ export default function JobDetailPage() {
       return;
     }
 
+    if (!expectedCtc.trim()) {
+      setApplyError('Please enter your Expected Annual CTC before submitting.');
+      return;
+    }
+
+    const recruiterQuestions = Array.isArray(job.screeningQuestions) ? job.screeningQuestions : [];
+    for (const q of recruiterQuestions) {
+      const val = (customAnswers[q.id] || '').trim();
+      if (q.isRequired && !val) {
+        setApplyError(`Please answer the required question: "${q.questionText}"`);
+        return;
+      }
+    }
+
     setIsSubmitting(true);
     setApplyError(null);
 
     try {
+      const readableScreeningAnswers: Record<string, string> = {};
+      for (const q of recruiterQuestions) {
+        const val = (customAnswers[q.id] || '').trim();
+        if (val) {
+          readableScreeningAnswers[q.questionText] = val;
+        }
+      }
+
       const answersJson = {
         noticePeriod,
-        currentCtc,
-        expectedCtc,
-        currentLocation,
-        willingToRelocate,
-        ...customAnswers,
+        currentCtc: currentCtc.trim() || 'Not specified',
+        expectedCtc: expectedCtc.trim(),
+        currentLocation: currentLocation.trim() || 'Not specified',
+        willingToRelocate: willingToRelocate ? 'Yes' : 'No',
+        ...readableScreeningAnswers,
       };
 
       await sdk.request('/applications', {
@@ -473,6 +521,13 @@ export default function JobDetailPage() {
           </div>
         </div>
 
+        {applyError && !isModalOpen && (
+          <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{applyError}</span>
+          </div>
+        )}
+
         {/* Key Job Details Pill Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 text-xs">
           <div>
@@ -608,6 +663,13 @@ export default function JobDetailPage() {
 
                 {/* Candidate Profile Score & Completeness Card */}
                 <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+                  {applyError && (
+                    <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>{applyError}</span>
+                    </div>
+                  )}
+
                   <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border theme-border space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-3">
@@ -635,15 +697,94 @@ export default function JobDetailPage() {
                         style={{ width: `${profileScore}%` }}
                       />
                     </div>
+
+                    {resumeFileName ? (
+                      <div className="flex items-center justify-between text-[11px] pt-1">
+                        <span className="theme-muted flex items-center gap-1.5">
+                          <FileText className="w-3.5 h-3.5 text-emerald-500" />
+                          Attached Resume: <strong className="theme-text">{resumeFileName}</strong>
+                        </span>
+                        <Link href="/candidate/profile" className="text-indigo-600 dark:text-indigo-400 font-bold hover:underline">
+                          Update Profile
+                        </Link>
+                      </div>
+                    ) : (
+                      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2 text-xs">
+                        <p className="font-bold text-amber-700 dark:text-amber-300">
+                          Complete headline, skills &amp; attach resume to apply:
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            placeholder="Headline (e.g. Senior Java Developer)"
+                            value={inlineHeadline}
+                            onChange={(e) => setInlineHeadline(e.target.value)}
+                            className="px-3 py-2 rounded-lg theme-surface border theme-border text-xs theme-text"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Skills (comma-separated)"
+                            value={inlineSkills}
+                            onChange={(e) => setInlineSkills(e.target.value)}
+                            className="px-3 py-2 rounded-lg theme-surface border theme-border text-xs theme-text"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleSaveInlineProfile}
+                          disabled={isSavingInlineProfile}
+                          className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer"
+                        >
+                          {isSavingInlineProfile ? 'Saving...' : 'Save Quick Profile & Attach Resume'}
+                        </button>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Screening Questionnaire Grid */}
+                  {/* Compensation & Availability Questionnaire */}
                   <div className="space-y-4 pt-1">
                     <h4 className="text-xs font-black theme-text uppercase tracking-wider flex items-center gap-1.5">
-                      <Clock className="w-4 h-4 text-indigo-500" /> Recruiter Screening Questions
+                      <Clock className="w-4 h-4 text-indigo-500" /> Compensation &amp; Availability Details
                     </h4>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                      <div>
+                        <label className="block font-bold theme-text mb-1">
+                          Current Annual CTC (₹ / INR or LPA)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. 350000 or 3.5 LPA"
+                          value={currentCtc}
+                          onChange={(e) => setCurrentCtc(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl theme-surface border theme-border theme-text focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                        {formatSalaryHint(currentCtc) && (
+                          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1 block">
+                            From your profile / entered: {formatSalaryHint(currentCtc)}
+                          </span>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block font-bold theme-text mb-1">
+                          Expected Annual CTC (₹ / INR or LPA) <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Enter your expected CTC (e.g. 600000 or 6 LPA)"
+                          value={expectedCtc}
+                          onChange={(e) => setExpectedCtc(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl theme-surface border theme-border theme-text focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                        {formatSalaryHint(expectedCtc) && (
+                          <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold mt-1 block">
+                            Expected: {formatSalaryHint(expectedCtc)}
+                          </span>
+                        )}
+                      </div>
+
                       <div>
                         <label className="block font-bold theme-text mb-1">Notice Period / Availability</label>
                         <select
@@ -652,22 +793,112 @@ export default function JobDetailPage() {
                           className="w-full px-3 py-2 rounded-xl theme-surface border theme-border theme-text focus:ring-2 focus:ring-indigo-500 focus:outline-none font-bold"
                         >
                           <option value="Immediate / 15 Days">Immediate / 15 Days</option>
+                          <option value="15 Days">15 Days</option>
                           <option value="30 Days">30 Days</option>
                           <option value="60 Days">60 Days</option>
                           <option value="90 Days">90 Days</option>
+                          <option value="Currently Serving Notice">Currently Serving Notice</option>
                         </select>
                       </div>
 
                       <div>
-                        <label className="block font-bold theme-text mb-1">Current Annual CTC (₹ / INR)</label>
+                        <label className="block font-bold theme-text mb-1">Current City / Location</label>
                         <input
                           type="text"
-                          value={currentCtc}
-                          onChange={(e) => setCurrentCtc(e.target.value)}
+                          placeholder="e.g. Bengaluru, India"
+                          value={currentLocation}
+                          onChange={(e) => setCurrentLocation(e.target.value)}
                           className="w-full px-3 py-2 rounded-xl theme-surface border theme-border theme-text focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                         />
                       </div>
                     </div>
+
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold theme-text cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={willingToRelocate}
+                        onChange={(e) => setWillingToRelocate(e.target.checked)}
+                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      Willing to relocate for this role
+                    </label>
+                  </div>
+
+                  {/* Recruiter Added Custom Screening Questions */}
+                  {Array.isArray(job.screeningQuestions) && job.screeningQuestions.length > 0 && (
+                    <div className="space-y-3 pt-3 border-t theme-border">
+                      <h4 className="text-xs font-black theme-text uppercase tracking-wider flex items-center gap-1.5">
+                        <AlertCircle className="w-4 h-4 text-indigo-500" /> Recruiter Screening Questions ({job.screeningQuestions.length})
+                      </h4>
+
+                      <div className="space-y-3 text-xs">
+                        {job.screeningQuestions.map((q, qIdx) => {
+                          const answerVal = customAnswers[q.id] || '';
+                          return (
+                            <div key={q.id || qIdx} className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border theme-border space-y-2">
+                              <label className="block font-bold theme-text">
+                                {qIdx + 1}. {q.questionText}
+                                {q.isRequired && <span className="text-rose-500 ml-1">*</span>}
+                              </label>
+
+                              {q.questionType === 'YES_NO' ? (
+                                <div className="flex items-center gap-3">
+                                  {['Yes', 'No'].map((opt) => (
+                                    <button
+                                      key={opt}
+                                      type="button"
+                                      onClick={() => setCustomAnswers((prev) => ({ ...prev, [q.id]: opt }))}
+                                      className={`px-4 py-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer ${
+                                        answerVal === opt
+                                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                                          : 'theme-surface theme-border theme-text hover:bg-slate-100 dark:hover:bg-slate-800'
+                                      }`}
+                                    >
+                                      {opt}
+                                    </button>
+                                  ))}
+                                </div>
+                              ) : q.questionType === 'CHOICE' && Array.isArray(q.options) && q.options.length > 0 ? (
+                                <select
+                                  required={Boolean(q.isRequired)}
+                                  value={answerVal}
+                                  onChange={(e) => setCustomAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                                  className="w-full px-3 py-2 rounded-xl theme-surface border theme-border theme-text focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                >
+                                  <option value="">Select an option...</option>
+                                  {q.options.map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <input
+                                  type="text"
+                                  required={Boolean(q.isRequired)}
+                                  placeholder="Enter your answer..."
+                                  value={answerVal}
+                                  onChange={(e) => setCustomAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                                  className="w-full px-3 py-2 rounded-xl theme-surface border theme-border theme-text focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Cover Letter */}
+                  <div className="space-y-1.5 pt-2 border-t theme-border text-xs">
+                    <label className="block font-bold theme-text">Cover Note / Additional Details (Optional)</label>
+                    <textarea
+                      rows={2}
+                      placeholder="Briefly highlight relevant projects or why you're a great fit..."
+                      value={coverLetter}
+                      onChange={(e) => setCoverLetter(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl theme-surface border theme-border theme-text focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    />
                   </div>
                 </div>
 

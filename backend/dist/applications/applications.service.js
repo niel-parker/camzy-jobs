@@ -159,6 +159,13 @@ let ApplicationsService = class ApplicationsService {
             rating: 0,
         });
         const saved = await this.appRepo.save(newApp);
+        await this.jobRepo
+            .createQueryBuilder()
+            .update(job_posting_entity_1.JobPosting)
+            .set({ applicationsCount: () => 'applicationsCount + 1' })
+            .where('id = :jobId', { jobId: job.id })
+            .execute()
+            .catch(() => { });
         const fullApp = await this.appRepo.findOne({
             where: { id: saved.id },
             relations: { job: { tenant: true }, candidate: { user: true } },
@@ -218,6 +225,7 @@ let ApplicationsService = class ApplicationsService {
             candidateHeadline: app.candidate?.headline || 'Candidate',
             coverLetter: app.coverLetter || '',
             resumeUrlSnapshot: app.resumeUrlSnapshot || '',
+            answersJson: app.answersJson || {},
             stage: app.stage || job_application_entity_1.ApplicationStage.APPLIED,
             rating: app.rating || 0,
             createdAt: app.createdAt ? app.createdAt.toISOString() : new Date().toISOString(),

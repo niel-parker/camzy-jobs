@@ -20,6 +20,7 @@ export interface ApplicationDto {
     candidateHeadline: string;
     coverLetter?: string;
     resumeUrlSnapshot: string;
+    answersJson?: Record<string, any>;
     stage: ApplicationStage;
     rating: number;
     createdAt: string;
