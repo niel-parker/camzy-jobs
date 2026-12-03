@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SubscriptionPlan, PlanCode } from './entities/subscription-plan.entity';
@@ -7,6 +7,62 @@ import { BillingTransaction, TransactionType, TransactionStatus } from './entiti
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { JobPosting, JobStatus } from '../jobs/entities/job-posting.entity';
 import { User } from '../users/entities/user.entity';
+import { isTrialOrFreePlan, resolveDefaultTrialPlan } from './subscription-helpers';
+
+export interface AddonPackDefinition {
+  id: string;
+  code: string;
+  name: string;
+  priceMonthly: number;
+  maxActiveJobs: number;
+  maxResumeDownloads: number;
+  maxTeamSeats: number;
+  features: string[];
+  planType: 'ADDON';
+}
+
+export const DEFAULT_ADDON_PACKS: Omit<AddonPackDefinition, 'id'>[] = [
+  {
+    code: 'RESUME_50',
+    name: '+50 Resume Downloads',
+    priceMonthly: 29,
+    maxActiveJobs: 0,
+    maxResumeDownloads: 50,
+    maxTeamSeats: 0,
+    features: ['+50 Candidate Resume Downloads', 'Instant Quota Credit'],
+    planType: 'ADDON',
+  },
+  {
+    code: 'RESUME_150',
+    name: '+150 Resume Downloads',
+    priceMonthly: 69,
+    maxActiveJobs: 0,
+    maxResumeDownloads: 150,
+    maxTeamSeats: 0,
+    features: ['+150 Candidate Resume Downloads', 'Save 20% Bulk Pack'],
+    planType: 'ADDON',
+  },
+  {
+    code: 'JOBS_5',
+    name: '+5 Job Posting Slots',
+    priceMonthly: 49,
+    maxActiveJobs: 5,
+    maxResumeDownloads: 0,
+    maxTeamSeats: 0,
+    features: ['+5 Active Job Postings', 'Valid for Active Billing Cycle'],
+    planType: 'ADDON',
+  },
+  {
+    code: 'SEATS_2',
+    name: '+2 Team Seats Add-on',
+    priceMonthly: 39,
+    maxActiveJobs: 0,
+    maxResumeDownloads: 0,
+    maxTeamSeats: 2,
+    features: ['+2 Recruiter Team Seats', 'Role-Based Team Access'],
+    planType: 'ADDON',
+  },
+];
 
 @Injectable()
 export class SubscriptionsService {
@@ -26,10 +82,73 @@ export class SubscriptionsService {
   ) {}
 
   async findAllPlans(): Promise<SubscriptionPlan[]> {
-    return await this.planRepo.find({
+    const all = await this.planRepo.find({
       where: { isActive: true },
       order: { priceMonthly: 'ASC' },
     });
+    return all.filter((p) => (p.planType || 'PLAN') !== 'ADDON');
+  }
+
+  async findAllAddons(): Promise<SubscriptionPlan[]> {
+    const all = await this.planRepo.find({
+      where: { isActive: true },
+      order: { priceMonthly: 'ASC' },
+    });
+    const addons = all.filter((p) => p.planType === 'ADDON');
+    if (addons.length > 0) return addons;
+
+    // Seed default add-on packs once if none exist yet so Super Admin can edit/delete them immediately
+    const created: SubscriptionPlan[] = [];
+    for (const def of DEFAULT_ADDON_PACKS) {
+      const existingByCode = await this.planRepo.findOne({ where: { code: def.code } });
+      if (!existingByCode) {
+        const entity = this.planRepo.create({
+          name: def.name,
+          code: def.code,
+          planType: 'ADDON',
+          priceMonthly: def.priceMonthly,
+          priceYearly: def.priceMonthly,
+          maxActiveJobs: def.maxActiveJobs,
+          maxResumeDownloads: def.maxResumeDownloads,
+          maxTeamSeats: def.maxTeamSeats,
+          maxFeaturedJobs: 0,
+          isActive: true,
+          features: def.features,
+        });
+        created.push(await this.planRepo.save(entity));
+      } else {
+        existingByCode.planType = 'ADDON';
+        created.push(await this.planRepo.save(existingByCode));
+      }
+    }
+    return created;
+  }
+
+  async resolveAddonPack(addonIdentifier: string): Promise<AddonPackDefinition> {
+    const clean = (addonIdentifier || '').trim();
+    const addons = await this.findAllAddons();
+    const match = addons.find(
+      (a) => a.id === clean || (a.code || '').toUpperCase() === clean.toUpperCase(),
+    );
+    if (match) {
+      return {
+        id: match.id,
+        code: match.code,
+        name: match.name,
+        priceMonthly: Number(match.priceMonthly),
+        maxActiveJobs: Number(match.maxActiveJobs || 0),
+        maxResumeDownloads: Number(match.maxResumeDownloads || 0),
+        maxTeamSeats: Number(match.maxTeamSeats || 0),
+        features: match.features || [],
+        planType: 'ADDON',
+      };
+    }
+
+    const fallback = DEFAULT_ADDON_PACKS.find((d) => d.code === clean.toUpperCase());
+    if (fallback) {
+      return { id: fallback.code, ...fallback };
+    }
+    throw new BadRequestException(`Invalid add-on package: ${addonIdentifier}`);
   }
 
   // Resolve target tenant ID with fallback to TechCorp if not provided or slug used
@@ -69,8 +188,7 @@ export class SubscriptionsService {
         where: [{ id: sub.planId }, { code: sub.planId }],
       });
       if (!resolvedPlan) {
-        resolvedPlan = await this.planRepo.findOne({ where: { code: PlanCode.FREE } })
-          || await this.planRepo.findOne({ where: { code: PlanCode.PRO } });
+        resolvedPlan = await resolveDefaultTrialPlan(this.planRepo);
       }
       if (resolvedPlan) {
         sub.planId = resolvedPlan.id;
@@ -80,18 +198,17 @@ export class SubscriptionsService {
     }
 
     if (!sub) {
-      // Default to Starter / FREE plan if available, else first active plan
-      let plan = await this.planRepo.findOne({ where: { code: PlanCode.FREE } });
-      if (!plan) plan = await this.planRepo.findOne({ where: { code: PlanCode.PRO } });
-      if (!plan) plan = await this.planRepo.findOne({ where: { isActive: true }, order: { priceMonthly: 'ASC' } });
+      // Always default to Trial / Starter free plan (never Enterprise)
+      let plan = await resolveDefaultTrialPlan(this.planRepo);
       if (!plan) {
         plan = await this.planRepo.save({
-          name: 'Starter Company',
-          code: PlanCode.FREE,
+          name: 'Trial',
+          code: 'TRIAL',
+          planType: 'PLAN',
           priceMonthly: 0,
           priceYearly: 0,
           maxActiveJobs: 2,
-          maxResumeDownloads: 0,
+          maxResumeDownloads: 10,
           maxFeaturedJobs: 0,
           maxTeamSeats: 1,
           isActive: true,
@@ -108,6 +225,9 @@ export class SubscriptionsService {
         activeJobsUsed: 0,
         resumeDownloadsUsed: 0,
         featuredJobsUsed: 0,
+        extraActiveJobs: 0,
+        extraResumeDownloads: 0,
+        extraTeamSeats: 0,
         currentPeriodStart: now,
         currentPeriodEnd: monthLater,
       });
@@ -132,7 +252,8 @@ export class SubscriptionsService {
 
     // Check expiry
     const now = new Date();
-    const isExpired = sub.plan?.code !== 'FREE' && sub.currentPeriodEnd && new Date(sub.currentPeriodEnd) < now;
+    const isTrial = isTrialOrFreePlan(sub.plan);
+    const isExpired = !isTrial && sub.currentPeriodEnd && new Date(sub.currentPeriodEnd) < now;
     if (isExpired && sub.status !== SubscriptionStatus.EXPIRED) {
       sub.status = SubscriptionStatus.EXPIRED;
       await this.subRepo.save(sub);
@@ -142,14 +263,19 @@ export class SubscriptionsService {
       : 30;
 
     const plan = sub.plan;
+    const totalJobsLimit = (plan.maxActiveJobs || 0) + (sub.extraActiveJobs || 0);
+    const totalResumesLimit = (plan.maxResumeDownloads || 0) + (sub.extraResumeDownloads || 0);
+    const totalSeatsLimit = (plan.maxTeamSeats || 0) + (sub.extraTeamSeats || 0);
+
     return {
       id: sub.id,
       tenantId: tenant.id,
       tenantName: tenant.name,
       status: sub.status,
+      isTrial,
       isExpired: Boolean(isExpired),
       daysRemaining: Math.max(0, daysRemaining),
-      isNearExpiry: !isExpired && daysRemaining <= 5 && sub.plan?.code !== 'FREE',
+      isNearExpiry: !isExpired && daysRemaining <= 5 && !isTrial,
       currentPeriodStart: sub.currentPeriodStart,
       currentPeriodEnd: sub.currentPeriodEnd,
       plan: {
@@ -158,29 +284,29 @@ export class SubscriptionsService {
         code: plan.code,
         priceMonthly: Number(plan.priceMonthly),
         priceYearly: Number(plan.priceYearly),
-        maxActiveJobs: plan.maxActiveJobs,
-        maxResumeDownloads: plan.maxResumeDownloads,
-        maxTeamSeats: plan.maxTeamSeats,
+        maxActiveJobs: totalJobsLimit,
+        maxResumeDownloads: totalResumesLimit,
+        maxTeamSeats: totalSeatsLimit,
         features: plan.features,
       },
       quotas: {
         activeJobs: {
           used: liveActiveJobs,
-          limit: plan.maxActiveJobs,
-          remaining: Math.max(0, plan.maxActiveJobs - liveActiveJobs),
-          percentUsed: Math.min(100, Math.round((liveActiveJobs / (plan.maxActiveJobs || 1)) * 100)),
+          limit: totalJobsLimit,
+          remaining: Math.max(0, totalJobsLimit - liveActiveJobs),
+          percentUsed: totalJobsLimit > 0 ? Math.min(100, Math.round((liveActiveJobs / totalJobsLimit) * 100)) : 0,
         },
         resumeDownloads: {
           used: sub.resumeDownloadsUsed,
-          limit: plan.maxResumeDownloads,
-          remaining: Math.max(0, plan.maxResumeDownloads - sub.resumeDownloadsUsed),
-          percentUsed: Math.min(100, Math.round((sub.resumeDownloadsUsed / (plan.maxResumeDownloads || 1)) * 100)),
+          limit: totalResumesLimit,
+          remaining: Math.max(0, totalResumesLimit - sub.resumeDownloadsUsed),
+          percentUsed: totalResumesLimit > 0 ? Math.min(100, Math.round((sub.resumeDownloadsUsed / totalResumesLimit) * 100)) : 0,
         },
         teamSeats: {
           used: Math.max(1, liveTeamSeats),
-          limit: plan.maxTeamSeats,
-          remaining: Math.max(0, plan.maxTeamSeats - Math.max(1, liveTeamSeats)),
-          percentUsed: Math.min(100, Math.round((Math.max(1, liveTeamSeats) / (plan.maxTeamSeats || 1)) * 100)),
+          limit: totalSeatsLimit,
+          remaining: Math.max(0, totalSeatsLimit - Math.max(1, liveTeamSeats)),
+          percentUsed: totalSeatsLimit > 0 ? Math.min(100, Math.round((Math.max(1, liveTeamSeats) / totalSeatsLimit) * 100)) : 0,
         },
       },
     };
@@ -230,7 +356,7 @@ export class SubscriptionsService {
       });
     }
 
-    const limit = sub?.plan?.maxResumeDownloads || 150;
+    const limit = (sub?.plan?.maxResumeDownloads || 0) + (sub?.extraResumeDownloads || 0);
     const currentUsed = sub?.resumeDownloadsUsed || 0;
 
     if (currentUsed >= limit) {
@@ -276,8 +402,11 @@ export class SubscriptionsService {
       sub.status = SubscriptionStatus.ACTIVE;
       sub.currentPeriodStart = now;
       sub.currentPeriodEnd = periodEnd;
-      // Reset resume download quota usage for new plan period
+      // Reset resume download usage and add-on credits on plan cycle change
       sub.resumeDownloadsUsed = 0;
+      sub.extraActiveJobs = 0;
+      sub.extraResumeDownloads = 0;
+      sub.extraTeamSeats = 0;
       await this.subRepo.save(sub);
     } else {
       sub = await this.subRepo.save({
@@ -287,6 +416,9 @@ export class SubscriptionsService {
         activeJobsUsed: 0,
         resumeDownloadsUsed: 0,
         featuredJobsUsed: 0,
+        extraActiveJobs: 0,
+        extraResumeDownloads: 0,
+        extraTeamSeats: 0,
         currentPeriodStart: now,
         currentPeriodEnd: periodEnd,
       });
@@ -325,7 +457,7 @@ export class SubscriptionsService {
 
   async purchaseTopup(
     tenantIdOrSlug: string,
-    topupType: 'RESUME_50' | 'RESUME_150' | 'JOBS_5' | 'SEATS_2',
+    topupType: string,
     paymentMethod = 'Online Card (•••• 4242)',
   ) {
     const tenant = await this.resolveTenant(tenantIdOrSlug);
@@ -339,8 +471,7 @@ export class SubscriptionsService {
         where: [{ id: sub.planId }, { code: sub.planId }],
       });
       if (!resolvedPlan) {
-        resolvedPlan = await this.planRepo.findOne({ where: { code: PlanCode.FREE } })
-          || await this.planRepo.findOne({ where: { code: PlanCode.PRO } });
+        resolvedPlan = await resolveDefaultTrialPlan(this.planRepo);
       }
       if (resolvedPlan) {
         sub.planId = resolvedPlan.id;
@@ -357,44 +488,31 @@ export class SubscriptionsService {
       });
     }
 
-    let description = '';
-    let amount = 0;
-    let type = TransactionType.QUOTA_TOPUP;
-    let quotaDetails: any = {};
-
-    switch (topupType) {
-      case 'RESUME_50':
-        description = '+50 Candidate Resume Downloads Pack';
-        amount = 29.00;
-        quotaDetails = { resumeDownloads: 50 };
-        if (sub) {
-          sub.resumeDownloadsUsed = Math.max(0, sub.resumeDownloadsUsed - 50);
-          await this.subRepo.save(sub);
-        }
-        break;
-      case 'RESUME_150':
-        description = '+150 Candidate Resume Downloads Pack';
-        amount = 69.00;
-        quotaDetails = { resumeDownloads: 150 };
-        if (sub) {
-          sub.resumeDownloadsUsed = Math.max(0, sub.resumeDownloadsUsed - 150);
-          await this.subRepo.save(sub);
-        }
-        break;
-      case 'JOBS_5':
-        description = '+5 Active Job Posting Slots';
-        amount = 49.00;
-        quotaDetails = { activeJobs: 5 };
-        break;
-      case 'SEATS_2':
-        description = '+2 Team Recruiter Seats Add-on';
-        amount = 39.00;
-        type = TransactionType.SEAT_ADDON;
-        quotaDetails = { teamSeats: 2 };
-        break;
-      default:
-        throw new BadRequestException('Invalid quota top-up type');
+    // Strict business rule: Add-ons are NOT allowed with Trial / Free plans
+    if (!sub || isTrialOrFreePlan(sub.plan)) {
+      throw new ForbiddenException(
+        'Add-on packs are not available on the Trial plan. Please upgrade to a paid plan first.',
+      );
     }
+
+    const addon = await this.resolveAddonPack(topupType);
+    const amount = Number(addon.priceMonthly || 0);
+    const description = addon.name;
+    const type =
+      addon.maxTeamSeats > 0 && addon.maxActiveJobs === 0 && addon.maxResumeDownloads === 0
+        ? TransactionType.SEAT_ADDON
+        : TransactionType.QUOTA_TOPUP;
+
+    sub.extraActiveJobs = (sub.extraActiveJobs || 0) + (addon.maxActiveJobs || 0);
+    sub.extraResumeDownloads = (sub.extraResumeDownloads || 0) + (addon.maxResumeDownloads || 0);
+    sub.extraTeamSeats = (sub.extraTeamSeats || 0) + (addon.maxTeamSeats || 0);
+    await this.subRepo.save(sub);
+
+    const quotaDetails = {
+      activeJobs: addon.maxActiveJobs || 0,
+      resumeDownloads: addon.maxResumeDownloads || 0,
+      teamSeats: addon.maxTeamSeats || 0,
+    };
 
     const invoiceNum = `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
@@ -408,7 +526,7 @@ export class SubscriptionsService {
       type,
       status: TransactionStatus.PAID,
       paymentMethod: paymentMethod || 'Online Card (•••• 4242)',
-      planCode: sub?.plan?.code || 'PRO',
+      planCode: sub.plan?.code || addon.code,
       quotaDetails,
       periodStart: new Date(),
       periodEnd: new Date(Date.now() + 30 * 86400000),

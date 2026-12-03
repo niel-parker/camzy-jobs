@@ -43,6 +43,15 @@ export class TenantSubscription {
   @Column({ type: 'int', default: 0 })
   featuredJobsUsed: number;
 
+  @Column({ type: 'int', default: 0 })
+  extraActiveJobs: number;
+
+  @Column({ type: 'int', default: 0 })
+  extraResumeDownloads: number;
+
+  @Column({ type: 'int', default: 0 })
+  extraTeamSeats: number;
+
   @Column({ type: 'timestamp' })
   currentPeriodStart: Date;
 

@@ -11,6 +11,7 @@ import { Candidate } from '../candidates/entities/candidate.entity';
 import { JobApplication } from '../applications/entities/job-application.entity';
 import { TenantSubscription, SubscriptionStatus } from '../subscriptions/entities/tenant-subscription.entity';
 import { SubscriptionPlan, PlanCode } from '../subscriptions/entities/subscription-plan.entity';
+import { resolvePlanForRegistration } from '../subscriptions/subscription-helpers';
 import { User, UserRole, UserStatus } from '../users/entities/user.entity';
 import { BillingTransaction } from '../subscriptions/entities/billing-transaction.entity';
 import { Location } from './entities/location.entity';
@@ -1130,17 +1131,15 @@ export class AdminController {
           role: UserRole.COMPANY_ADMIN,
           tenantId: saved.id,
           status: UserStatus.ACTIVE,
+          isEmailVerified: true,
+          isPhoneVerified: true,
         });
         await this.userRepo.save(u);
       }
     }
 
-    // Assign Plan
-    const planCode = body.planCode === 'ENTERPRISE' ? PlanCode.ENTERPRISE : body.planCode === 'PRO' ? PlanCode.PRO : PlanCode.FREE;
-    let selectedPlan = await this.planRepo.findOne({ where: { code: planCode } });
-    if (!selectedPlan) {
-      selectedPlan = await this.planRepo.findOne({ where: { code: PlanCode.FREE } });
-    }
+    // Assign Plan (defaults cleanly to Trial/Starter plan if not specified)
+    const selectedPlan = await resolvePlanForRegistration(this.planRepo, body.planCode || 'TRIAL');
     if (selectedPlan) {
       const sub = this.subRepo.create({
         tenantId: saved.id,
@@ -1932,19 +1931,26 @@ export class AdminController {
   // ==========================================
 
   @Get('packages')
-  @ApiOperation({ summary: 'Super Admin / Public: Get all subscription packages' })
-  async getPackages() {
-    return await this.planRepo.find({ order: { priceMonthly: 'ASC' } });
+  @ApiOperation({ summary: 'Super Admin / Public: Get all subscription packages and add-ons' })
+  async getPackages(@Query('planType') planType?: string) {
+    const all = await this.planRepo.find({ order: { planType: 'ASC', priceMonthly: 'ASC' } });
+    if (planType === 'PLAN' || planType === 'ADDON') {
+      return all.filter((p) => (p.planType || 'PLAN') === planType);
+    }
+    return all;
   }
 
   @Post('packages')
-  @ApiOperation({ summary: 'Super Admin: Create or update subscription package' })
+  @ApiOperation({ summary: 'Super Admin: Create or update subscription package or add-on pack' })
   async createPackage(@Body() body: any) {
+    const targetType: 'PLAN' | 'ADDON' = body.planType === 'ADDON' ? 'ADDON' : 'PLAN';
+
     if (body.id) {
       const existing = await this.planRepo.findOne({ where: { id: body.id } });
       if (existing) {
         if (body.name !== undefined) existing.name = body.name;
-        if (body.code !== undefined) existing.code = body.code.toUpperCase().replace(/[^A-Z0-9_]/g, '');
+        if (body.code !== undefined) existing.code = body.code.toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+        if (body.planType !== undefined) existing.planType = targetType;
         if (body.priceMonthly !== undefined) existing.priceMonthly = Number(body.priceMonthly);
         if (body.priceYearly !== undefined) existing.priceYearly = Number(body.priceYearly);
         if (body.maxActiveJobs !== undefined) existing.maxActiveJobs = Number(body.maxActiveJobs);
@@ -1958,13 +1964,14 @@ export class AdminController {
       }
     }
 
-    const rawCode = body.code || body.name || 'CUSTOM_PLAN';
+    const rawCode = body.code || body.name || (targetType === 'ADDON' ? 'ADDON_PACK' : 'CUSTOM_PLAN');
     const code = rawCode.toUpperCase().replace(/[^A-Z0-9_]/g, '_');
 
     // Check if code already exists - if so, update it
     const byCode = await this.planRepo.findOne({ where: { code } });
     if (byCode) {
       if (body.name !== undefined) byCode.name = body.name;
+      if (body.planType !== undefined) byCode.planType = targetType;
       if (body.priceMonthly !== undefined) byCode.priceMonthly = Number(body.priceMonthly);
       if (body.priceYearly !== undefined) byCode.priceYearly = Number(body.priceYearly);
       if (body.maxActiveJobs !== undefined) byCode.maxActiveJobs = Number(body.maxActiveJobs);
@@ -1980,31 +1987,35 @@ export class AdminController {
     const plan = this.planRepo.create({
       name: body.name,
       code,
+      planType: targetType,
       priceMonthly: Number(body.priceMonthly ?? 49),
-      priceYearly: Number(body.priceYearly ?? 490),
-      maxActiveJobs: Number(body.maxActiveJobs ?? 5),
-      maxResumeDownloads: Number(body.maxResumeDownloads ?? 50),
-      maxTeamSeats: Number(body.maxTeamSeats ?? body.maxRecruiterSeats ?? 3),
+      priceYearly: Number(body.priceYearly ?? (targetType === 'ADDON' ? body.priceMonthly ?? 49 : 490)),
+      maxActiveJobs: Number(body.maxActiveJobs ?? (targetType === 'ADDON' ? 0 : 5)),
+      maxResumeDownloads: Number(body.maxResumeDownloads ?? (targetType === 'ADDON' ? 0 : 50)),
+      maxTeamSeats: Number(body.maxTeamSeats ?? body.maxRecruiterSeats ?? (targetType === 'ADDON' ? 0 : 3)),
       isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
-      features: body.features || ['Active Job Postings', 'Standard ATS', 'Candidate Search'],
+      features: body.features || (targetType === 'ADDON' ? ['Instant Quota Credit', 'Valid for Active Billing Cycle'] : ['Active Job Postings', 'Standard ATS', 'Candidate Search']),
     });
     return await this.planRepo.save(plan);
   }
 
   @Put('packages/:id')
-  @ApiOperation({ summary: 'Super Admin: Update subscription package' })
+  @ApiOperation({ summary: 'Super Admin: Update subscription package or add-on pack' })
   async updatePackage(@Param('id') id: string, @Body() body: any) {
     const plan = await this.planRepo.findOne({ where: { id } });
-    if (!plan) throw new Error(`Package ${id} not found`);
+    if (!plan) throw new NotFoundException(`Package ${id} not found`);
 
     if (body.name !== undefined) plan.name = body.name;
-    if (body.priceMonthly !== undefined) plan.priceMonthly = body.priceMonthly;
-    if (body.priceYearly !== undefined) plan.priceYearly = body.priceYearly;
-    if (body.maxActiveJobs !== undefined) plan.maxActiveJobs = body.maxActiveJobs;
-    if (body.maxResumeDownloads !== undefined) plan.maxResumeDownloads = body.maxResumeDownloads;
+    if (body.code !== undefined) plan.code = String(body.code).toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+    if (body.planType !== undefined) plan.planType = body.planType === 'ADDON' ? 'ADDON' : 'PLAN';
+    if (body.priceMonthly !== undefined) plan.priceMonthly = Number(body.priceMonthly);
+    if (body.priceYearly !== undefined) plan.priceYearly = Number(body.priceYearly);
+    if (body.maxActiveJobs !== undefined) plan.maxActiveJobs = Number(body.maxActiveJobs);
+    if (body.maxResumeDownloads !== undefined) plan.maxResumeDownloads = Number(body.maxResumeDownloads);
     if (body.maxTeamSeats !== undefined || body.maxRecruiterSeats !== undefined) {
-      plan.maxTeamSeats = body.maxTeamSeats ?? body.maxRecruiterSeats;
+      plan.maxTeamSeats = Number(body.maxTeamSeats ?? body.maxRecruiterSeats);
     }
+    if (body.isActive !== undefined) plan.isActive = Boolean(body.isActive);
     if (body.features !== undefined) plan.features = body.features;
 
     return await this.planRepo.save(plan);

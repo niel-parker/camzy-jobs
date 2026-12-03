@@ -1,4 +1,4 @@
-import { Injectable, Logger, Inject, forwardRef, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, Inject, forwardRef, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as crypto from 'crypto';
@@ -8,12 +8,13 @@ import { SubscriptionPlan } from './entities/subscription-plan.entity';
 import { BillingTransaction } from './entities/billing-transaction.entity';
 import { TenantSubscription } from './entities/tenant-subscription.entity';
 import { SubscriptionsService } from './subscriptions.service';
+import { isTrialOrFreePlan } from './subscription-helpers';
 
 export interface CreateRazorpayOrderDto {
   tenantId?: string;
   planCodeOrId?: string;
   billingCycle?: 'monthly' | 'yearly';
-  topupType?: 'RESUME_50' | 'RESUME_150' | 'JOBS_5' | 'SEATS_2';
+  topupType?: string;
 }
 
 export interface VerifyRazorpayPaymentDto {
@@ -23,7 +24,7 @@ export interface VerifyRazorpayPaymentDto {
   tenantId?: string;
   planCodeOrId?: string;
   billingCycle?: 'monthly' | 'yearly';
-  topupType?: 'RESUME_50' | 'RESUME_150' | 'JOBS_5' | 'SEATS_2';
+  topupType?: string;
 }
 
 @Injectable()
@@ -87,29 +88,18 @@ export class RazorpayService {
     };
 
     if (dto.topupType) {
-      notes.type = 'QUOTA_TOPUP';
-      notes.topupType = dto.topupType;
-
-      switch (dto.topupType) {
-        case 'RESUME_50':
-          amountPaise = 2900; // ₹29
-          description = '+50 Candidate Resume Downloads Pack';
-          break;
-        case 'RESUME_150':
-          amountPaise = 6900; // ₹69
-          description = '+150 Candidate Resume Downloads Pack';
-          break;
-        case 'JOBS_5':
-          amountPaise = 4900; // ₹49
-          description = '+5 Active Job Posting Slots';
-          break;
-        case 'SEATS_2':
-          amountPaise = 3900; // ₹39
-          description = '+2 Team Recruiter Seats Add-on';
-          break;
-        default:
-          throw new BadRequestException(`Invalid topup type: ${dto.topupType}`);
+      const currentSub = await this.subscriptionsService.getCurrentSubscription(tenant.id);
+      if (isTrialOrFreePlan(currentSub?.plan)) {
+        throw new ForbiddenException(
+          'Add-on packs are not available on the Trial plan. Please upgrade to a paid plan first.',
+        );
       }
+
+      const addon = await this.subscriptionsService.resolveAddonPack(dto.topupType);
+      notes.type = 'QUOTA_TOPUP';
+      notes.topupType = addon.code;
+      amountPaise = Math.round(Number(addon.priceMonthly || 0) * 100);
+      description = addon.name;
     } else {
       const planCodeOrId = dto.planCodeOrId || 'PRO';
       const billingCycle = dto.billingCycle || 'monthly';

@@ -8,6 +8,7 @@ import { Tenant, TenantType, TenantStatus } from '../tenants/entities/tenant.ent
 import { Candidate } from '../candidates/entities/candidate.entity';
 import { TenantSubscription, SubscriptionStatus } from '../subscriptions/entities/tenant-subscription.entity';
 import { SubscriptionPlan, PlanCode } from '../subscriptions/entities/subscription-plan.entity';
+import { resolvePlanForRegistration } from '../subscriptions/subscription-helpers';
 import { RestrictedDomain } from '../admin/entities/restricted-domain.entity';
 import { LoginActivity, LoginStatus, LoginMethod } from '../admin/entities/login-activity.entity';
 import { DemoRequest, DemoRequestStatus } from '../admin/entities/demo-request.entity';
@@ -590,12 +591,8 @@ export class AuthService {
     });
     const savedUser = await this.userRepo.save(newUser);
 
-    // 3. Link Subscription Plan
-    const planCode = body.selectedPlan === 'STARTER' ? PlanCode.FREE : body.selectedPlan === 'ENTERPRISE' ? PlanCode.ENTERPRISE : PlanCode.PRO;
-    let plan = await this.planRepo.findOne({ where: { code: planCode } });
-    if (!plan) {
-      plan = await this.planRepo.findOne({ where: {} });
-    }
+    // 3. Link Subscription Plan (Always defaults new employer registrations to the free Trial plan unless a valid plan is explicitly selected)
+    const plan = await resolvePlanForRegistration(this.planRepo, body.selectedPlan);
     if (plan) {
       const newSub = this.subRepo.create({
         tenantId: savedTenant.id,

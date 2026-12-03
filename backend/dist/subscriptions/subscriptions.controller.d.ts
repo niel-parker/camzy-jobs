@@ -5,11 +5,13 @@ export declare class SubscriptionsController {
     private readonly razorpayService;
     constructor(subscriptionsService: SubscriptionsService, razorpayService: RazorpayService);
     findAllPlans(): Promise<import("./entities/subscription-plan.entity").SubscriptionPlan[]>;
+    findAllAddons(): Promise<import("./entities/subscription-plan.entity").SubscriptionPlan[]>;
     getCurrentSubscription(tenantId?: string): Promise<{
         id: string;
         tenantId: string;
         tenantName: string;
         status: import("./entities/tenant-subscription.entity").SubscriptionStatus;
+        isTrial: boolean;
         isExpired: boolean;
         daysRemaining: number;
         isNearExpiry: boolean;
@@ -61,6 +63,7 @@ export declare class SubscriptionsController {
             tenantId: string;
             tenantName: string;
             status: import("./entities/tenant-subscription.entity").SubscriptionStatus;
+            isTrial: boolean;
             isExpired: boolean;
             daysRemaining: number;
             isNearExpiry: boolean;
@@ -120,7 +123,7 @@ export declare class SubscriptionsController {
     }>;
     purchaseTopup(body: {
         tenantId?: string;
-        topupType: 'RESUME_50' | 'RESUME_150' | 'JOBS_5' | 'SEATS_2';
+        topupType: string;
         paymentMethod?: string;
     }): Promise<{
         success: boolean;
@@ -136,7 +139,11 @@ export declare class SubscriptionsController {
             status: import("./entities/billing-transaction.entity").TransactionStatus.PAID;
             paymentMethod: string;
             planCode: string;
-            quotaDetails: any;
+            quotaDetails: {
+                activeJobs: number;
+                resumeDownloads: number;
+                teamSeats: number;
+            };
             periodStart: Date;
             periodEnd: Date;
         } & import("./entities/billing-transaction.entity").BillingTransaction;
@@ -145,6 +152,7 @@ export declare class SubscriptionsController {
             tenantId: string;
             tenantName: string;
             status: import("./entities/tenant-subscription.entity").SubscriptionStatus;
+            isTrial: boolean;
             isExpired: boolean;
             daysRemaining: number;
             isNearExpiry: boolean;

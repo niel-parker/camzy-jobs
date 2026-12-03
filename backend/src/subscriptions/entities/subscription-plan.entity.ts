@@ -19,6 +19,9 @@ export class SubscriptionPlan {
   @Column({ length: 100 })
   code: string;
 
+  @Column({ type: 'varchar', length: 20, default: 'PLAN' })
+  planType: 'PLAN' | 'ADDON';
+
   @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
   priceMonthly: number;
 

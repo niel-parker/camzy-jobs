@@ -14,6 +14,7 @@ export default function AdminSubscriptionPackagesPage() {
 
   const [packages, setPackages] = useState<SubscriptionPackageItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [activePackageTab, setActivePackageTab] = useState<'PLAN' | 'ADDON'>('PLAN');
 
   // Add / Edit Modal State
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
@@ -24,6 +25,7 @@ export default function AdminSubscriptionPackagesPage() {
   const [form, setForm] = useState({
     name: '',
     code: '',
+    planType: 'PLAN' as 'PLAN' | 'ADDON',
     priceMonthly: 0,
     priceYearly: 0,
     maxActiveJobs: 5,
@@ -48,18 +50,33 @@ export default function AdminSubscriptionPackagesPage() {
     loadPackages();
   }, [sdk]);
 
-  const openAddModal = () => {
+  const openAddModal = (defaultType: 'PLAN' | 'ADDON' = activePackageTab) => {
     setEditingPkg(null);
-    setForm({
-      name: '',
-      code: '',
-      priceMonthly: 49,
-      priceYearly: 490,
-      maxActiveJobs: 5,
-      maxResumeDownloads: 50,
-      maxTeamSeats: 2,
-      features: 'Active Job Postings, Resume Database Access, Team Seats, Email Support',
-    });
+    setForm(
+      defaultType === 'ADDON'
+        ? {
+            name: '',
+            code: '',
+            planType: 'ADDON',
+            priceMonthly: 49,
+            priceYearly: 49,
+            maxActiveJobs: 5,
+            maxResumeDownloads: 0,
+            maxTeamSeats: 0,
+            features: 'Instant Quota Credit, Valid for Paid Plans',
+          }
+        : {
+            name: '',
+            code: '',
+            planType: 'PLAN',
+            priceMonthly: 49,
+            priceYearly: 490,
+            maxActiveJobs: 5,
+            maxResumeDownloads: 50,
+            maxTeamSeats: 2,
+            features: 'Active Job Postings, Resume Database Access, Team Seats, Email Support',
+          }
+    );
     setErrorMsg(null);
     setIsModalOpen(true);
   };
@@ -69,11 +86,12 @@ export default function AdminSubscriptionPackagesPage() {
     setForm({
       name: pkg.name,
       code: pkg.code,
+      planType: pkg.planType === 'ADDON' ? 'ADDON' : 'PLAN',
       priceMonthly: pkg.priceMonthly || 0,
       priceYearly: pkg.priceYearly || 0,
       maxActiveJobs: pkg.maxActiveJobs || 0,
       maxResumeDownloads: pkg.maxResumeDownloads || 0,
-      maxTeamSeats: pkg.maxTeamSeats || 1,
+      maxTeamSeats: pkg.maxTeamSeats ?? 0,
       features: pkg.features?.join(', ') || '',
     });
     setErrorMsg(null);
@@ -100,8 +118,9 @@ export default function AdminSubscriptionPackagesPage() {
         id: editingPkg ? editingPkg.id : undefined,
         name: form.name.trim(),
         code: form.code.trim().toUpperCase(),
+        planType: form.planType,
         priceMonthly: Number(form.priceMonthly),
-        priceYearly: Number(form.priceYearly),
+        priceYearly: Number(form.planType === 'ADDON' ? form.priceMonthly : form.priceYearly),
         maxActiveJobs: Number(form.maxActiveJobs),
         maxResumeDownloads: Number(form.maxResumeDownloads),
         maxTeamSeats: Number(form.maxTeamSeats),
@@ -151,19 +170,53 @@ export default function AdminSubscriptionPackagesPage() {
           <div className="flex items-center gap-2">
             <button
               onClick={loadPackages}
-              className="p-2.5 rounded-xl border theme-border theme-text hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="p-2.5 rounded-xl border theme-border theme-text hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               title="Refresh"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
             <button
-              onClick={openAddModal}
+              onClick={() => openAddModal('ADDON')}
+              className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md shadow-indigo-600/20 flex items-center space-x-2 transition-all cursor-pointer"
+            >
+              <Zap className="w-4 h-4" />
+              <span>Create Add-on Pack</span>
+            </button>
+            <button
+              onClick={() => openAddModal('PLAN')}
               className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-md shadow-emerald-600/20 flex items-center space-x-2 transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Create New Package</span>
+              <span>Create Subscription Plan</span>
             </button>
           </div>
+        </div>
+
+        {/* Plan vs Add-on Tabs */}
+        <div className="flex items-center gap-2 border-b theme-border pb-3">
+          <button
+            type="button"
+            onClick={() => setActivePackageTab('PLAN')}
+            className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              activePackageTab === 'PLAN'
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'theme-surface border theme-border theme-text hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            Subscription Plans ({packages.filter((p) => (p.planType || 'PLAN') !== 'ADDON').length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActivePackageTab('ADDON')}
+            className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+              activePackageTab === 'ADDON'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'theme-surface border theme-border theme-text hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Zap className="w-3.5 h-3.5" />
+            Add-on Packs ({packages.filter((p) => p.planType === 'ADDON').length})
+          </button>
         </div>
 
         {/* Packages Grid */}
@@ -172,19 +225,23 @@ export default function AdminSubscriptionPackagesPage() {
             <Loader2 className="w-8 h-8 animate-spin text-emerald-500 mx-auto" />
             <p className="text-xs font-semibold theme-muted">Loading subscription packages...</p>
           </div>
-        ) : packages.length === 0 ? (
+        ) : packages.filter((p) => (p.planType || 'PLAN') === activePackageTab).length === 0 ? (
           <div className="theme-surface border theme-border rounded-2xl p-16 text-center space-y-3">
             <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto">
               <CreditCard className="w-6 h-6" />
             </div>
-            <h4 className="text-sm font-bold theme-text">No packages configured</h4>
+            <h4 className="text-sm font-bold theme-text">
+              {activePackageTab === 'ADDON' ? 'No add-on packs configured' : 'No packages configured'}
+            </h4>
             <p className="text-xs theme-muted max-w-sm mx-auto">
-              Click Create New Package above to configure your subscription tiers.
+              Click Create {activePackageTab === 'ADDON' ? 'Add-on Pack' : 'Subscription Plan'} above to configure pricing and quotas. (Add-ons apply only to paid plans, not Trial.)
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {packages.map((pkg) => (
+            {packages
+              .filter((p) => (p.planType || 'PLAN') === activePackageTab)
+              .map((pkg) => (
               <div
                 key={pkg.id}
                 className="theme-surface border theme-border rounded-2xl p-5 shadow-sm flex flex-col justify-between hover:border-emerald-500/40 transition-colors relative group"
@@ -300,15 +357,29 @@ export default function AdminSubscriptionPackagesPage() {
                     </div>
                   )}
 
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-black uppercase tracking-wider theme-text">
+                      Package Type
+                    </label>
+                    <select
+                      value={form.planType}
+                      onChange={(e) => setForm({ ...form, planType: e.target.value === 'ADDON' ? 'ADDON' : 'PLAN' })}
+                      className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    >
+                      <option value="PLAN">Subscription Plan (Base Tier)</option>
+                      <option value="ADDON">Add-on Pack (Paid Plans Only — Not Trial)</option>
+                    </select>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label className="text-[11px] font-black uppercase tracking-wider theme-text">
-                        Plan Name <span className="text-rose-500">*</span>
+                        {form.planType === 'ADDON' ? 'Add-on Name' : 'Plan Name'} <span className="text-rose-500">*</span>
                       </label>
                       <input
                         type="text"
                         required
-                        placeholder="e.g. Professional Growth"
+                        placeholder={form.planType === 'ADDON' ? 'e.g. +10 Active Job Slots' : 'e.g. Professional Growth'}
                         value={form.name}
                         onChange={(e) => setForm({ ...form, name: e.target.value })}
                         className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
@@ -317,12 +388,12 @@ export default function AdminSubscriptionPackagesPage() {
 
                     <div className="space-y-1">
                       <label className="text-[11px] font-black uppercase tracking-wider theme-text">
-                        Plan Code <span className="text-rose-500">*</span>
+                        Code <span className="text-rose-500">*</span>
                       </label>
                       <input
                         type="text"
                         required
-                        placeholder="e.g. PRO, GROWTH"
+                        placeholder={form.planType === 'ADDON' ? 'e.g. ADDON_JOBS_10' : 'e.g. TRAIL, BASIC, PRO'}
                         value={form.code}
                         onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
                         className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
@@ -333,7 +404,7 @@ export default function AdminSubscriptionPackagesPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label className="text-[11px] font-black uppercase tracking-wider theme-text">
-                        Monthly Price (₹)
+                        {form.planType === 'ADDON' ? 'One-Time Add-on Price (₹)' : 'Monthly Price (₹)'}
                       </label>
                       <input
                         type="number"
@@ -343,17 +414,19 @@ export default function AdminSubscriptionPackagesPage() {
                       />
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-black uppercase tracking-wider theme-text">
-                        Yearly Price (₹)
-                      </label>
-                      <input
-                        type="number"
-                        value={form.priceYearly}
-                        onChange={(e) => setForm({ ...form, priceYearly: parseFloat(e.target.value) || 0 })}
-                        className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                      />
-                    </div>
+                    {form.planType === 'PLAN' && (
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-black uppercase tracking-wider theme-text">
+                          Yearly Price (₹)
+                        </label>
+                        <input
+                          type="number"
+                          value={form.priceYearly}
+                          onChange={(e) => setForm({ ...form, priceYearly: parseFloat(e.target.value) || 0 })}
+                          className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-3 gap-2">

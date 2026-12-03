@@ -315,7 +315,7 @@ export declare class AdminController {
         sentAt: Date;
         createdAt: Date;
     }>;
-    getPackages(): Promise<SubscriptionPlan[]>;
+    getPackages(planType?: string): Promise<SubscriptionPlan[]>;
     createPackage(body: any): Promise<SubscriptionPlan>;
     updatePackage(id: string, body: any): Promise<SubscriptionPlan>;
     deletePackage(id: string): Promise<{

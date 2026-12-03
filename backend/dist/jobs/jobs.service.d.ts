@@ -56,9 +56,11 @@ export declare class JobsService implements OnModuleInit {
     expireOverdueJobs(): Promise<number>;
     findAll(category?: string, query?: string, tenantId?: string, location?: string, experienceLevel?: string, minExp?: number, maxExp?: number, includeExpired?: boolean, skills?: string): Promise<JobListingDto[]>;
     findOne(id: string): Promise<JobListingDto>;
+    resolveUserFromAuthHeader(authHeader?: string): Promise<User | null>;
+    private syncSubscriptionActiveJobs;
     getActiveJobsCountForTenant(tenantId: string): Promise<number>;
     getPlanJobLimitForTenant(tenantId: string): Promise<number>;
-    createJob(jobData: Partial<JobListingDto>, isSuperAdmin?: boolean): Promise<JobListingDto>;
+    createJob(jobData: Partial<JobListingDto>, isSuperAdmin?: boolean, authUser?: User | null): Promise<JobListingDto>;
     repostJob(originalJobId: string, editedData: Partial<JobListingDto>, user?: any): Promise<JobListingDto>;
     updateJob(id: string, updateData: Partial<JobListingDto>, isSuperAdmin?: boolean): Promise<JobListingDto>;
     deleteJob(id: string): Promise<{

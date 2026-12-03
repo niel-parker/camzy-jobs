@@ -27,6 +27,7 @@ export default function EmployerBillingPage() {
   const [subscription, setSubscription] = useState<any>(null);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [plans, setPlans] = useState<any[]>([]);
+  const [addons, setAddons] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
@@ -36,7 +37,7 @@ export default function EmployerBillingPage() {
   const [checkoutModal, setCheckoutModal] = useState<CheckoutState | null>(null);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
 
-  const effectiveTenantId = user?.tenantId || subscription?.tenantId || '895c2926-0596-4115-a3e5-03a9d8fe042d';
+  const effectiveTenantId = user?.tenantId || subscription?.tenantId;
 
   // Load Razorpay Checkout Script Dynamically
   const loadRazorpayScript = (): Promise<boolean> => {
@@ -64,15 +65,20 @@ export default function EmployerBillingPage() {
   const loadBillingData = async () => {
     setLoading(true);
     try {
-      const [subData, txnsData, plansData] = await Promise.all([
-        sdk.getCurrentSubscription(effectiveTenantId).catch(() => null),
-        sdk.getBillingTransactions(effectiveTenantId).catch(() => []),
-        sdk.request<any[]>('/subscriptions/plans').catch(() => sdk.getPackages().catch(() => [])),
+      const targetTenant = user?.tenantId || subscription?.tenantId;
+      const [subData, txnsData, plansData, addonsData] = await Promise.all([
+        targetTenant ? sdk.getCurrentSubscription(targetTenant).catch(() => null) : Promise.resolve(null),
+        targetTenant ? sdk.getBillingTransactions(targetTenant).catch(() => []) : Promise.resolve([]),
+        sdk.request<any[]>('/subscriptions/plans').catch(() => sdk.getPackages('PLAN').catch(() => [])),
+        sdk.getAddonPacks().catch(() => sdk.getPackages('ADDON').catch(() => [])),
       ]);
       if (subData) setSubscription(subData);
       setTransactions(txnsData || []);
       if (Array.isArray(plansData) && plansData.length > 0) {
         setPlans(plansData);
+      }
+      if (Array.isArray(addonsData)) {
+        setAddons(addonsData);
       }
     } catch (err) {
       console.error('Error loading billing data:', err);
@@ -83,7 +89,7 @@ export default function EmployerBillingPage() {
 
   useEffect(() => {
     loadBillingData();
-  }, [sdk, effectiveTenantId]);
+  }, [sdk, user?.tenantId]);
 
   // Razorpay Standard Checkout Initiator
   const handleInitiateRazorpayCheckout = async (params: {
@@ -264,6 +270,11 @@ export default function EmployerBillingPage() {
 
   const plan = subscription?.plan;
   const quotas = subscription?.quotas;
+  const isTrialPlan =
+    Boolean(subscription?.isTrial) ||
+    !plan ||
+    Number(plan.priceMonthly ?? 0) <= 0 ||
+    ['FREE', 'TRIAL', 'TRAIL', 'STARTER'].includes((plan.code || '').toUpperCase().trim());
   const isExpired = Boolean(subscription?.isExpired);
   const isNearExpiry = Boolean(subscription?.isNearExpiry);
   const daysRemaining = subscription?.daysRemaining ?? 30;
@@ -497,122 +508,99 @@ export default function EmployerBillingPage() {
           </div>
         </div>
 
-        {/* Quota Top-Up Packs (Instant Purchase with Razorpay) */}
+        {/* Quota Top-Up Packs (Instant Purchase with Razorpay — Paid Plans Only) */}
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-black theme-text flex items-center gap-2">
                 <Zap className="w-5 h-5 text-amber-500" /> Quota Top-Up Add-ons
               </h2>
-              <p className="text-xs theme-muted">Instant candidate resume downloads or job posting slots powered by Razorpay Standard Checkout.</p>
+              <p className="text-xs theme-muted">
+                Admin-configured add-on packs for extra job slots, resume downloads, or team seats powered by Razorpay Checkout.
+              </p>
             </div>
+            {isTrialPlan && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold">
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                Not available on Trial plan &mdash; Upgrade below to unlock Add-ons
+              </span>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* +50 Resumes */}
-            <div className="p-5 rounded-2xl border theme-border theme-surface space-y-3 shadow-sm hover:border-sky-500/50 transition-all flex flex-col justify-between">
-              <div>
-                <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase">
-                  Resume Boost
-                </span>
-                <h3 className="text-sm font-black theme-text mt-1.5">+50 Resume Downloads</h3>
-                <p className="text-2xl font-black theme-text mt-1">₹29 <span className="text-xs font-normal theme-muted">one-time</span></p>
-                <p className="text-[11px] theme-muted mt-1 leading-relaxed">
-                  Instantly top up 50 resume download credits to candidate sourcing quota.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleInitiateRazorpayCheckout({
-                  topupType: 'RESUME_50',
-                  title: '+50 Candidate Resume Downloads',
-                  price: 29,
-                })}
-                disabled={isProcessing}
-                className="w-full py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]"
-              >
-                <Zap className="w-3.5 h-3.5" /> Buy via Razorpay (₹29)
-              </button>
+          {addons.length === 0 ? (
+            <div className="p-6 rounded-2xl border theme-border theme-surface text-xs theme-muted text-center">
+              No add-on packs are currently configured by Super Admin.
             </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {addons.map((addon: any) => {
+                const addonPrice = Number(addon.priceMonthly ?? 0);
+                const addonBadge =
+                  addon.maxActiveJobs > 0
+                    ? `+${addon.maxActiveJobs} Job Slots`
+                    : addon.maxTeamSeats > 0
+                    ? `+${addon.maxTeamSeats} Team Seats`
+                    : `+${addon.maxResumeDownloads || 0} Resumes`;
 
-            {/* +150 Resumes */}
-            <div className="p-5 rounded-2xl border theme-border theme-surface space-y-3 shadow-sm hover:border-sky-500/50 transition-all flex flex-col justify-between">
-              <div>
-                <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase">
-                  Best Value
-                </span>
-                <h3 className="text-sm font-black theme-text mt-1.5">+150 Resume Downloads</h3>
-                <p className="text-2xl font-black theme-text mt-1">₹69 <span className="text-xs font-normal theme-muted">one-time</span></p>
-                <p className="text-[11px] theme-muted mt-1 leading-relaxed">
-                  Bulk pack saving 20% on resume downloads with instant database quota credit.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleInitiateRazorpayCheckout({
-                  topupType: 'RESUME_150',
-                  title: '+150 Candidate Resume Downloads',
-                  price: 69,
-                })}
-                disabled={isProcessing}
-                className="w-full py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]"
-              >
-                <Zap className="w-3.5 h-3.5" /> Buy via Razorpay (₹69)
-              </button>
+                return (
+                  <div
+                    key={addon.id || addon.code}
+                    className={`p-5 rounded-2xl border theme-border theme-surface space-y-3 shadow-sm transition-all flex flex-col justify-between ${
+                      isTrialPlan ? 'opacity-75' : 'hover:border-sky-500/50'
+                    }`}
+                  >
+                    <div>
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase">
+                        {addonBadge}
+                      </span>
+                      <h3 className="text-sm font-black theme-text mt-1.5">{addon.name}</h3>
+                      <p className="text-2xl font-black theme-text mt-1">
+                        ₹{addonPrice} <span className="text-xs font-normal theme-muted">one-time</span>
+                      </p>
+                      <p className="text-[11px] theme-muted mt-1 leading-relaxed">
+                        {Array.isArray(addon.features) && addon.features.length > 0
+                          ? addon.features.join(' • ')
+                          : 'Instant quota add-on credit for active paid plans.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isTrialPlan) {
+                          setNotification({
+                            type: 'error',
+                            message: 'Add-on packs cannot be purchased on the Trial plan. Please upgrade to a paid plan first.',
+                          });
+                          return;
+                        }
+                        handleInitiateRazorpayCheckout({
+                          topupType: addon.code || addon.id,
+                          title: addon.name,
+                          price: addonPrice,
+                        });
+                      }}
+                      disabled={isProcessing || isTrialPlan}
+                      className={`w-full py-2.5 px-3 rounded-xl font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 ${
+                        isTrialPlan
+                          ? 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                          : 'bg-sky-600 hover:bg-sky-700 text-white cursor-pointer disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]'
+                      }`}
+                    >
+                      {isTrialPlan ? (
+                        <>
+                          <Lock className="w-3.5 h-3.5" /> Locked (Paid Plans Only)
+                        </>
+                      ) : (
+                        <>
+                          <Zap className="w-3.5 h-3.5" /> Buy via Razorpay (₹{addonPrice})
+                        </>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
-
-            {/* +5 Job Slots */}
-            <div className="p-5 rounded-2xl border theme-border theme-surface space-y-3 shadow-sm hover:border-sky-500/50 transition-all flex flex-col justify-between">
-              <div>
-                <span className="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400 text-[10px] font-black uppercase">
-                  Job Expansion
-                </span>
-                <h3 className="text-sm font-black theme-text mt-1.5">+5 Job Posting Slots</h3>
-                <p className="text-2xl font-black theme-text mt-1">₹49 <span className="text-xs font-normal theme-muted">one-time</span></p>
-                <p className="text-[11px] theme-muted mt-1 leading-relaxed">
-                  Unlock 5 additional concurrent active job openings for this billing cycle.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleInitiateRazorpayCheckout({
-                  topupType: 'JOBS_5',
-                  title: '+5 Active Job Slots',
-                  price: 49,
-                })}
-                disabled={isProcessing}
-                className="w-full py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]"
-              >
-                <Briefcase className="w-3.5 h-3.5" /> Buy via Razorpay (₹49)
-              </button>
-            </div>
-
-            {/* +2 Recruiter Seats */}
-            <div className="p-5 rounded-2xl border theme-border theme-surface space-y-3 shadow-sm hover:border-sky-500/50 transition-all flex flex-col justify-between">
-              <div>
-                <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-black uppercase">
-                  Team Seats
-                </span>
-                <h3 className="text-sm font-black theme-text mt-1.5">+2 Team Seats Add-on</h3>
-                <p className="text-2xl font-black theme-text mt-1">₹39 <span className="text-xs font-normal theme-muted">/ month</span></p>
-                <p className="text-[11px] theme-muted mt-1 leading-relaxed">
-                  Invite 2 more recruiters and hiring managers to your company dashboard.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleInitiateRazorpayCheckout({
-                  topupType: 'SEATS_2',
-                  title: '+2 Recruiter Team Seats Add-on',
-                  price: 39,
-                })}
-                disabled={isProcessing}
-                className="w-full py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 hover:scale-[1.02] active:scale-[0.98]"
-              >
-                <Users className="w-3.5 h-3.5" /> Add via Razorpay (₹39)
-              </button>
-            </div>
-          </div>
+          )}
         </div>
 
         {/* Subscription Tier Packages (Reflecting Admin Packages in Real Time) */}

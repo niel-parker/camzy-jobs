@@ -64,15 +64,21 @@ export default function EmployerJobListingsPage() {
   const fetchJobs = async () => {
     setLoading(true);
     try {
-      const effectiveTenantId = user?.tenantId || '895c2926-0596-4115-a3e5-03a9d8fe042d';
+      const effectiveTenantId = user?.tenantId;
+      if (!effectiveTenantId) {
+        setJobs([]);
+        setApplicantCounts({});
+        setLoading(false);
+        return;
+      }
       const [data, applicationsData]: [any, any] = await Promise.all([
         sdk.getJobListings({ tenantId: effectiveTenantId }),
         sdk.getAtsApplications({ tenantId: effectiveTenantId }).catch(() => []),
       ]);
       const companyOnly = Array.isArray(data)
-        ? data.filter((j: any) => j.tenantId === effectiveTenantId || j.companyName?.toLowerCase().includes('camzy') || j.companyName?.toLowerCase().includes('techcorp'))
+        ? data.filter((j: any) => j.tenantId === effectiveTenantId)
         : [];
-      setJobs(companyOnly.length > 0 ? companyOnly : (Array.isArray(data) ? data : []));
+      setJobs(companyOnly);
 
       // Calculate applicant count per job
       const counts: Record<string, number> = {};

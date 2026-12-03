@@ -238,6 +238,8 @@ export default function CreateJobPage() {
         skills: selectedSkills.length > 0 ? selectedSkills : ['TypeScript', 'Node.js'],
         benefits: selectedBenefits,
         genderPreference: formData.genderPreference,
+        tenantId: user?.tenantId,
+        postedByUserId: user?.id,
         companyName: user?.tenantName || 'Company Tenant',
         isConsultancy: false,
         screeningQuestions: formattedQuestions,

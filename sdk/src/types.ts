@@ -462,12 +462,14 @@ export interface SubscriptionPackageItem {
   id: string;
   name: string;
   code: string;
+  planType?: 'PLAN' | 'ADDON';
   priceMonthly: number;
   priceYearly: number;
   maxActiveJobs: number;
   maxResumeDownloads: number;
   maxTeamSeats: number;
   features: string[];
+  isActive?: boolean;
 }
 
 export interface AdminUserProfile {

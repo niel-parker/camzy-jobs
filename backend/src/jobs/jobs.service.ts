@@ -237,30 +237,48 @@ export class JobsService implements OnModuleInit {
     return this.mapToDto(job);
   }
 
+  async resolveUserFromAuthHeader(authHeader?: string): Promise<User | null> {
+    if (!authHeader) return null;
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!token) return null;
+
+    const uuidMatch = token.match(/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/);
+    if (uuidMatch && uuidMatch[1]) {
+      return await this.userRepo.findOne({ where: { id: uuidMatch[1] } });
+    }
+    return null;
+  }
+
+  private async syncSubscriptionActiveJobs(tenantId?: string): Promise<void> {
+    if (!tenantId) return;
+    const liveCount = await this.getActiveJobsCountForTenant(tenantId);
+    await this.subRepo
+      .createQueryBuilder()
+      .update(TenantSubscription)
+      .set({ activeJobsUsed: liveCount })
+      .where('tenant_id = :tenantId', { tenantId })
+      .execute();
+  }
+
   async getActiveJobsCountForTenant(tenantId: string): Promise<number> {
     await this.expireOverdueJobs();
     const tenant = await this.tenantRepo.findOne({ where: { id: tenantId } });
-    const effectiveTenantId = tenant ? tenant.id : (await this.tenantRepo.findOne({ where: {} }))?.id;
-    if (!effectiveTenantId) return 0;
+    if (!tenant) return 0;
     return await this.jobRepo.count({
-      where: { tenantId: effectiveTenantId, status: JobStatus.PUBLISHED },
+      where: { tenantId: tenant.id, status: JobStatus.PUBLISHED },
     });
   }
 
   async getPlanJobLimitForTenant(tenantId: string): Promise<number> {
-    let targetTenantId = tenantId;
     const tenant = await this.tenantRepo.findOne({ where: { id: tenantId } });
-    if (!tenant) {
-      const firstTenant = await this.tenantRepo.findOne({ where: {} });
-      if (firstTenant) targetTenantId = firstTenant.id;
-    }
+    if (!tenant) return 2;
 
     const sub = await this.subRepo.findOne({
-      where: { tenantId: targetTenantId },
+      where: { tenantId: tenant.id },
       relations: { plan: true },
     });
 
-    return sub?.plan?.maxActiveJobs || 15;
+    return (sub?.plan?.maxActiveJobs ?? 2) + (sub?.extraActiveJobs ?? 0);
   }
 
   /**
@@ -268,31 +286,42 @@ export class JobsService implements OnModuleInit {
    * 1. Auto expires after 30 days.
    * 3. Only superadmin can override expiry date.
    */
-  async createJob(jobData: Partial<JobListingDto>, isSuperAdmin: boolean = false): Promise<JobListingDto> {
-    let tenantId = jobData.tenantId;
+  async createJob(
+    jobData: Partial<JobListingDto>,
+    isSuperAdmin: boolean = false,
+    authUser?: User | null,
+  ): Promise<JobListingDto> {
+    let postedByUserId = authUser?.id || (jobData as any).postedByUserId;
+    let poster: User | null = authUser || null;
+    if (!poster && postedByUserId) {
+      poster = await this.userRepo.findOne({ where: { id: postedByUserId } });
+      if (!poster) postedByUserId = undefined;
+    }
+
+    let tenantId = authUser?.tenantId || jobData.tenantId || poster?.tenantId;
     if (!tenantId) {
-      const firstTenant = await this.tenantRepo.findOne({ where: {} });
+      const firstTenant = await this.tenantRepo.findOne({ where: {}, order: { createdAt: 'DESC' } });
       if (firstTenant) tenantId = firstTenant.id;
     }
 
-    let postedByUserId = (jobData as any).postedByUserId;
-    if (postedByUserId) {
-      const existingUser = await this.userRepo.findOne({ where: { id: postedByUserId } });
-      if (!existingUser) postedByUserId = undefined;
-    }
     if (!postedByUserId && tenantId) {
       const companyUser = await this.userRepo.findOne({ where: { tenantId } });
-      if (companyUser) postedByUserId = companyUser.id;
+      if (companyUser) {
+        postedByUserId = companyUser.id;
+        poster = companyUser;
+      }
     }
     if (!postedByUserId) {
       const anyUser = await this.userRepo.findOne({ where: {} });
-      if (anyUser) postedByUserId = anyUser.id;
+      if (anyUser) {
+        postedByUserId = anyUser.id;
+        poster = anyUser;
+      }
     }
 
     // MANDATORY ACCOUNT VERIFICATION: Block job creation if employer email or phone is not verified
-    if (!isSuperAdmin && postedByUserId) {
-      const poster = await this.userRepo.findOne({ where: { id: postedByUserId } });
-      if (poster && (poster.role === 'COMPANY_ADMIN' as any || poster.role === 'RECRUITER' as any)) {
+    if (!isSuperAdmin && poster) {
+      if (poster.role === 'COMPANY_ADMIN' as any || poster.role === 'RECRUITER' as any) {
         if (!poster.isEmailVerified || !poster.isPhoneVerified) {
           throw new ForbiddenException(
             'Account verification is mandatory. Please verify both your company email and mobile number before posting jobs.'
@@ -344,6 +373,7 @@ export class JobsService implements OnModuleInit {
     });
 
     const saved = await this.jobRepo.save(newJob);
+    await this.syncSubscriptionActiveJobs(saved.tenantId);
     return this.findOne(saved.id);
   }
 
@@ -428,6 +458,7 @@ export class JobsService implements OnModuleInit {
     });
 
     const saved = await this.jobRepo.save(newJob);
+    await this.syncSubscriptionActiveJobs(saved.tenantId);
     return this.findOne(saved.id);
   }
 
@@ -484,6 +515,7 @@ export class JobsService implements OnModuleInit {
     }
 
     await this.jobRepo.save(job);
+    await this.syncSubscriptionActiveJobs(job.tenantId);
     return this.findOne(id);
   }
 
@@ -492,7 +524,9 @@ export class JobsService implements OnModuleInit {
     if (!job) {
       throw new NotFoundException(`Job ${id} not found`);
     }
+    const tid = job.tenantId;
     await this.jobRepo.remove(job);
+    await this.syncSubscriptionActiveJobs(tid);
     return { success: true };
   }
 
@@ -503,6 +537,7 @@ export class JobsService implements OnModuleInit {
     }
     job.isFeatured = true;
     await this.jobRepo.save(job);
+    await this.syncSubscriptionActiveJobs(job.tenantId);
     return this.findOne(id);
   }
 

@@ -18,12 +18,17 @@ let JobQuotaGuard = class JobQuotaGuard {
     }
     async canActivate(context) {
         const request = context.switchToHttp().getRequest();
-        const user = request.user || { tenantId: 'tnt-techcorp', role: 'COMPANY_ADMIN' };
-        if (user.role === 'SUPER_ADMIN') {
+        const authUser = await this.jobsService.resolveUserFromAuthHeader(request.headers?.authorization);
+        const effectiveRole = authUser?.role || request.user?.role || 'COMPANY_ADMIN';
+        if (effectiveRole === 'SUPER_ADMIN') {
             return true;
         }
-        const activeJobs = await this.jobsService.getActiveJobsCountForTenant(user.tenantId || 'tnt-techcorp');
-        const planMaxJobs = await this.jobsService.getPlanJobLimitForTenant(user.tenantId || 'tnt-techcorp');
+        const effectiveTenantId = authUser?.tenantId || request.user?.tenantId || request.body?.tenantId;
+        if (!effectiveTenantId) {
+            return true;
+        }
+        const activeJobs = await this.jobsService.getActiveJobsCountForTenant(effectiveTenantId);
+        const planMaxJobs = await this.jobsService.getPlanJobLimitForTenant(effectiveTenantId);
         if (activeJobs >= planMaxJobs) {
             throw new common_1.ForbiddenException(`Job posting quota exceeded! Your plan limit is ${planMaxJobs} active jobs. Upgrade your company subscription to post more.`);
         }

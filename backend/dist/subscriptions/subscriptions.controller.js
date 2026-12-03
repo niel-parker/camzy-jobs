@@ -25,6 +25,9 @@ let SubscriptionsController = class SubscriptionsController {
     async findAllPlans() {
         return await this.subscriptionsService.findAllPlans();
     }
+    async findAllAddons() {
+        return await this.subscriptionsService.findAllAddons();
+    }
     async getCurrentSubscription(tenantId) {
         return await this.subscriptionsService.getCurrentSubscription(tenantId);
     }
@@ -59,6 +62,13 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], SubscriptionsController.prototype, "findAllPlans", null);
 __decorate([
+    (0, common_1.Get)('addons'),
+    (0, swagger_1.ApiOperation)({ summary: 'Get available quota add-on packs configured by Super Admin' }),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", Promise)
+], SubscriptionsController.prototype, "findAllAddons", null);
+__decorate([
     (0, common_1.Get)('current'),
     (0, swagger_1.ApiOperation)({ summary: 'Get live subscription status, limits, and real-time quota consumption for tenant' }),
     __param(0, (0, common_1.Query)('tenantId')),
@@ -84,7 +94,7 @@ __decorate([
 ], SubscriptionsController.prototype, "upgradePlan", null);
 __decorate([
     (0, common_1.Post)('topup'),
-    (0, swagger_1.ApiOperation)({ summary: 'Purchase extra quota pack (resumes, job slots, recruiter seats) and generate invoice' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Purchase extra quota add-on pack (blocked on Trial plan) and generate invoice' }),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),

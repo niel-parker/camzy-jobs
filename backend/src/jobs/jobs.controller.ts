@@ -49,8 +49,9 @@ export class JobsController {
   @ApiResponse({ status: 201, description: 'Job posting created successfully' })
   @ApiResponse({ status: 403, description: 'Active job posting quota exceeded for company plan' })
   async createJob(@Body() body: Partial<JobListingDto>, @Req() req: any): Promise<JobListingDto> {
-    const isSuperAdmin = req?.user?.role === 'SUPER_ADMIN';
-    return await this.jobsService.createJob(body, isSuperAdmin);
+    const authUser = await this.jobsService.resolveUserFromAuthHeader(req?.headers?.authorization);
+    const isSuperAdmin = (authUser?.role || req?.user?.role) === 'SUPER_ADMIN';
+    return await this.jobsService.createJob(body, isSuperAdmin, authUser);
   }
 
   @Post(':id/repost')
@@ -63,7 +64,8 @@ export class JobsController {
     @Body() body: Partial<JobListingDto>,
     @Req() req: any,
   ): Promise<JobListingDto> {
-    const user = req?.user || { role: 'COMPANY_ADMIN', tenantId: body.tenantId || '895c2926-0596-4115-a3e5-03a9d8fe042d' };
+    const authUser = await this.jobsService.resolveUserFromAuthHeader(req?.headers?.authorization);
+    const user = authUser || req?.user || { role: 'COMPANY_ADMIN', tenantId: body.tenantId };
     return await this.jobsService.repostJob(id, body, user);
   }
 
@@ -74,7 +76,8 @@ export class JobsController {
     @Body() body: Partial<JobListingDto>,
     @Req() req: any,
   ): Promise<JobListingDto> {
-    const isSuperAdmin = req?.user?.role === 'SUPER_ADMIN';
+    const authUser = await this.jobsService.resolveUserFromAuthHeader(req?.headers?.authorization);
+    const isSuperAdmin = (authUser?.role || req?.user?.role) === 'SUPER_ADMIN';
     return await this.jobsService.updateJob(id, body, isSuperAdmin);
   }
 

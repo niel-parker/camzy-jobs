@@ -9,6 +9,7 @@ export declare class SubscriptionPlan {
     id: string;
     name: string;
     code: string;
+    planType: 'PLAN' | 'ADDON';
     priceMonthly: number;
     priceYearly: number;
     maxActiveJobs: number;

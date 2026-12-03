@@ -24,6 +24,7 @@ const tenant_entity_1 = require("../tenants/entities/tenant.entity");
 const candidate_entity_1 = require("../candidates/entities/candidate.entity");
 const tenant_subscription_entity_1 = require("../subscriptions/entities/tenant-subscription.entity");
 const subscription_plan_entity_1 = require("../subscriptions/entities/subscription-plan.entity");
+const subscription_helpers_1 = require("../subscriptions/subscription-helpers");
 const restricted_domain_entity_1 = require("../admin/entities/restricted-domain.entity");
 const login_activity_entity_1 = require("../admin/entities/login-activity.entity");
 const demo_request_entity_1 = require("../admin/entities/demo-request.entity");
@@ -477,11 +478,7 @@ let AuthService = AuthService_1 = class AuthService {
             isPhoneVerified: true,
         });
         const savedUser = await this.userRepo.save(newUser);
-        const planCode = body.selectedPlan === 'STARTER' ? subscription_plan_entity_1.PlanCode.FREE : body.selectedPlan === 'ENTERPRISE' ? subscription_plan_entity_1.PlanCode.ENTERPRISE : subscription_plan_entity_1.PlanCode.PRO;
-        let plan = await this.planRepo.findOne({ where: { code: planCode } });
-        if (!plan) {
-            plan = await this.planRepo.findOne({ where: {} });
-        }
+        const plan = await (0, subscription_helpers_1.resolvePlanForRegistration)(this.planRepo, body.selectedPlan);
         if (plan) {
             const newSub = this.subRepo.create({
                 tenantId: savedTenant.id,

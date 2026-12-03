@@ -26,6 +26,7 @@ const candidate_entity_1 = require("../candidates/entities/candidate.entity");
 const job_application_entity_1 = require("../applications/entities/job-application.entity");
 const tenant_subscription_entity_1 = require("../subscriptions/entities/tenant-subscription.entity");
 const subscription_plan_entity_1 = require("../subscriptions/entities/subscription-plan.entity");
+const subscription_helpers_1 = require("../subscriptions/subscription-helpers");
 const user_entity_1 = require("../users/entities/user.entity");
 const billing_transaction_entity_1 = require("../subscriptions/entities/billing-transaction.entity");
 const location_entity_1 = require("./entities/location.entity");
@@ -958,15 +959,13 @@ let AdminController = class AdminController {
                     role: user_entity_1.UserRole.COMPANY_ADMIN,
                     tenantId: saved.id,
                     status: user_entity_1.UserStatus.ACTIVE,
+                    isEmailVerified: true,
+                    isPhoneVerified: true,
                 });
                 await this.userRepo.save(u);
             }
         }
-        const planCode = body.planCode === 'ENTERPRISE' ? subscription_plan_entity_1.PlanCode.ENTERPRISE : body.planCode === 'PRO' ? subscription_plan_entity_1.PlanCode.PRO : subscription_plan_entity_1.PlanCode.FREE;
-        let selectedPlan = await this.planRepo.findOne({ where: { code: planCode } });
-        if (!selectedPlan) {
-            selectedPlan = await this.planRepo.findOne({ where: { code: subscription_plan_entity_1.PlanCode.FREE } });
-        }
+        const selectedPlan = await (0, subscription_helpers_1.resolvePlanForRegistration)(this.planRepo, body.planCode || 'TRIAL');
         if (selectedPlan) {
             const sub = this.subRepo.create({
                 tenantId: saved.id,
@@ -1641,17 +1640,24 @@ let AdminController = class AdminController {
             message: `Broadcast successfully dispatched! (${deliveredCount} delivered${failedCount > 0 ? `, ${failedCount} failed` : ''})`,
         };
     }
-    async getPackages() {
-        return await this.planRepo.find({ order: { priceMonthly: 'ASC' } });
+    async getPackages(planType) {
+        const all = await this.planRepo.find({ order: { planType: 'ASC', priceMonthly: 'ASC' } });
+        if (planType === 'PLAN' || planType === 'ADDON') {
+            return all.filter((p) => (p.planType || 'PLAN') === planType);
+        }
+        return all;
     }
     async createPackage(body) {
+        const targetType = body.planType === 'ADDON' ? 'ADDON' : 'PLAN';
         if (body.id) {
             const existing = await this.planRepo.findOne({ where: { id: body.id } });
             if (existing) {
                 if (body.name !== undefined)
                     existing.name = body.name;
                 if (body.code !== undefined)
-                    existing.code = body.code.toUpperCase().replace(/[^A-Z0-9_]/g, '');
+                    existing.code = body.code.toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+                if (body.planType !== undefined)
+                    existing.planType = targetType;
                 if (body.priceMonthly !== undefined)
                     existing.priceMonthly = Number(body.priceMonthly);
                 if (body.priceYearly !== undefined)
@@ -1670,12 +1676,14 @@ let AdminController = class AdminController {
                 return await this.planRepo.save(existing);
             }
         }
-        const rawCode = body.code || body.name || 'CUSTOM_PLAN';
+        const rawCode = body.code || body.name || (targetType === 'ADDON' ? 'ADDON_PACK' : 'CUSTOM_PLAN');
         const code = rawCode.toUpperCase().replace(/[^A-Z0-9_]/g, '_');
         const byCode = await this.planRepo.findOne({ where: { code } });
         if (byCode) {
             if (body.name !== undefined)
                 byCode.name = body.name;
+            if (body.planType !== undefined)
+                byCode.planType = targetType;
             if (body.priceMonthly !== undefined)
                 byCode.priceMonthly = Number(body.priceMonthly);
             if (body.priceYearly !== undefined)
@@ -1696,33 +1704,40 @@ let AdminController = class AdminController {
         const plan = this.planRepo.create({
             name: body.name,
             code,
+            planType: targetType,
             priceMonthly: Number(body.priceMonthly ?? 49),
-            priceYearly: Number(body.priceYearly ?? 490),
-            maxActiveJobs: Number(body.maxActiveJobs ?? 5),
-            maxResumeDownloads: Number(body.maxResumeDownloads ?? 50),
-            maxTeamSeats: Number(body.maxTeamSeats ?? body.maxRecruiterSeats ?? 3),
+            priceYearly: Number(body.priceYearly ?? (targetType === 'ADDON' ? body.priceMonthly ?? 49 : 490)),
+            maxActiveJobs: Number(body.maxActiveJobs ?? (targetType === 'ADDON' ? 0 : 5)),
+            maxResumeDownloads: Number(body.maxResumeDownloads ?? (targetType === 'ADDON' ? 0 : 50)),
+            maxTeamSeats: Number(body.maxTeamSeats ?? body.maxRecruiterSeats ?? (targetType === 'ADDON' ? 0 : 3)),
             isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
-            features: body.features || ['Active Job Postings', 'Standard ATS', 'Candidate Search'],
+            features: body.features || (targetType === 'ADDON' ? ['Instant Quota Credit', 'Valid for Active Billing Cycle'] : ['Active Job Postings', 'Standard ATS', 'Candidate Search']),
         });
         return await this.planRepo.save(plan);
     }
     async updatePackage(id, body) {
         const plan = await this.planRepo.findOne({ where: { id } });
         if (!plan)
-            throw new Error(`Package ${id} not found`);
+            throw new common_1.NotFoundException(`Package ${id} not found`);
         if (body.name !== undefined)
             plan.name = body.name;
+        if (body.code !== undefined)
+            plan.code = String(body.code).toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+        if (body.planType !== undefined)
+            plan.planType = body.planType === 'ADDON' ? 'ADDON' : 'PLAN';
         if (body.priceMonthly !== undefined)
-            plan.priceMonthly = body.priceMonthly;
+            plan.priceMonthly = Number(body.priceMonthly);
         if (body.priceYearly !== undefined)
-            plan.priceYearly = body.priceYearly;
+            plan.priceYearly = Number(body.priceYearly);
         if (body.maxActiveJobs !== undefined)
-            plan.maxActiveJobs = body.maxActiveJobs;
+            plan.maxActiveJobs = Number(body.maxActiveJobs);
         if (body.maxResumeDownloads !== undefined)
-            plan.maxResumeDownloads = body.maxResumeDownloads;
+            plan.maxResumeDownloads = Number(body.maxResumeDownloads);
         if (body.maxTeamSeats !== undefined || body.maxRecruiterSeats !== undefined) {
-            plan.maxTeamSeats = body.maxTeamSeats ?? body.maxRecruiterSeats;
+            plan.maxTeamSeats = Number(body.maxTeamSeats ?? body.maxRecruiterSeats);
         }
+        if (body.isActive !== undefined)
+            plan.isActive = Boolean(body.isActive);
         if (body.features !== undefined)
             plan.features = body.features;
         return await this.planRepo.save(plan);
@@ -3614,14 +3629,15 @@ __decorate([
 ], AdminController.prototype, "sendBroadcast", null);
 __decorate([
     (0, common_1.Get)('packages'),
-    (0, swagger_1.ApiOperation)({ summary: 'Super Admin / Public: Get all subscription packages' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin / Public: Get all subscription packages and add-ons' }),
+    __param(0, (0, common_1.Query)('planType')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", []),
+    __metadata("design:paramtypes", [String]),
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "getPackages", null);
 __decorate([
     (0, common_1.Post)('packages'),
-    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Create or update subscription package' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Create or update subscription package or add-on pack' }),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),
@@ -3629,7 +3645,7 @@ __decorate([
 ], AdminController.prototype, "createPackage", null);
 __decorate([
     (0, common_1.Put)('packages/:id'),
-    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Update subscription package' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Update subscription package or add-on pack' }),
     __param(0, (0, common_1.Param)('id')),
     __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),

@@ -166,56 +166,78 @@ let JobsService = class JobsService {
         }
         return this.mapToDto(job);
     }
+    async resolveUserFromAuthHeader(authHeader) {
+        if (!authHeader)
+            return null;
+        const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+        if (!token)
+            return null;
+        const uuidMatch = token.match(/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/);
+        if (uuidMatch && uuidMatch[1]) {
+            return await this.userRepo.findOne({ where: { id: uuidMatch[1] } });
+        }
+        return null;
+    }
+    async syncSubscriptionActiveJobs(tenantId) {
+        if (!tenantId)
+            return;
+        const liveCount = await this.getActiveJobsCountForTenant(tenantId);
+        await this.subRepo
+            .createQueryBuilder()
+            .update(tenant_subscription_entity_1.TenantSubscription)
+            .set({ activeJobsUsed: liveCount })
+            .where('tenant_id = :tenantId', { tenantId })
+            .execute();
+    }
     async getActiveJobsCountForTenant(tenantId) {
         await this.expireOverdueJobs();
         const tenant = await this.tenantRepo.findOne({ where: { id: tenantId } });
-        const effectiveTenantId = tenant ? tenant.id : (await this.tenantRepo.findOne({ where: {} }))?.id;
-        if (!effectiveTenantId)
+        if (!tenant)
             return 0;
         return await this.jobRepo.count({
-            where: { tenantId: effectiveTenantId, status: job_posting_entity_1.JobStatus.PUBLISHED },
+            where: { tenantId: tenant.id, status: job_posting_entity_1.JobStatus.PUBLISHED },
         });
     }
     async getPlanJobLimitForTenant(tenantId) {
-        let targetTenantId = tenantId;
         const tenant = await this.tenantRepo.findOne({ where: { id: tenantId } });
-        if (!tenant) {
-            const firstTenant = await this.tenantRepo.findOne({ where: {} });
-            if (firstTenant)
-                targetTenantId = firstTenant.id;
-        }
+        if (!tenant)
+            return 2;
         const sub = await this.subRepo.findOne({
-            where: { tenantId: targetTenantId },
+            where: { tenantId: tenant.id },
             relations: { plan: true },
         });
-        return sub?.plan?.maxActiveJobs || 15;
+        return (sub?.plan?.maxActiveJobs ?? 2) + (sub?.extraActiveJobs ?? 0);
     }
-    async createJob(jobData, isSuperAdmin = false) {
-        let tenantId = jobData.tenantId;
+    async createJob(jobData, isSuperAdmin = false, authUser) {
+        let postedByUserId = authUser?.id || jobData.postedByUserId;
+        let poster = authUser || null;
+        if (!poster && postedByUserId) {
+            poster = await this.userRepo.findOne({ where: { id: postedByUserId } });
+            if (!poster)
+                postedByUserId = undefined;
+        }
+        let tenantId = authUser?.tenantId || jobData.tenantId || poster?.tenantId;
         if (!tenantId) {
-            const firstTenant = await this.tenantRepo.findOne({ where: {} });
+            const firstTenant = await this.tenantRepo.findOne({ where: {}, order: { createdAt: 'DESC' } });
             if (firstTenant)
                 tenantId = firstTenant.id;
         }
-        let postedByUserId = jobData.postedByUserId;
-        if (postedByUserId) {
-            const existingUser = await this.userRepo.findOne({ where: { id: postedByUserId } });
-            if (!existingUser)
-                postedByUserId = undefined;
-        }
         if (!postedByUserId && tenantId) {
             const companyUser = await this.userRepo.findOne({ where: { tenantId } });
-            if (companyUser)
+            if (companyUser) {
                 postedByUserId = companyUser.id;
+                poster = companyUser;
+            }
         }
         if (!postedByUserId) {
             const anyUser = await this.userRepo.findOne({ where: {} });
-            if (anyUser)
+            if (anyUser) {
                 postedByUserId = anyUser.id;
+                poster = anyUser;
+            }
         }
-        if (!isSuperAdmin && postedByUserId) {
-            const poster = await this.userRepo.findOne({ where: { id: postedByUserId } });
-            if (poster && (poster.role === 'COMPANY_ADMIN' || poster.role === 'RECRUITER')) {
+        if (!isSuperAdmin && poster) {
+            if (poster.role === 'COMPANY_ADMIN' || poster.role === 'RECRUITER') {
                 if (!poster.isEmailVerified || !poster.isPhoneVerified) {
                     throw new common_1.ForbiddenException('Account verification is mandatory. Please verify both your company email and mobile number before posting jobs.');
                 }
@@ -260,6 +282,7 @@ let JobsService = class JobsService {
             screeningQuestions: jobData.screeningQuestions || [],
         });
         const saved = await this.jobRepo.save(newJob);
+        await this.syncSubscriptionActiveJobs(saved.tenantId);
         return this.findOne(saved.id);
     }
     async repostJob(originalJobId, editedData, user) {
@@ -318,6 +341,7 @@ let JobsService = class JobsService {
             applicationsCount: 0,
         });
         const saved = await this.jobRepo.save(newJob);
+        await this.syncSubscriptionActiveJobs(saved.tenantId);
         return this.findOne(saved.id);
     }
     async updateJob(id, updateData, isSuperAdmin = false) {
@@ -384,6 +408,7 @@ let JobsService = class JobsService {
             }
         }
         await this.jobRepo.save(job);
+        await this.syncSubscriptionActiveJobs(job.tenantId);
         return this.findOne(id);
     }
     async deleteJob(id) {
@@ -391,7 +416,9 @@ let JobsService = class JobsService {
         if (!job) {
             throw new common_1.NotFoundException(`Job ${id} not found`);
         }
+        const tid = job.tenantId;
         await this.jobRepo.remove(job);
+        await this.syncSubscriptionActiveJobs(tid);
         return { success: true };
     }
     async featureJob(id) {
@@ -401,6 +428,7 @@ let JobsService = class JobsService {
         }
         job.isFeatured = true;
         await this.jobRepo.save(job);
+        await this.syncSubscriptionActiveJobs(job.tenantId);
         return this.findOne(id);
     }
     mapToDto(job) {

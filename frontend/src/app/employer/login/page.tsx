@@ -397,7 +397,7 @@ function EmployerLoginContent() {
           mobileOtp: mobileOtp.trim(),
           industry,
           companySize,
-          selectedPlan: 'PROFESSIONAL',
+          selectedPlan: 'TRIAL',
         }),
       });
 

@@ -23,6 +23,7 @@ const subscription_plan_entity_1 = require("./entities/subscription-plan.entity"
 const billing_transaction_entity_1 = require("./entities/billing-transaction.entity");
 const tenant_subscription_entity_1 = require("./entities/tenant-subscription.entity");
 const subscriptions_service_1 = require("./subscriptions.service");
+const subscription_helpers_1 = require("./subscription-helpers");
 let RazorpayService = RazorpayService_1 = class RazorpayService {
     constructor(planRepo, txnRepo, subRepo, subscriptionsService) {
         this.planRepo = planRepo;
@@ -65,28 +66,15 @@ let RazorpayService = RazorpayService_1 = class RazorpayService {
             tenantName: tenant.name || 'Company',
         };
         if (dto.topupType) {
-            notes.type = 'QUOTA_TOPUP';
-            notes.topupType = dto.topupType;
-            switch (dto.topupType) {
-                case 'RESUME_50':
-                    amountPaise = 2900;
-                    description = '+50 Candidate Resume Downloads Pack';
-                    break;
-                case 'RESUME_150':
-                    amountPaise = 6900;
-                    description = '+150 Candidate Resume Downloads Pack';
-                    break;
-                case 'JOBS_5':
-                    amountPaise = 4900;
-                    description = '+5 Active Job Posting Slots';
-                    break;
-                case 'SEATS_2':
-                    amountPaise = 3900;
-                    description = '+2 Team Recruiter Seats Add-on';
-                    break;
-                default:
-                    throw new common_1.BadRequestException(`Invalid topup type: ${dto.topupType}`);
+            const currentSub = await this.subscriptionsService.getCurrentSubscription(tenant.id);
+            if ((0, subscription_helpers_1.isTrialOrFreePlan)(currentSub?.plan)) {
+                throw new common_1.ForbiddenException('Add-on packs are not available on the Trial plan. Please upgrade to a paid plan first.');
             }
+            const addon = await this.subscriptionsService.resolveAddonPack(dto.topupType);
+            notes.type = 'QUOTA_TOPUP';
+            notes.topupType = addon.code;
+            amountPaise = Math.round(Number(addon.priceMonthly || 0) * 100);
+            description = addon.name;
         }
         else {
             const planCodeOrId = dto.planCodeOrId || 'PRO';

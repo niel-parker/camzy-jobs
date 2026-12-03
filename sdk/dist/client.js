@@ -781,9 +781,13 @@ class JobPortalSdk {
             body: JSON.stringify(data),
         });
     }
-    // --- Super Admin Subscription Packages ---
-    async getPackages() {
-        return this.request('/admin/packages');
+    // --- Super Admin Subscription Packages & Add-ons ---
+    async getPackages(planType) {
+        const qs = planType ? `?planType=${planType}` : '';
+        return this.request(`/admin/packages${qs}`);
+    }
+    async getAddonPacks() {
+        return this.request('/subscriptions/addons');
     }
     async savePackage(pkg) {
         return this.request('/admin/packages', {

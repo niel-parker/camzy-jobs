@@ -17,6 +17,12 @@ export class SubscriptionsController {
     return await this.subscriptionsService.findAllPlans();
   }
 
+  @Get('addons')
+  @ApiOperation({ summary: 'Get available quota add-on packs configured by Super Admin' })
+  async findAllAddons() {
+    return await this.subscriptionsService.findAllAddons();
+  }
+
   @Get('current')
   @ApiOperation({ summary: 'Get live subscription status, limits, and real-time quota consumption for tenant' })
   async getCurrentSubscription(@Query('tenantId') tenantId?: string) {
@@ -43,9 +49,9 @@ export class SubscriptionsController {
   }
 
   @Post('topup')
-  @ApiOperation({ summary: 'Purchase extra quota pack (resumes, job slots, recruiter seats) and generate invoice' })
+  @ApiOperation({ summary: 'Purchase extra quota add-on pack (blocked on Trial plan) and generate invoice' })
   async purchaseTopup(
-    @Body() body: { tenantId?: string; topupType: 'RESUME_50' | 'RESUME_150' | 'JOBS_5' | 'SEATS_2'; paymentMethod?: string },
+    @Body() body: { tenantId?: string; topupType: string; paymentMethod?: string },
   ) {
     return await this.subscriptionsService.purchaseTopup(
       body.tenantId || 'techcorp-global',

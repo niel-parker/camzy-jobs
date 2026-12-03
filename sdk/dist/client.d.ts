@@ -378,7 +378,8 @@ export declare class JobPortalSdk {
         recipientIds?: string[];
         recipientEmails?: string[];
     }): Promise<EmailBroadcastItem>;
-    getPackages(): Promise<SubscriptionPackageItem[]>;
+    getPackages(planType?: 'PLAN' | 'ADDON'): Promise<SubscriptionPackageItem[]>;
+    getAddonPacks(): Promise<SubscriptionPackageItem[]>;
     savePackage(pkg: Partial<SubscriptionPackageItem>): Promise<SubscriptionPackageItem>;
     deletePackage(id: string): Promise<{
         success: boolean;

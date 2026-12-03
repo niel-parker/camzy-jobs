@@ -5,6 +5,18 @@ import { BillingTransaction, TransactionType, TransactionStatus } from './entiti
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { JobPosting } from '../jobs/entities/job-posting.entity';
 import { User } from '../users/entities/user.entity';
+export interface AddonPackDefinition {
+    id: string;
+    code: string;
+    name: string;
+    priceMonthly: number;
+    maxActiveJobs: number;
+    maxResumeDownloads: number;
+    maxTeamSeats: number;
+    features: string[];
+    planType: 'ADDON';
+}
+export declare const DEFAULT_ADDON_PACKS: Omit<AddonPackDefinition, 'id'>[];
 export declare class SubscriptionsService {
     private readonly planRepo;
     private readonly subRepo;
@@ -14,12 +26,15 @@ export declare class SubscriptionsService {
     private readonly userRepo;
     constructor(planRepo: Repository<SubscriptionPlan>, subRepo: Repository<TenantSubscription>, txnRepo: Repository<BillingTransaction>, tenantRepo: Repository<Tenant>, jobRepo: Repository<JobPosting>, userRepo: Repository<User>);
     findAllPlans(): Promise<SubscriptionPlan[]>;
+    findAllAddons(): Promise<SubscriptionPlan[]>;
+    resolveAddonPack(addonIdentifier: string): Promise<AddonPackDefinition>;
     resolveTenant(tenantIdOrSlug?: string): Promise<Tenant>;
     getCurrentSubscription(tenantIdOrSlug?: string): Promise<{
         id: string;
         tenantId: string;
         tenantName: string;
         status: SubscriptionStatus;
+        isTrial: boolean;
         isExpired: boolean;
         daysRemaining: number;
         isNearExpiry: boolean;
@@ -74,6 +89,7 @@ export declare class SubscriptionsService {
             tenantId: string;
             tenantName: string;
             status: SubscriptionStatus;
+            isTrial: boolean;
             isExpired: boolean;
             daysRemaining: number;
             isNearExpiry: boolean;
@@ -131,7 +147,7 @@ export declare class SubscriptionsService {
             periodEnd: Date;
         } & BillingTransaction;
     }>;
-    purchaseTopup(tenantIdOrSlug: string, topupType: 'RESUME_50' | 'RESUME_150' | 'JOBS_5' | 'SEATS_2', paymentMethod?: string): Promise<{
+    purchaseTopup(tenantIdOrSlug: string, topupType: string, paymentMethod?: string): Promise<{
         success: boolean;
         message: string;
         transaction: {
@@ -145,7 +161,11 @@ export declare class SubscriptionsService {
             status: TransactionStatus.PAID;
             paymentMethod: string;
             planCode: string;
-            quotaDetails: any;
+            quotaDetails: {
+                activeJobs: number;
+                resumeDownloads: number;
+                teamSeats: number;
+            };
             periodStart: Date;
             periodEnd: Date;
         } & BillingTransaction;
@@ -154,6 +174,7 @@ export declare class SubscriptionsService {
             tenantId: string;
             tenantName: string;
             status: SubscriptionStatus;
+            isTrial: boolean;
             isExpired: boolean;
             daysRemaining: number;
             isNearExpiry: boolean;

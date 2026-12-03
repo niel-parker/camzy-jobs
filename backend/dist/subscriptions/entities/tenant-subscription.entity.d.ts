@@ -17,6 +17,9 @@ export declare class TenantSubscription {
     activeJobsUsed: number;
     resumeDownloadsUsed: number;
     featuredJobsUsed: number;
+    extraActiveJobs: number;
+    extraResumeDownloads: number;
+    extraTeamSeats: number;
     currentPeriodStart: Date;
     currentPeriodEnd: Date;
     createdAt: Date;

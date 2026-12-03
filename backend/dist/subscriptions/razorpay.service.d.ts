@@ -7,7 +7,7 @@ export interface CreateRazorpayOrderDto {
     tenantId?: string;
     planCodeOrId?: string;
     billingCycle?: 'monthly' | 'yearly';
-    topupType?: 'RESUME_50' | 'RESUME_150' | 'JOBS_5' | 'SEATS_2';
+    topupType?: string;
 }
 export interface VerifyRazorpayPaymentDto {
     razorpay_order_id: string;
@@ -16,7 +16,7 @@ export interface VerifyRazorpayPaymentDto {
     tenantId?: string;
     planCodeOrId?: string;
     billingCycle?: 'monthly' | 'yearly';
-    topupType?: 'RESUME_50' | 'RESUME_150' | 'JOBS_5' | 'SEATS_2';
+    topupType?: string;
 }
 export declare class RazorpayService {
     private readonly planRepo;

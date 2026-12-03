@@ -1001,9 +1001,14 @@ export class JobPortalSdk {
     });
   }
 
-  // --- Super Admin Subscription Packages ---
-  async getPackages(): Promise<SubscriptionPackageItem[]> {
-    return this.request<SubscriptionPackageItem[]>('/admin/packages');
+  // --- Super Admin Subscription Packages & Add-ons ---
+  async getPackages(planType?: 'PLAN' | 'ADDON'): Promise<SubscriptionPackageItem[]> {
+    const qs = planType ? `?planType=${planType}` : '';
+    return this.request<SubscriptionPackageItem[]>(`/admin/packages${qs}`);
+  }
+
+  async getAddonPacks(): Promise<SubscriptionPackageItem[]> {
+    return this.request<SubscriptionPackageItem[]>('/subscriptions/addons');
   }
 
   async savePackage(pkg: Partial<SubscriptionPackageItem>): Promise<SubscriptionPackageItem> {
