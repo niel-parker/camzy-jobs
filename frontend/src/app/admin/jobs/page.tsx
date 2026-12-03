@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { DashboardLayout } from '../../../components/DashboardLayout';
 import { useTheme } from '../../../context/ThemeContext';
 import { SearchableSelect } from '../../../components/SearchableSelect';
+import { FormattedSalaryInput } from '../../../components/FormattedSalaryInput';
 import { CrossCompanyJobItem, CompanyDirectoryItem } from '@job-portal/sdk';
 import { 
   Briefcase, Plus, Search, Building2, MapPin, Users, CheckCircle2, 
@@ -1049,19 +1050,17 @@ export default function AdminCrossCompanyJobsPage() {
                       Annual Salary Range (₹)
                     </label>
                     <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="number"
-                        placeholder="Min Salary"
+                      <FormattedSalaryInput
+                        placeholder="Min Salary (e.g. 5,00,000)"
                         value={jobForm.salaryMin}
-                        onChange={(e) => setJobForm({ ...jobForm, salaryMin: parseInt(e.target.value) || 0 })}
-                        className="px-2 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        onChangeValue={(cleanVal) => setJobForm({ ...jobForm, salaryMin: parseInt(cleanVal, 10) || 0 })}
+                        className="w-full px-2 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
-                      <input
-                        type="number"
-                        placeholder="Max Salary"
+                      <FormattedSalaryInput
+                        placeholder="Max Salary (e.g. 15,00,000)"
                         value={jobForm.salaryMax}
-                        onChange={(e) => setJobForm({ ...jobForm, salaryMax: parseInt(e.target.value) || 0 })}
-                        className="px-2 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        onChangeValue={(cleanVal) => setJobForm({ ...jobForm, salaryMax: parseInt(cleanVal, 10) || 0 })}
+                        className="w-full px-2 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
                     </div>
                   </div>
@@ -1504,22 +1503,20 @@ export default function AdminCrossCompanyJobsPage() {
                       />
                     </div>
                     <div>
-                      <label className="font-bold theme-text block mb-1">Salary Min</label>
-                      <input
-                        type="number"
-                        min={0}
+                      <label className="font-bold theme-text block mb-1">Salary Min (₹)</label>
+                      <FormattedSalaryInput
+                        placeholder="e.g. 5,00,000"
                         value={editFullForm.salaryMin}
-                        onChange={(e) => setEditFullForm({ ...editFullForm, salaryMin: Number(e.target.value) })}
+                        onChangeValue={(cleanVal) => setEditFullForm({ ...editFullForm, salaryMin: Number(cleanVal) || 0 })}
                         className="w-full px-3 py-2 rounded-xl border theme-border theme-surface theme-text"
                       />
                     </div>
                     <div>
-                      <label className="font-bold theme-text block mb-1">Salary Max</label>
-                      <input
-                        type="number"
-                        min={0}
+                      <label className="font-bold theme-text block mb-1">Salary Max (₹)</label>
+                      <FormattedSalaryInput
+                        placeholder="e.g. 15,00,000"
                         value={editFullForm.salaryMax}
-                        onChange={(e) => setEditFullForm({ ...editFullForm, salaryMax: Number(e.target.value) })}
+                        onChangeValue={(cleanVal) => setEditFullForm({ ...editFullForm, salaryMax: Number(cleanVal) || 0 })}
                         className="w-full px-3 py-2 rounded-xl border theme-border theme-surface theme-text"
                       />
                     </div>

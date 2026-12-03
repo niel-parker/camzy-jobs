@@ -353,8 +353,8 @@ export class JobsService implements OnModuleInit {
       category: jobData.category || 'Engineering',
       employmentType: normalizeEmploymentType(jobData.employmentType || (jobData as any).jobType),
       experienceLevel: normalizeExperienceLevel(jobData.experienceLevel),
-      salaryMin: jobData.salaryMin || 500000,
-      salaryMax: jobData.salaryMax || 1500000,
+      salaryMin: Number(String(jobData.salaryMin ?? '500000').replace(/,/g, '')) || 500000,
+      salaryMax: Number(String(jobData.salaryMax ?? '1500000').replace(/,/g, '')) || 1500000,
       currency: jobData.currency || 'INR',
       isSalaryVisible: jobData.isSalaryVisible ?? true,
       locationCountry: (jobData as any).locationCountry || 'India',
@@ -484,8 +484,12 @@ export class JobsService implements OnModuleInit {
     if (updateData.experienceLevel !== undefined) {
       job.experienceLevel = normalizeExperienceLevel(updateData.experienceLevel);
     }
-    if (updateData.salaryMin !== undefined) job.salaryMin = updateData.salaryMin;
-    if (updateData.salaryMax !== undefined) job.salaryMax = updateData.salaryMax;
+    if (updateData.salaryMin !== undefined) {
+      job.salaryMin = Number(String(updateData.salaryMin).replace(/,/g, '')) || 0;
+    }
+    if (updateData.salaryMax !== undefined) {
+      job.salaryMax = Number(String(updateData.salaryMax).replace(/,/g, '')) || 0;
+    }
     if (updateData.currency !== undefined) job.currency = updateData.currency;
     if (updateData.isSalaryVisible !== undefined) job.isSalaryVisible = updateData.isSalaryVisible;
     if (updateData.location !== undefined) job.locationCity = updateData.location;

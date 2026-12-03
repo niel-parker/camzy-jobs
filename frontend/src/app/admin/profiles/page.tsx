@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { ProfileResumeModal } from '../../../components/ProfileResumeModal';
 import { SearchableSelect } from '../../../components/SearchableSelect';
+import { FormattedSalaryInput, stripCommas } from '../../../components/FormattedSalaryInput';
 
 function AdminUserProfilesContent() {
   const { sdk } = useTheme();
@@ -296,8 +297,8 @@ function AdminUserProfilesContent() {
         payload.headline = editForm.headline.trim();
         payload.experienceYears = editForm.experienceYears ? Number(editForm.experienceYears) : 0;
         payload.noticePeriod = editForm.noticePeriod.trim();
-        payload.currentSalary = editForm.currentSalary ? Number(editForm.currentSalary) : null;
-        payload.expectedSalary = editForm.expectedSalary ? Number(editForm.expectedSalary) : null;
+        payload.currentSalary = editForm.currentSalary ? Number(stripCommas(editForm.currentSalary)) : null;
+        payload.expectedSalary = editForm.expectedSalary ? Number(stripCommas(editForm.expectedSalary)) : null;
         payload.skills = editForm.skills ? editForm.skills.split(',').map((s) => s.trim()).filter(Boolean) : [];
         payload.preferredLocations = editForm.preferredLocations ? editForm.preferredLocations.split(',').map((s) => s.trim()).filter(Boolean) : [];
         payload.summary = editForm.summary.trim();
@@ -1030,22 +1031,20 @@ function AdminUserProfilesContent() {
 
                       <div className="space-y-1">
                         <label className="text-[11px] font-bold theme-text">Current Salary (Annual ₹)</label>
-                        <input
-                          type="number"
-                          placeholder="e.g. 900000"
+                        <FormattedSalaryInput
+                          placeholder="e.g. 9,00,000"
                           value={editForm.currentSalary}
-                          onChange={(e) => setEditForm({ ...editForm, currentSalary: e.target.value })}
+                          onChangeValue={(cleanVal) => setEditForm({ ...editForm, currentSalary: cleanVal })}
                           className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         />
                       </div>
 
                       <div className="space-y-1">
                         <label className="text-[11px] font-bold theme-text">Expected Salary (Annual ₹)</label>
-                        <input
-                          type="number"
-                          placeholder="e.g. 1200000"
+                        <FormattedSalaryInput
+                          placeholder="e.g. 12,00,000"
                           value={editForm.expectedSalary}
-                          onChange={(e) => setEditForm({ ...editForm, expectedSalary: e.target.value })}
+                          onChangeValue={(cleanVal) => setEditForm({ ...editForm, expectedSalary: cleanVal })}
                           className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         />
                       </div>

@@ -9,6 +9,7 @@ import { DashboardLayout } from '../../../../components/DashboardLayout';
 import { LocationSearchDropdown } from '../../../../components/LocationSearchDropdown';
 import { SkillKeywordAutocomplete } from '../../../../components/SkillKeywordAutocomplete';
 import { ExperienceRangeSelector } from '../../../../components/ExperienceRangeSelector';
+import { FormattedSalaryInput } from '../../../../components/FormattedSalaryInput';
 import { ArrowLeft, Sparkles, AlertCircle, Plus, Trash2, HelpCircle, ExternalLink, FileText, EyeOff, Eye, Gift, Calendar, UserCheck, Lock, Clock, RotateCcw } from 'lucide-react';
 
 interface ScreeningQItem {
@@ -516,20 +517,20 @@ export default function CreateJobPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-[11px] font-semibold theme-muted block mb-1">Min Salary (₹)</label>
-                  <input
-                    type="number"
+                  <FormattedSalaryInput
+                    placeholder="e.g. 5,00,000"
                     value={formData.salaryMin}
-                    onChange={(e) => setFormData({ ...formData, salaryMin: e.target.value })}
+                    onChangeValue={(cleanVal) => setFormData({ ...formData, salaryMin: cleanVal })}
                     className="w-full px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs theme-text outline-none focus:border-indigo-500"
                   />
                 </div>
 
                 <div>
                   <label className="text-[11px] font-semibold theme-muted block mb-1">Max Salary (₹)</label>
-                  <input
-                    type="number"
+                  <FormattedSalaryInput
+                    placeholder="e.g. 15,00,000"
                     value={formData.salaryMax}
-                    onChange={(e) => setFormData({ ...formData, salaryMax: e.target.value })}
+                    onChangeValue={(cleanVal) => setFormData({ ...formData, salaryMax: cleanVal })}
                     className="w-full px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs theme-text outline-none focus:border-indigo-500"
                   />
                 </div>

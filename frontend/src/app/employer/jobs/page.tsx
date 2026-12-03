@@ -15,6 +15,7 @@ import { LocationSearchDropdown } from '../../../components/LocationSearchDropdo
 import { ExperienceRangeSelector } from '../../../components/ExperienceRangeSelector';
 import { SkillKeywordAutocomplete } from '../../../components/SkillKeywordAutocomplete';
 import { SearchableSelect } from '../../../components/SearchableSelect';
+import { FormattedSalaryInput } from '../../../components/FormattedSalaryInput';
 
 export default function EmployerJobListingsPage() {
   const { user, sdk } = useTheme();
@@ -724,20 +725,20 @@ export default function EmployerJobListingsPage() {
 
                 <div>
                   <label className="block text-xs font-bold theme-text mb-1">Min Salary (₹ / INR)</label>
-                  <input
-                    type="number"
+                  <FormattedSalaryInput
+                    placeholder="e.g. 5,00,000"
                     value={editForm.salaryMin}
-                    onChange={(e) => setEditForm({ ...editForm, salaryMin: Number(e.target.value) })}
+                    onChangeValue={(cleanVal) => setEditForm({ ...editForm, salaryMin: Number(cleanVal) || 0 })}
                     className="w-full px-3 py-2 text-xs rounded-xl theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold theme-text mb-1">Max Salary (₹ / INR)</label>
-                  <input
-                    type="number"
+                  <FormattedSalaryInput
+                    placeholder="e.g. 15,00,000"
                     value={editForm.salaryMax}
-                    onChange={(e) => setEditForm({ ...editForm, salaryMax: Number(e.target.value) })}
+                    onChangeValue={(cleanVal) => setEditForm({ ...editForm, salaryMax: Number(cleanVal) || 0 })}
                     className="w-full px-3 py-2 text-xs rounded-xl theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>

@@ -10,6 +10,7 @@ import {
 import { ProfileResumeModal } from '../../../components/ProfileResumeModal';
 import { CandidateRecruiterDrawer } from '../../../components/CandidateRecruiterDrawer';
 import { resolveMediaUrl } from '../../../utils/media';
+import { FormattedSalaryInput, stripCommas } from '../../../components/FormattedSalaryInput';
 
 interface ResumeItem {
   id: string;
@@ -558,8 +559,8 @@ export default function CandidateProfilePage() {
           summary: profile.summary,
           currentTitle: profile.currentTitle,
           experienceYears: Number(profile.experienceYears) || 0,
-          currentSalary: Number(profile.currentSalary) || 0,
-          expectedSalary: Number(profile.expectedSalary) || 0,
+          currentSalary: Number(stripCommas(profile.currentSalary)) || 0,
+          expectedSalary: Number(stripCommas(profile.expectedSalary)) || 0,
           noticePeriod: profile.noticePeriod,
           preferredLocations: profile.preferredLocations,
           skills: skillsList.length > 0 ? skillsList : profile.skills.split(',').map((s) => s.trim()).filter(Boolean),
@@ -1628,36 +1629,24 @@ export default function CandidateProfilePage() {
 
             <div>
               <label className="block font-bold theme-text mb-1">Current Annual Salary (INR)</label>
-              <input
-                type="number"
-                placeholder="1800000"
+              <FormattedSalaryInput
+                placeholder="e.g. 3,50,000"
                 value={profile.currentSalary}
-                onChange={(e) => setProfile({ ...profile, currentSalary: e.target.value })}
-                onBlur={(e) => handleAutoSaveSalary('currentSalary', e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.currentTarget.blur();
-                    handleAutoSaveSalary('currentSalary', (e.target as HTMLInputElement).value);
-                  }
-                }}
+                onChangeValue={(cleanVal) => setProfile({ ...profile, currentSalary: cleanVal })}
+                onBlurValue={(cleanVal) => handleAutoSaveSalary('currentSalary', cleanVal)}
+                onEnterValue={(cleanVal) => handleAutoSaveSalary('currentSalary', cleanVal)}
                 className="w-full px-3 py-2.5 rounded-xl border theme-border theme-surface theme-text focus:ring-2 focus:ring-indigo-500 focus:outline-none"
               />
             </div>
 
             <div>
               <label className="block font-bold theme-text mb-1">Expected Annual Salary (INR)</label>
-              <input
-                type="number"
-                placeholder="2400000"
+              <FormattedSalaryInput
+                placeholder="e.g. 6,00,000"
                 value={profile.expectedSalary}
-                onChange={(e) => setProfile({ ...profile, expectedSalary: e.target.value })}
-                onBlur={(e) => handleAutoSaveSalary('expectedSalary', e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.currentTarget.blur();
-                    handleAutoSaveSalary('expectedSalary', (e.target as HTMLInputElement).value);
-                  }
-                }}
+                onChangeValue={(cleanVal) => setProfile({ ...profile, expectedSalary: cleanVal })}
+                onBlurValue={(cleanVal) => handleAutoSaveSalary('expectedSalary', cleanVal)}
+                onEnterValue={(cleanVal) => handleAutoSaveSalary('expectedSalary', cleanVal)}
                 className="w-full px-3 py-2.5 rounded-xl border theme-border theme-surface theme-text focus:ring-2 focus:ring-indigo-500 focus:outline-none"
               />
             </div>
@@ -2717,36 +2706,24 @@ export default function CandidateProfilePage() {
 
                 <div>
                   <label className="block font-bold theme-text mb-1">Current Salary (INR)</label>
-                  <input
-                    type="number"
-                    placeholder="1800000"
+                  <FormattedSalaryInput
+                    placeholder="e.g. 3,50,000"
                     value={profile.currentSalary}
-                    onChange={(e) => setProfile({ ...profile, currentSalary: e.target.value })}
-                    onBlur={(e) => handleAutoSaveSalary('currentSalary', e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAutoSaveSalary('currentSalary', (e.target as HTMLInputElement).value);
-                      }
-                    }}
+                    onChangeValue={(cleanVal) => setProfile({ ...profile, currentSalary: cleanVal })}
+                    onBlurValue={(cleanVal) => handleAutoSaveSalary('currentSalary', cleanVal)}
+                    onEnterValue={(cleanVal) => handleAutoSaveSalary('currentSalary', cleanVal)}
                     className="w-full px-3 py-2.5 rounded-xl border theme-border theme-surface theme-text focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block font-bold theme-text mb-1">Expected Salary (INR)</label>
-                  <input
-                    type="number"
-                    placeholder="2400000"
+                  <FormattedSalaryInput
+                    placeholder="e.g. 6,00,000"
                     value={profile.expectedSalary}
-                    onChange={(e) => setProfile({ ...profile, expectedSalary: e.target.value })}
-                    onBlur={(e) => handleAutoSaveSalary('expectedSalary', e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAutoSaveSalary('expectedSalary', (e.target as HTMLInputElement).value);
-                      }
-                    }}
+                    onChangeValue={(cleanVal) => setProfile({ ...profile, expectedSalary: cleanVal })}
+                    onBlurValue={(cleanVal) => handleAutoSaveSalary('expectedSalary', cleanVal)}
+                    onEnterValue={(cleanVal) => handleAutoSaveSalary('expectedSalary', cleanVal)}
                     className="w-full px-3 py-2.5 rounded-xl border theme-border theme-surface theme-text focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                   />
                 </div>

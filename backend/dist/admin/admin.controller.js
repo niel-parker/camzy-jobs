@@ -602,10 +602,12 @@ let AdminController = class AdminController {
                 cand.experienceYears = Number(body.experienceYears) || 0;
             }
             if (body.currentSalary !== undefined) {
-                cand.currentSalary = body.currentSalary !== '' && body.currentSalary !== null ? Number(body.currentSalary) : null;
+                const cleanCur = String(body.currentSalary).replace(/,/g, '').trim();
+                cand.currentSalary = cleanCur !== '' && body.currentSalary !== null ? Number(cleanCur) : null;
             }
             if (body.expectedSalary !== undefined) {
-                cand.expectedSalary = body.expectedSalary !== '' && body.expectedSalary !== null ? Number(body.expectedSalary) : null;
+                const cleanExp = String(body.expectedSalary).replace(/,/g, '').trim();
+                cand.expectedSalary = cleanExp !== '' && body.expectedSalary !== null ? Number(cleanExp) : null;
             }
             if (body.skills !== undefined) {
                 cand.skills = Array.isArray(body.skills)
@@ -727,8 +729,8 @@ let AdminController = class AdminController {
             locationState: body.locationState || null,
             locationCountry: body.locationCountry || 'India',
             isRemote: body.isRemote ?? true,
-            salaryMin: body.salaryMin ? parseInt(body.salaryMin, 10) : 500000,
-            salaryMax: body.salaryMax ? parseInt(body.salaryMax, 10) : 1500000,
+            salaryMin: body.salaryMin ? parseInt(String(body.salaryMin).replace(/,/g, ''), 10) : 500000,
+            salaryMax: body.salaryMax ? parseInt(String(body.salaryMax).replace(/,/g, ''), 10) : 1500000,
             currency: body.currency || 'INR',
             isSalaryVisible: body.isSalaryVisible ?? true,
             minExperience: body.minExperience ?? 2,
@@ -851,9 +853,9 @@ let AdminController = class AdminController {
         if (body.isRemote !== undefined)
             job.isRemote = Boolean(body.isRemote);
         if (body.salaryMin !== undefined)
-            job.salaryMin = Number(body.salaryMin) || 0;
+            job.salaryMin = Number(String(body.salaryMin).replace(/,/g, '')) || 0;
         if (body.salaryMax !== undefined)
-            job.salaryMax = Number(body.salaryMax) || 0;
+            job.salaryMax = Number(String(body.salaryMax).replace(/,/g, '')) || 0;
         if (body.minExperience !== undefined)
             job.minExperience = Number(body.minExperience) || 0;
         if (body.maxExperience !== undefined)

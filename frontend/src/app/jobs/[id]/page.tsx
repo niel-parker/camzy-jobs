@@ -7,6 +7,7 @@ import { useTheme } from '../../../context/ThemeContext';
 import { JobListing } from '@job-portal/sdk';
 import { resolveMediaUrl } from '../../../utils/media';
 import { ShareJobModal } from '../../../components/ShareJobModal';
+import { FormattedSalaryInput, formatIndianSalary } from '../../../components/FormattedSalaryInput';
 import { 
   Building2, MapPin, IndianRupee, ArrowLeft, CheckCircle2, ShieldCheck, 
   AlertCircle, Loader2, Sparkles, FileText, Send, User, Upload, Clock, X, ChevronRight, AlertTriangle, Briefcase, Check, Share2, Mail, Gift, Bookmark, Search
@@ -315,10 +316,13 @@ export default function JobDetailPage() {
         }
       }
 
+      const formattedCurCtc = formatIndianSalary(currentCtc);
+      const formattedExpCtc = formatIndianSalary(expectedCtc);
+
       const answersJson = {
         noticePeriod,
-        currentCtc: currentCtc.trim() || 'Not specified',
-        expectedCtc: expectedCtc.trim(),
+        currentCtc: formattedCurCtc ? `₹${formattedCurCtc}` : 'Not specified',
+        expectedCtc: formattedExpCtc ? `₹${formattedExpCtc}` : expectedCtc.trim(),
         currentLocation: currentLocation.trim() || 'Not specified',
         willingToRelocate: willingToRelocate ? 'Yes' : 'No',
         ...readableScreeningAnswers,
@@ -750,39 +754,29 @@ export default function JobDetailPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                       <div>
                         <label className="block font-bold theme-text mb-1">
-                          Current Annual CTC (₹ / INR or LPA)
+                          Current Annual CTC (₹ / INR)
                         </label>
-                        <input
-                          type="text"
-                          placeholder="e.g. 350000 or 3.5 LPA"
+                        <FormattedSalaryInput
+                          placeholder="e.g. 3,50,000"
                           value={currentCtc}
-                          onChange={(e) => setCurrentCtc(e.target.value)}
+                          onChangeValue={setCurrentCtc}
+                          hintPrefix="From your profile / entered"
                           className="w-full px-3 py-2 rounded-xl theme-surface border theme-border theme-text focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                         />
-                        {formatSalaryHint(currentCtc) && (
-                          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1 block">
-                            From your profile / entered: {formatSalaryHint(currentCtc)}
-                          </span>
-                        )}
                       </div>
 
                       <div>
                         <label className="block font-bold theme-text mb-1">
-                          Expected Annual CTC (₹ / INR or LPA) <span className="text-rose-500">*</span>
+                          Expected Annual CTC (₹ / INR) <span className="text-rose-500">*</span>
                         </label>
-                        <input
-                          type="text"
+                        <FormattedSalaryInput
                           required
-                          placeholder="Enter your expected CTC (e.g. 600000 or 6 LPA)"
+                          placeholder="e.g. 6,50,000"
                           value={expectedCtc}
-                          onChange={(e) => setExpectedCtc(e.target.value)}
+                          onChangeValue={setExpectedCtc}
+                          hintPrefix="Expected"
                           className="w-full px-3 py-2 rounded-xl theme-surface border theme-border theme-text focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                         />
-                        {formatSalaryHint(expectedCtc) && (
-                          <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold mt-1 block">
-                            Expected: {formatSalaryHint(expectedCtc)}
-                          </span>
-                        )}
                       </div>
 
                       <div>
