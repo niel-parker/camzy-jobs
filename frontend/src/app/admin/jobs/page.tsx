@@ -68,17 +68,17 @@ export default function AdminCrossCompanyJobsPage() {
   const [jobForm, setJobForm] = useState({
     tenantId: '',
     title: '',
-    category: 'Engineering & Technology',
-    location: 'Bangalore, Karnataka, India',
+    category: '',
+    location: '',
     jobType: 'Full-time',
-    minExperience: 3,
-    maxExperience: 7,
-    salaryMin: 1200000,
-    salaryMax: 2400000,
+    minExperience: '' as any,
+    maxExperience: '' as any,
+    salaryMin: '' as any,
+    salaryMax: '' as any,
     description: '',
-    skills: 'TypeScript, React, Node.js',
-    isRemote: true,
-    isFeatured: true,
+    skills: '',
+    isRemote: false,
+    isFeatured: false,
     expiresAt: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
   });
 
@@ -320,13 +320,13 @@ export default function AdminCrossCompanyJobsPage() {
       await sdk.postJobAsCompany({
         tenantId: jobForm.tenantId,
         title: jobForm.title.trim(),
-        category: jobForm.category,
-        location: jobForm.location,
+        category: jobForm.category.trim() || 'General',
+        location: jobForm.location.trim(),
         jobType: jobForm.jobType,
-        minExperience: Number(jobForm.minExperience),
-        maxExperience: Number(jobForm.maxExperience),
-        salaryMin: Number(jobForm.salaryMin),
-        salaryMax: Number(jobForm.salaryMax),
+        minExperience: jobForm.minExperience !== '' ? Number(jobForm.minExperience) : 0,
+        maxExperience: jobForm.maxExperience !== '' ? Number(jobForm.maxExperience) : 0,
+        salaryMin: jobForm.salaryMin ? Number(String(jobForm.salaryMin).replace(/,/g, '')) : undefined,
+        salaryMax: jobForm.salaryMax ? Number(String(jobForm.salaryMax).replace(/,/g, '')) : undefined,
         description: jobForm.description || `Opportunity for ${jobForm.title} at ${companies.find(c => c.id === jobForm.tenantId)?.name || 'our company'}.`,
         skills: skillsArray,
         isRemote: jobForm.isRemote,
@@ -335,6 +335,22 @@ export default function AdminCrossCompanyJobsPage() {
       });
 
       setPostSuccess('Job successfully posted on behalf of company (quota bypassed)!');
+      setJobForm({
+        tenantId: '',
+        title: '',
+        category: '',
+        location: '',
+        jobType: 'Full-time',
+        minExperience: '',
+        maxExperience: '',
+        salaryMin: '',
+        salaryMax: '',
+        description: '',
+        skills: '',
+        isRemote: false,
+        isFeatured: false,
+        expiresAt: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+      });
       setTimeout(() => {
         setIsPostModalOpen(false);
         setPostSuccess(null);
@@ -913,7 +929,7 @@ export default function AdminCrossCompanyJobsPage() {
         {/* Post Job on Behalf Modal */}
         {isPostModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 bg-slate-950/75 backdrop-blur-sm animate-fade-in overflow-y-auto">
-            <div className="relative w-full max-w-xl max-h-[90vh] my-auto flex flex-col theme-surface border theme-border rounded-2xl shadow-2xl overflow-hidden">
+            <div className="relative w-full max-w-3xl max-h-[90vh] my-auto flex flex-col theme-surface border theme-border rounded-2xl shadow-2xl overflow-hidden">
               <div className="flex-shrink-0 p-4 sm:p-5 border-b theme-border flex items-start justify-between gap-3 bg-inherit">
                 <div className="min-w-0 flex-1">
                   <h3 className="text-sm font-black theme-text flex items-center gap-1.5 truncate">
@@ -980,13 +996,14 @@ export default function AdminCrossCompanyJobsPage() {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="text-[11px] font-black uppercase tracking-wider theme-text">
                       Job Category
                     </label>
                     <input
                       type="text"
+                      placeholder="e.g. Engineering, Product, Finance"
                       value={jobForm.category}
                       onChange={(e) => setJobForm({ ...jobForm, category: e.target.value })}
                       className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -1016,13 +1033,14 @@ export default function AdminCrossCompanyJobsPage() {
                   </label>
                   <input
                     type="text"
+                    placeholder="e.g. Bengaluru, Karnataka, India"
                     value={jobForm.location}
                     onChange={(e) => setJobForm({ ...jobForm, location: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <label className="text-[11px] font-black uppercase tracking-wider theme-text">
                       Experience (Min - Max Yrs)
@@ -1030,17 +1048,19 @@ export default function AdminCrossCompanyJobsPage() {
                     <div className="grid grid-cols-2 gap-2">
                       <input
                         type="number"
-                        placeholder="Min"
+                        min={0}
+                        placeholder="Min Yrs"
                         value={jobForm.minExperience}
-                        onChange={(e) => setJobForm({ ...jobForm, minExperience: parseInt(e.target.value) || 0 })}
-                        className="px-2 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        onChange={(e) => setJobForm({ ...jobForm, minExperience: e.target.value === '' ? '' : parseInt(e.target.value, 10) })}
+                        className="px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
                       <input
                         type="number"
-                        placeholder="Max"
+                        min={0}
+                        placeholder="Max Yrs"
                         value={jobForm.maxExperience}
-                        onChange={(e) => setJobForm({ ...jobForm, maxExperience: parseInt(e.target.value) || 0 })}
-                        className="px-2 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        onChange={(e) => setJobForm({ ...jobForm, maxExperience: e.target.value === '' ? '' : parseInt(e.target.value, 10) })}
+                        className="px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
                     </div>
                   </div>
@@ -1053,14 +1073,14 @@ export default function AdminCrossCompanyJobsPage() {
                       <FormattedSalaryInput
                         placeholder="Min Salary (e.g. 5,00,000)"
                         value={jobForm.salaryMin}
-                        onChangeValue={(cleanVal) => setJobForm({ ...jobForm, salaryMin: parseInt(cleanVal, 10) || 0 })}
-                        className="w-full px-2 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        onChangeValue={(cleanVal) => setJobForm({ ...jobForm, salaryMin: cleanVal ? parseInt(cleanVal, 10) : '' })}
+                        className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
                       <FormattedSalaryInput
                         placeholder="Max Salary (e.g. 15,00,000)"
                         value={jobForm.salaryMax}
-                        onChangeValue={(cleanVal) => setJobForm({ ...jobForm, salaryMax: parseInt(cleanVal, 10) || 0 })}
-                        className="w-full px-2 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        onChangeValue={(cleanVal) => setJobForm({ ...jobForm, salaryMax: cleanVal ? parseInt(cleanVal, 10) : '' })}
+                        className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
                     </div>
                   </div>

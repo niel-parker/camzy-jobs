@@ -882,13 +882,19 @@ export class AdminController {
       locationState: body.locationState || null,
       locationCountry: body.locationCountry || 'India',
       isRemote: body.isRemote ?? true,
-      salaryMin: body.salaryMin ? parseInt(String(body.salaryMin).replace(/,/g, ''), 10) : 500000,
-      salaryMax: body.salaryMax ? parseInt(String(body.salaryMax).replace(/,/g, ''), 10) : 1500000,
+      salaryMin:
+        body.salaryMin !== undefined && body.salaryMin !== null && String(body.salaryMin).trim() !== ''
+          ? parseInt(String(body.salaryMin).replace(/,/g, ''), 10) || null
+          : null,
+      salaryMax:
+        body.salaryMax !== undefined && body.salaryMax !== null && String(body.salaryMax).trim() !== ''
+          ? parseInt(String(body.salaryMax).replace(/,/g, ''), 10) || null
+          : null,
       currency: body.currency || 'INR',
       isSalaryVisible: body.isSalaryVisible ?? true,
-      minExperience: body.minExperience ?? 2,
-      maxExperience: body.maxExperience ?? 5,
-      skills: body.skills || ['Full Stack'],
+      minExperience: body.minExperience ?? 0,
+      maxExperience: body.maxExperience ?? 0,
+      skills: Array.isArray(body.skills) ? body.skills : [],
       isFeatured: body.isFeatured ?? false,
       applyType: body.applyType || 'INTERNAL',
       applyUrl: body.applyUrl || null,

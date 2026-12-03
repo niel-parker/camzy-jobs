@@ -254,6 +254,12 @@ let JobsService = class JobsService {
         }
         const slugBase = (jobData.title || 'job').toLowerCase().replace(/[^a-z0-9]+/g, '-');
         const slug = `${slugBase}-${Date.now().toString().slice(-4)}`;
+        const rawSalaryMin = jobData.salaryMin !== undefined && jobData.salaryMin !== null && String(jobData.salaryMin).trim() !== ''
+            ? Number(String(jobData.salaryMin).replace(/,/g, ''))
+            : null;
+        const rawSalaryMax = jobData.salaryMax !== undefined && jobData.salaryMax !== null && String(jobData.salaryMax).trim() !== ''
+            ? Number(String(jobData.salaryMax).replace(/,/g, ''))
+            : null;
         const newJob = this.jobRepo.create({
             tenantId: tenantId || 'tnt-techcorp',
             postedByUserId: postedByUserId,
@@ -263,16 +269,16 @@ let JobsService = class JobsService {
             category: jobData.category || 'Engineering',
             employmentType: normalizeEmploymentType(jobData.employmentType || jobData.jobType),
             experienceLevel: normalizeExperienceLevel(jobData.experienceLevel),
-            salaryMin: Number(String(jobData.salaryMin ?? '500000').replace(/,/g, '')) || 500000,
-            salaryMax: Number(String(jobData.salaryMax ?? '1500000').replace(/,/g, '')) || 1500000,
+            salaryMin: rawSalaryMin !== null && Number.isFinite(rawSalaryMin) && rawSalaryMin > 0 ? rawSalaryMin : null,
+            salaryMax: rawSalaryMax !== null && Number.isFinite(rawSalaryMax) && rawSalaryMax > 0 ? rawSalaryMax : null,
             currency: jobData.currency || 'INR',
             isSalaryVisible: jobData.isSalaryVisible ?? true,
-            locationCountry: jobData.locationCountry || 'India',
+            locationCountry: jobData.locationCountry || '',
             locationState: jobData.locationState || null,
             locationCity: jobData.locationCity || jobData.location || 'Remote',
             minExperience: jobData.minExperience ?? 0,
-            maxExperience: jobData.maxExperience ?? 5,
-            skills: jobData.skills || [],
+            maxExperience: jobData.maxExperience ?? 0,
+            skills: Array.isArray(jobData.skills) ? jobData.skills : [],
             isRemote: jobData.isRemote ?? true,
             isFeatured: jobData.isFeatured ?? false,
             applyType: jobData.applyType || 'INTERNAL',

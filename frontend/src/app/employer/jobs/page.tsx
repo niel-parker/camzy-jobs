@@ -51,10 +51,10 @@ export default function EmployerJobListingsPage() {
     isRemote: true,
     employmentType: 'Full-time',
     experienceLevel: 'Mid',
-    salaryMin: 100000,
-    salaryMax: 150000,
-    minExperience: 2,
-    maxExperience: 5,
+    salaryMin: 0,
+    salaryMax: 0,
+    minExperience: 0,
+    maxExperience: 0,
     skills: [],
     description: '',
   });
@@ -120,10 +120,10 @@ export default function EmployerJobListingsPage() {
       isRemote: job.isRemote ?? true,
       employmentType: (job.employmentType as any) || 'Full-time',
       experienceLevel: (job.experienceLevel as any) || 'Mid',
-      salaryMin: job.salaryMin || 100000,
-      salaryMax: job.salaryMax || 150000,
-      minExperience: job.minExperience ?? 2,
-      maxExperience: job.maxExperience ?? 5,
+      salaryMin: job.salaryMin ?? 0,
+      salaryMax: job.salaryMax ?? 0,
+      minExperience: job.minExperience ?? 0,
+      maxExperience: job.maxExperience ?? 0,
       skills: job.skills || [],
       description: job.description || '',
     });
@@ -572,7 +572,7 @@ export default function EmployerJobListingsPage() {
       {/* Edit / Repost Job Modal */}
       {editingJob && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 md:p-6 overflow-y-auto">
-          <div className="relative w-full max-w-2xl max-h-[90vh] my-auto flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-3xl max-h-[90vh] my-auto flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="flex-shrink-0 p-4 sm:p-5 border-b theme-border flex items-start justify-between gap-3 bg-inherit">
               <div className="min-w-0 flex-1">
                 <h3 className="text-base font-black theme-text flex items-center gap-2 truncate">

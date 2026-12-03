@@ -28,16 +28,16 @@ export default function CreateJobPage() {
 
   const [formData, setFormData] = useState({
     title: '',
-    category: 'Engineering',
-    employmentType: 'Full-time' as const,
-    experienceLevel: 'Senior' as const,
+    category: '',
+    employmentType: '',
+    experienceLevel: '',
     location: '',
-    isRemote: true,
-    salaryMin: '500000',
-    salaryMax: '1500000',
+    isRemote: false,
+    salaryMin: '',
+    salaryMax: '',
     currency: 'INR',
     isSalaryVisible: true,
-    skillsInput: 'TypeScript, Next.js, NestJS',
+    skillsInput: '',
     genderPreference: 'ANY' as 'ANY' | 'MALE' | 'FEMALE',
     expiresAt: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
     description: '',
@@ -46,25 +46,16 @@ export default function CreateJobPage() {
     applyUrl: '',
   });
 
-  const [minExperience, setMinExperience] = useState<number>(3);
-  const [maxExperience, setMaxExperience] = useState<number>(5);
+  const [minExperience, setMinExperience] = useState<number>(0);
+  const [maxExperience, setMaxExperience] = useState<number>(0);
   const [locationDetails, setLocationDetails] = useState<{ city: string; state?: string; country: string }>({
-    city: 'San Francisco',
-    state: 'California',
-    country: 'United States',
+    city: '',
+    state: '',
+    country: '',
   });
-  const [selectedSkills, setSelectedSkills] = useState<string[]>([
-    'TypeScript',
-    'Next.js',
-    'NestJS',
-    'React',
-  ]);
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
 
-  const [selectedBenefits, setSelectedBenefits] = useState<string[]>([
-    'Health Insurance',
-    'Work From Home / Remote',
-    'Performance Bonus',
-  ]);
+  const [selectedBenefits, setSelectedBenefits] = useState<string[]>([]);
 
   const [screeningQuestions, setScreeningQuestions] = useState<ScreeningQItem[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -216,27 +207,30 @@ export default function CreateJobPage() {
           isRequired: q.isRequired,
         }));
 
+      const parsedSalaryMin = formData.salaryMin ? Number(String(formData.salaryMin).replace(/,/g, '')) : null;
+      const parsedSalaryMax = formData.salaryMax ? Number(String(formData.salaryMax).replace(/,/g, '')) : null;
+
       const jobPayload: any = {
         title: formData.title,
-        category: formData.category,
-        employmentType: formData.employmentType,
-        experienceLevel: formData.experienceLevel,
+        category: formData.category || 'General',
+        employmentType: formData.employmentType || 'Full-time',
+        experienceLevel: formData.experienceLevel || 'Mid',
         minExperience: minExperience,
         maxExperience: maxExperience,
-        location: formData.location || 'Remote',
-        locationCity: locationDetails.city || formData.location || 'Remote',
-        locationState: locationDetails.state,
-        locationCountry: locationDetails.country || 'United States',
+        location: formData.location || (formData.isRemote ? 'Remote' : ''),
+        locationCity: locationDetails.city || formData.location || (formData.isRemote ? 'Remote' : ''),
+        locationState: locationDetails.state || null,
+        locationCountry: locationDetails.country || '',
         isRemote: formData.isRemote,
-        salaryMin: Number(formData.salaryMin),
-        salaryMax: Number(formData.salaryMax),
+        salaryMin: parsedSalaryMin && parsedSalaryMin > 0 ? parsedSalaryMin : null,
+        salaryMax: parsedSalaryMax && parsedSalaryMax > 0 ? parsedSalaryMax : null,
         currency: formData.currency,
         isSalaryVisible: formData.isSalaryVisible,
         description: formData.description,
         isFeatured: formData.isFeatured,
         applyType: formData.applyType,
         applyUrl: formData.applyUrl,
-        skills: selectedSkills.length > 0 ? selectedSkills : ['TypeScript', 'Node.js'],
+        skills: selectedSkills,
         benefits: selectedBenefits,
         genderPreference: formData.genderPreference,
         tenantId: user?.tenantId,
@@ -263,12 +257,12 @@ export default function CreateJobPage() {
 
   return (
     <DashboardLayout role="EMPLOYER">
-      <div className="max-w-3xl mx-auto space-y-6">
+      <div className="max-w-5xl mx-auto space-y-6 pb-10">
         <Link href="/employer/jobs" className="inline-flex items-center gap-2 text-xs font-semibold theme-muted hover:text-indigo-500 transition-colors">
           <ArrowLeft className="w-4 h-4" /> Back to Company Jobs
         </Link>
 
-        <div className="p-6 rounded-xl border theme-border theme-surface space-y-6 shadow-sm">
+        <div className="p-6 sm:p-8 rounded-2xl border theme-border theme-surface space-y-6 shadow-sm">
           <div>
             <h1 className="text-2xl font-extrabold theme-text tracking-tight">
               {repostFromId ? '🔄 Repost Job Position' : 'Post a New Job Opening'}
