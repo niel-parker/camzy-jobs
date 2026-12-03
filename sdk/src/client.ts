@@ -154,7 +154,7 @@ export class JobPortalSdk {
     });
   }
 
-  async requestOtp(identifier: string): Promise<{ success: boolean; message: string; expiresInSeconds: number; isEmail: boolean; smsDispatched?: boolean; otpCode?: string }> {
+  async requestOtp(identifier: string): Promise<{ success: boolean; message: string; expiresInSeconds: number; isEmail: boolean; smsDispatched?: boolean }> {
     return this.request('/auth/request-otp', {
       method: 'POST',
       body: JSON.stringify({ identifier }),
@@ -1101,8 +1101,8 @@ export class JobPortalSdk {
     });
   }
 
-  async requestPasswordResetOtp(emailOrPhone: string): Promise<{ success: boolean; message: string; expiresInSeconds?: number; otpCode?: string }> {
-    return this.request<{ success: boolean; message: string; expiresInSeconds?: number; otpCode?: string }>('/auth/forgot-password/request-otp', {
+  async requestPasswordResetOtp(emailOrPhone: string): Promise<{ success: boolean; message: string; expiresInSeconds?: number }> {
+    return this.request<{ success: boolean; message: string; expiresInSeconds?: number }>('/auth/forgot-password/request-otp', {
       method: 'POST',
       body: JSON.stringify({ email: emailOrPhone, identifier: emailOrPhone }),
     });

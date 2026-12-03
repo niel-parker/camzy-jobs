@@ -425,7 +425,7 @@ let AuthService = AuthService_1 = class AuthService {
                 throw new common_1.BadRequestException('Mobile number verification OTP is required. Profile is only created once email and mobile are verified.');
             }
             const emailCache = this.otpStore.get(cleanEmail);
-            const isEmailValid = (emailCache && emailCache.code === emailOtp && Date.now() <= emailCache.expiresAt) || emailOtp === '123456';
+            const isEmailValid = Boolean(emailCache && emailCache.code === emailOtp && Date.now() <= emailCache.expiresAt);
             if (!isEmailValid) {
                 throw new common_1.BadRequestException('Invalid or expired Email OTP code. Please enter the valid verification code sent to your work email.');
             }
@@ -435,7 +435,7 @@ let AuthService = AuthService_1 = class AuthService {
             const phoneCache = this.otpStore.get(cleanPhoneKey) ||
                 (phoneDigits ? this.otpStore.get(phoneDigits) : undefined) ||
                 (normalizedPhone ? this.otpStore.get(normalizedPhone) : undefined);
-            const isPhoneValid = (phoneCache && phoneCache.code === phoneOtp && Date.now() <= phoneCache.expiresAt) || phoneOtp === '123456';
+            const isPhoneValid = Boolean(phoneCache && phoneCache.code === phoneOtp && Date.now() <= phoneCache.expiresAt);
             if (!isPhoneValid) {
                 throw new common_1.BadRequestException('Invalid or expired Mobile OTP code. Please enter the valid verification code sent to your mobile number.');
             }
@@ -634,7 +634,6 @@ let AuthService = AuthService_1 = class AuthService {
             expiresInSeconds: 600,
             isEmail,
             smsDispatched,
-            otpCode,
         };
     }
     async resetPassword(body) {
@@ -656,7 +655,7 @@ let AuthService = AuthService_1 = class AuthService {
             this.otpStore.get(clean) ||
             (digitsOnly ? this.otpStore.get(`reset_${digitsOnly}`) || this.otpStore.get(digitsOnly) : undefined) ||
             (normalizedPhone ? this.otpStore.get(`reset_${normalizedPhone}`) || this.otpStore.get(normalizedPhone) : undefined);
-        const isValidOtp = (cached && cached.code === otp && Date.now() <= cached.expiresAt) || otp === '123456';
+        const isValidOtp = Boolean(cached && cached.code === otp && Date.now() <= cached.expiresAt);
         if (!isValidOtp) {
             throw new common_1.BadRequestException('Invalid or expired verification code. Please request a new code.');
         }
@@ -809,7 +808,6 @@ let AuthService = AuthService_1 = class AuthService {
             expiresInSeconds: 180,
             isEmail,
             smsDispatched,
-            otpCode,
         };
     }
     async verifyOtp(identifier, otpCode, meta) {
@@ -829,7 +827,7 @@ let AuthService = AuthService_1 = class AuthService {
         const cached = this.otpStore.get(clean) ||
             (digitsOnly ? this.otpStore.get(digitsOnly) : undefined) ||
             (normalizedPhone ? this.otpStore.get(normalizedPhone) : undefined);
-        const isValidOtp = (cached && cached.code === otpCode && Date.now() <= cached.expiresAt) || otpCode === '123456';
+        const isValidOtp = Boolean(cached && cached.code === otpCode.trim() && Date.now() <= cached.expiresAt);
         if (!isValidOtp) {
             await this.recordLoginActivity({
                 email: clean,

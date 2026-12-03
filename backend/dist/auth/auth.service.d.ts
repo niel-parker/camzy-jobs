@@ -150,7 +150,6 @@ export declare class AuthService {
         expiresInSeconds: number;
         isEmail: boolean;
         smsDispatched: boolean;
-        otpCode: string;
     }>;
     resetPassword(body: {
         email?: string;
@@ -182,7 +181,6 @@ export declare class AuthService {
         expiresInSeconds: number;
         isEmail: boolean;
         smsDispatched: boolean;
-        otpCode: string;
     }>;
     verifyOtp(identifier: string, otpCode: string, meta?: {
         ipAddress?: string;

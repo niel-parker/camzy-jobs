@@ -32,7 +32,6 @@ export declare class JobPortalSdk {
         expiresInSeconds: number;
         isEmail: boolean;
         smsDispatched?: boolean;
-        otpCode?: string;
     }>;
     verifyOtp(identifier: string, otp: string, userId?: string): Promise<AuthResponse>;
     shareJob(shareData: {
@@ -434,7 +433,6 @@ export declare class JobPortalSdk {
         success: boolean;
         message: string;
         expiresInSeconds?: number;
-        otpCode?: string;
     }>;
     resetPassword(data: {
         email: string;

@@ -2891,7 +2891,7 @@ export default function CandidateProfilePage() {
                       <input
                         type="text"
                         maxLength={6}
-                        placeholder="123456"
+                        placeholder="••••••"
                         value={verifyOtpInput}
                         onChange={(e) => setVerifyOtpInput(e.target.value)}
                         className="w-full text-center tracking-[0.5em] font-mono text-lg font-bold py-2.5 rounded-xl border theme-border theme-surface theme-text"

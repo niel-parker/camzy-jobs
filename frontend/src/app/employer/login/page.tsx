@@ -124,8 +124,6 @@ function EmployerLoginContent() {
   const [signupStep, setSignupStep] = useState<'FORM' | 'VERIFY'>('FORM');
   const [emailOtp, setEmailOtp] = useState('');
   const [mobileOtp, setMobileOtp] = useState('');
-  const [demoEmailOtp, setDemoEmailOtp] = useState<string | null>(null);
-  const [demoMobileOtp, setDemoMobileOtp] = useState<string | null>(null);
   const [emailTimer, setEmailTimer] = useState(0);
   const [mobileTimer, setMobileTimer] = useState(0);
   const [isSendingOtps, setIsSendingOtps] = useState(false);
@@ -140,7 +138,6 @@ function EmployerLoginContent() {
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotMsg, setForgotMsg] = useState<string | null>(null);
   const [forgotError, setForgotError] = useState<string | null>(null);
-  const [demoForgotOtp, setDemoForgotOtp] = useState<string | null>(null);
 
   // Countdown Timers
   useEffect(() => {
@@ -330,10 +327,7 @@ function EmployerLoginContent() {
     try {
       const emailPromise = sdk.requestOtp(workEmail.toLowerCase().trim());
       const phonePromise = sdk.requestOtp(mobileNumber.trim());
-      const [emailRes, phoneRes] = await Promise.all([emailPromise, phonePromise]);
-
-      if (emailRes.otpCode) setDemoEmailOtp(emailRes.otpCode);
-      if (phoneRes.otpCode) setDemoMobileOtp(phoneRes.otpCode);
+      await Promise.all([emailPromise, phonePromise]);
 
       setEmailTimer(180);
       setMobileTimer(180);
@@ -348,9 +342,8 @@ function EmployerLoginContent() {
   const handleResendEmailOtp = async () => {
     if (emailTimer > 0) return;
     try {
-      const res = await sdk.requestOtp(workEmail.toLowerCase().trim());
+      await sdk.requestOtp(workEmail.toLowerCase().trim());
       setEmailTimer(180);
-      if (res.otpCode) setDemoEmailOtp(res.otpCode);
     } catch (err: any) {
       setOtpVerifyError(err.message || 'Failed to resend Email OTP.');
     }
@@ -359,9 +352,8 @@ function EmployerLoginContent() {
   const handleResendMobileOtp = async () => {
     if (mobileTimer > 0) return;
     try {
-      const res = await sdk.requestOtp(mobileNumber.trim());
+      await sdk.requestOtp(mobileNumber.trim());
       setMobileTimer(180);
-      if (res.otpCode) setDemoMobileOtp(res.otpCode);
     } catch (err: any) {
       setOtpVerifyError(err.message || 'Failed to resend Mobile OTP.');
     }
@@ -457,7 +449,6 @@ function EmployerLoginContent() {
     setForgotLoading(true);
     try {
       const res = await sdk.requestPasswordResetOtp(forgotEmail.toLowerCase().trim());
-      if (res.otpCode) setDemoForgotOtp(res.otpCode);
       setForgotStep('VERIFY');
       setForgotMsg(res.message || 'Verification code sent to your registered email.');
     } catch (err: any) {
@@ -495,7 +486,6 @@ function EmployerLoginContent() {
         setForgotEmail('');
         setForgotOtp('');
         setForgotNewPassword('');
-        setDemoForgotOtp(null);
       }, 2000);
     } catch (err: any) {
       setForgotError(err.message || 'Invalid or expired reset OTP code.');
@@ -977,11 +967,6 @@ function EmployerLoginContent() {
                                   placeholder="6-digit Email OTP"
                                   className="w-full px-3 py-2 text-center font-mono tracking-widest text-lg rounded-lg border border-slate-300 focus:outline-none focus:border-[#5e17eb]"
                                 />
-                                {demoEmailOtp && (
-                                  <div className="text-[11px] text-purple-700 bg-purple-50 px-2 py-0.5 rounded">
-                                    Demo Code: <strong>{demoEmailOtp}</strong>
-                                  </div>
-                                )}
                               </div>
 
                               {/* Mobile OTP Input */}
@@ -1008,11 +993,6 @@ function EmployerLoginContent() {
                                   placeholder="6-digit Mobile OTP"
                                   className="w-full px-3 py-2 text-center font-mono tracking-widest text-lg rounded-lg border border-slate-300 focus:outline-none focus:border-[#5e17eb]"
                                 />
-                                {demoMobileOtp && (
-                                  <div className="text-[11px] text-purple-700 bg-purple-50 px-2 py-0.5 rounded">
-                                    Demo Code: <strong>{demoMobileOtp}</strong>
-                                  </div>
-                                )}
                               </div>
 
                               {/* Submit Button */}
@@ -1208,11 +1188,6 @@ function EmployerLoginContent() {
               </form>
             ) : (
               <form onSubmit={handleForgotReset} className="space-y-3">
-                {demoForgotOtp && (
-                  <div className="text-xs bg-purple-50 text-purple-700 p-2 rounded">
-                    Demo OTP: <strong>{demoForgotOtp}</strong>
-                  </div>
-                )}
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Enter 6-Digit OTP</label>
                   <input
@@ -1221,7 +1196,7 @@ function EmployerLoginContent() {
                     maxLength={6}
                     value={forgotOtp}
                     onChange={(e) => setForgotOtp(e.target.value)}
-                    placeholder="123456"
+                    placeholder="••••••"
                     className="w-full px-3 py-2 text-center font-mono tracking-widest rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-[#5e17eb]"
                   />
                 </div>

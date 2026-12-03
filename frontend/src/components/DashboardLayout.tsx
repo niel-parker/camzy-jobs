@@ -49,8 +49,6 @@ const EmployerMandatoryVerificationBlock: React.FC<{
   const [phoneTimer, setPhoneTimer] = useState(0);
   const [emailLoading, setEmailLoading] = useState(false);
   const [phoneLoading, setPhoneLoading] = useState(false);
-  const [demoEmailOtp, setDemoEmailOtp] = useState<string | null>(null);
-  const [demoPhoneOtp, setDemoPhoneOtp] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -72,10 +70,9 @@ const EmployerMandatoryVerificationBlock: React.FC<{
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
-      const res = await sdk.requestOtp(user.email);
+      await sdk.requestOtp(user.email);
       setEmailSent(true);
       setEmailTimer(180);
-      if (res.otpCode) setDemoEmailOtp(res.otpCode);
       setSuccessMsg(`Verification OTP sent to ${user.email}`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to dispatch email verification OTP.');
@@ -108,10 +105,9 @@ const EmployerMandatoryVerificationBlock: React.FC<{
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
-      const res = await sdk.requestOtp(phoneInput.trim());
+      await sdk.requestOtp(phoneInput.trim());
       setPhoneSent(true);
       setPhoneTimer(180);
-      if (res.otpCode) setDemoPhoneOtp(res.otpCode);
       setSuccessMsg(`Verification OTP sent to ${phoneInput.trim()}`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to dispatch mobile verification OTP.');
@@ -223,12 +219,7 @@ const EmployerMandatoryVerificationBlock: React.FC<{
                         {emailLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span>Verify</span>}
                       </button>
                     </div>
-                    <div className="flex items-center justify-between text-[11px]">
-                      {demoEmailOtp ? (
-                        <span className="text-[10px] font-mono text-purple-400 bg-purple-950 px-2 py-0.5 rounded border border-purple-800">
-                          Demo OTP: <strong>{demoEmailOtp}</strong>
-                        </span>
-                      ) : <span />}
+                    <div className="flex items-center justify-end text-[11px]">
                       {emailTimer > 0 ? (
                         <span className="text-slate-500 font-mono">Resend in {emailTimer}s</span>
                       ) : (
@@ -306,12 +297,7 @@ const EmployerMandatoryVerificationBlock: React.FC<{
                         {phoneLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span>Verify</span>}
                       </button>
                     </div>
-                    <div className="flex items-center justify-between text-[11px]">
-                      {demoPhoneOtp ? (
-                        <span className="text-[10px] font-mono text-purple-400 bg-purple-950 px-2 py-0.5 rounded border border-purple-800">
-                          Demo OTP: <strong>{demoPhoneOtp}</strong>
-                        </span>
-                      ) : <span />}
+                    <div className="flex items-center justify-end text-[11px]">
                       {phoneTimer > 0 ? (
                         <span className="text-slate-500 font-mono">Resend in {phoneTimer}s</span>
                       ) : (

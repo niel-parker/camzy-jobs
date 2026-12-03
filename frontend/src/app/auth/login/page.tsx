@@ -14,7 +14,6 @@ export default function LoginPage() {
   const [identifier, setIdentifier] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
-  const [demoOtp, setDemoOtp] = useState<string | null>(null);
 
   // Traditional password state
   const [email, setEmail] = useState('');
@@ -30,7 +29,6 @@ export default function LoginPage() {
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotMsg, setForgotMsg] = useState<string | null>(null);
   const [forgotError, setForgotError] = useState<string | null>(null);
-  const [demoForgotOtp, setDemoForgotOtp] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -61,7 +59,6 @@ export default function LoginPage() {
       const res = await sdk.requestOtp(identifier);
       setOtpSent(true);
       setResendTimer(180); // Start 3-minute timer
-      if (res.otpCode) setDemoOtp(res.otpCode);
       setSuccessMsg(res.message || 'OTP verification code dispatched successfully.');
     } catch (err: any) {
       setError(err.message || 'Failed to dispatch verification OTP. Please try again.');
@@ -132,7 +129,6 @@ export default function LoginPage() {
     setForgotLoading(true);
     try {
       const res = await sdk.requestPasswordResetOtp(forgotEmail.toLowerCase().trim());
-      if (res.otpCode) setDemoForgotOtp(res.otpCode);
       setForgotStep('VERIFY');
       setForgotMsg(res.message || 'Verification code sent to your registered email.');
     } catch (err: any) {
@@ -169,7 +165,6 @@ export default function LoginPage() {
         setForgotEmail('');
         setForgotOtp('');
         setForgotNewPassword('');
-        setDemoForgotOtp(null);
       }, 2000);
     } catch (err: any) {
       setForgotError(err.message || 'Invalid or expired reset OTP code.');
@@ -308,11 +303,6 @@ export default function LoginPage() {
                 <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-indigo-700 dark:text-indigo-300">
                   OTP sent to <strong>{identifier}</strong>.{' '}
                   {identifier.includes('@') ? 'Check your email inbox!' : 'Check your mobile SMS messages!'}
-                  {demoOtp && (
-                    <div className="mt-1.5 font-mono text-[11px] text-indigo-600 dark:text-indigo-400">
-                      Code: <span className="font-bold underline tracking-widest">{demoOtp}</span> (or 123456)
-                    </div>
-                  )}
                 </div>
 
                 <div>
@@ -323,7 +313,7 @@ export default function LoginPage() {
                     type="text"
                     required
                     maxLength={6}
-                    placeholder="123456"
+                    placeholder="••••••"
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value)}
                     className="w-full text-center tracking-[0.5em] font-mono font-extrabold py-3 rounded-xl border theme-border theme-input theme-text text-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-all"
@@ -493,11 +483,6 @@ export default function LoginPage() {
               </form>
             ) : (
               <form onSubmit={handleForgotReset} className="space-y-3">
-                {demoForgotOtp && (
-                  <div className="text-xs bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 p-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800">
-                    Verification Code: <strong className="font-mono tracking-wider">{demoForgotOtp}</strong>
-                  </div>
-                )}
                 <div>
                   <label className="block text-xs font-semibold theme-text mb-1">6-Digit Verification Code</label>
                   <input
@@ -506,7 +491,7 @@ export default function LoginPage() {
                     maxLength={6}
                     value={forgotOtp}
                     onChange={(e) => setForgotOtp(e.target.value)}
-                    placeholder="123456"
+                    placeholder="••••••"
                     className="w-full px-3.5 py-2.5 text-center font-mono tracking-widest rounded-xl border theme-border theme-surface theme-text text-base font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
