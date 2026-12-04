@@ -44,6 +44,7 @@ const demo_request_entity_1 = require("./admin/entities/demo-request.entity");
 const mail_module_1 = require("./mail/mail.module");
 const sms_module_1 = require("./sms/sms.module");
 const app_config_module_1 = require("./admin/app-config.module");
+const storage_module_1 = require("./storage/storage.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
@@ -98,6 +99,7 @@ exports.AppModule = AppModule = __decorate([
             app_config_module_1.AppConfigModule,
             mail_module_1.MailModule,
             sms_module_1.SmsModule,
+            storage_module_1.StorageModule,
         ],
     })
 ], AppModule);

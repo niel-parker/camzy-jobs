@@ -37,6 +37,7 @@ import { DemoRequest } from './admin/entities/demo-request.entity';
 import { MailModule } from './mail/mail.module';
 import { SmsModule } from './sms/sms.module';
 import { AppConfigModule } from './admin/app-config.module';
+import { StorageModule } from './storage/storage.module';
 
 @Module({
   imports: [
@@ -88,6 +89,7 @@ import { AppConfigModule } from './admin/app-config.module';
     AppConfigModule,
     MailModule,
     SmsModule,
+    StorageModule,
   ],
 })
 export class AppModule {}

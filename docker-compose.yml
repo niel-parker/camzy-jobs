@@ -51,6 +51,10 @@ services:
       SMS_API_URL: ${SMS_API_URL:-https://www.mysmsapp.in/api/push.json}
       SMS_API_KEY: ${SMS_API_KEY:-681607a6eb18b}
       SMS_SENDER_ID: ${SMS_SENDER_ID:-CMZJOB}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: ${AWS_REGION:-ap-southeast-2}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
     volumes:
       - uploads_data:/app/backend/uploads
     depends_on:

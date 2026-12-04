@@ -18,67 +18,73 @@ const swagger_1 = require("@nestjs/swagger");
 const platform_express_1 = require("@nestjs/platform-express");
 const multer_1 = require("multer");
 const path = require("path");
-const fs = require("fs");
 const candidates_service_1 = require("./candidates.service");
+const storage_service_1 = require("../storage/storage.service");
 let CandidatesController = class CandidatesController {
-    constructor(candidatesService) {
+    constructor(candidatesService, storageService) {
         this.candidatesService = candidatesService;
+        this.storageService = storageService;
     }
     async uploadResume(file, req) {
         if (!file) {
             throw new common_1.BadRequestException('No file uploaded or invalid file format.');
         }
-        const relativeUrl = `/uploads/resumes/${file.filename}`;
+        const stored = await this.storageService.uploadFile({
+            folder: 'resumes',
+            originalName: file.originalname,
+            defaultExt: '.pdf',
+            buffer: file.buffer,
+            mimeType: file.mimetype,
+        });
         const host = req.get('host') || 'localhost:4000';
         const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-        const fullUrl = `${protocol}://${host}${relativeUrl}`;
+        const fullUrl = `${protocol}://${host}${stored.url}`;
         return {
             success: true,
-            filename: file.filename,
+            storage: stored.storage,
+            s3Key: stored.key,
+            s3Url: stored.s3Url,
+            filename: stored.filename,
             originalName: file.originalname,
             size: file.size,
             mimeType: file.mimetype,
-            url: relativeUrl,
+            url: stored.url,
             fullUrl,
         };
     }
     async getResumeFile(filename, res) {
-        const safeFilename = path.basename(filename);
-        const filePath = path.join(process.cwd(), 'uploads', 'resumes', safeFilename);
-        if (!fs.existsSync(filePath)) {
-            const fallback = path.join(process.cwd(), 'uploads', 'resumes', 'sample-resume.pdf');
-            if (fs.existsSync(fallback)) {
-                return res.sendFile(fallback);
-            }
-            throw new common_1.BadRequestException('Requested resume file not found on server.');
-        }
-        return res.sendFile(filePath);
+        return await this.storageService.sendFile('resumes', filename, res, { fallbackSampleResume: true });
     }
     async uploadAvatar(file, req) {
         if (!file) {
             throw new common_1.BadRequestException('No image file uploaded or invalid file format.');
         }
-        const relativeUrl = `/uploads/avatars/${file.filename}`;
+        const stored = await this.storageService.uploadFile({
+            folder: 'avatars',
+            originalName: file.originalname,
+            defaultExt: '.jpg',
+            prefix: 'avatar_',
+            buffer: file.buffer,
+            mimeType: file.mimetype,
+        });
         const host = req.get('host') || 'localhost:4000';
         const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-        const fullUrl = `${protocol}://${host}${relativeUrl}`;
+        const fullUrl = `${protocol}://${host}${stored.url}`;
         return {
             success: true,
-            filename: file.filename,
+            storage: stored.storage,
+            s3Key: stored.key,
+            s3Url: stored.s3Url,
+            filename: stored.filename,
             originalName: file.originalname,
             size: file.size,
             mimeType: file.mimetype,
-            url: relativeUrl,
+            url: stored.url,
             fullUrl,
         };
     }
     async getAvatarFile(filename, res) {
-        const safeFilename = path.basename(filename);
-        const filePath = path.join(process.cwd(), 'uploads', 'avatars', safeFilename);
-        if (!fs.existsSync(filePath)) {
-            throw new common_1.BadRequestException('Requested avatar file not found on server.');
-        }
-        return res.sendFile(filePath);
+        return await this.storageService.sendFile('avatars', filename, res);
     }
     async findAll(skill, query, excludeKeywords, searchIn, noticePeriod, city, location, minExp, maxExp, minSalary, maxSalary, company, designation, activeIn, page, limit, sortBy) {
         return await this.candidatesService.findAll({
@@ -126,23 +132,9 @@ let CandidatesController = class CandidatesController {
 exports.CandidatesController = CandidatesController;
 __decorate([
     (0, common_1.Post)('upload-resume'),
-    (0, swagger_1.ApiOperation)({ summary: 'Upload candidate resume document (PDF, DOC, DOCX) to server storage' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Upload candidate resume document (PDF, DOC, DOCX) to S3 storage' }),
     (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file', {
-        storage: (0, multer_1.diskStorage)({
-            destination: (req, file, cb) => {
-                const uploadPath = path.join(process.cwd(), 'uploads', 'resumes');
-                if (!fs.existsSync(uploadPath)) {
-                    fs.mkdirSync(uploadPath, { recursive: true });
-                }
-                cb(null, uploadPath);
-            },
-            filename: (req, file, cb) => {
-                const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e6);
-                const ext = path.extname(file.originalname);
-                const cleanName = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
-                cb(null, `${cleanName}-${uniqueSuffix}${ext}`);
-            },
-        }),
+        storage: (0, multer_1.memoryStorage)(),
         fileFilter: (req, file, cb) => {
             const allowedMimes = [
                 'application/pdf',
@@ -183,23 +175,9 @@ __decorate([
 ], CandidatesController.prototype, "getResumeFile", null);
 __decorate([
     (0, common_1.Post)('upload-avatar'),
-    (0, swagger_1.ApiOperation)({ summary: 'Upload candidate profile avatar picture (JPG, PNG, WEBP)' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Upload candidate profile avatar picture to S3 storage (JPG, PNG, WEBP)' }),
     (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file', {
-        storage: (0, multer_1.diskStorage)({
-            destination: (req, file, cb) => {
-                const uploadPath = path.join(process.cwd(), 'uploads', 'avatars');
-                if (!fs.existsSync(uploadPath)) {
-                    fs.mkdirSync(uploadPath, { recursive: true });
-                }
-                cb(null, uploadPath);
-            },
-            filename: (req, file, cb) => {
-                const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e6);
-                const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
-                const cleanName = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
-                cb(null, `avatar_${cleanName}-${uniqueSuffix}${ext}`);
-            },
-        }),
+        storage: (0, multer_1.memoryStorage)(),
         limits: { fileSize: 5 * 1024 * 1024 },
     })),
     __param(0, (0, common_1.UploadedFile)()),
@@ -334,6 +312,7 @@ __decorate([
 exports.CandidatesController = CandidatesController = __decorate([
     (0, swagger_1.ApiTags)('Candidate Profiles & Talent Database Sourcing'),
     (0, common_1.Controller)('api/v1/candidates'),
-    __metadata("design:paramtypes", [candidates_service_1.CandidatesService])
+    __metadata("design:paramtypes", [candidates_service_1.CandidatesService,
+        storage_service_1.StorageService])
 ], CandidatesController);
 //# sourceMappingURL=candidates.controller.js.map

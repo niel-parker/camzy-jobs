@@ -1,10 +1,15 @@
 import { Response } from 'express';
 import { CandidatesService, CandidateProfileDto } from './candidates.service';
+import { StorageService } from '../storage/storage.service';
 export declare class CandidatesController {
     private readonly candidatesService;
-    constructor(candidatesService: CandidatesService);
+    private readonly storageService;
+    constructor(candidatesService: CandidatesService, storageService: StorageService);
     uploadResume(file: Express.Multer.File, req: any): Promise<{
         success: boolean;
+        storage: "s3" | "local";
+        s3Key: string;
+        s3Url: string;
         filename: string;
         originalName: string;
         size: number;
@@ -12,9 +17,12 @@ export declare class CandidatesController {
         url: string;
         fullUrl: string;
     }>;
-    getResumeFile(filename: string, res: Response): Promise<void>;
+    getResumeFile(filename: string, res: Response): Promise<any>;
     uploadAvatar(file: Express.Multer.File, req: any): Promise<{
         success: boolean;
+        storage: "s3" | "local";
+        s3Key: string;
+        s3Url: string;
         filename: string;
         originalName: string;
         size: number;
@@ -22,7 +30,7 @@ export declare class CandidatesController {
         url: string;
         fullUrl: string;
     }>;
-    getAvatarFile(filename: string, res: Response): Promise<void>;
+    getAvatarFile(filename: string, res: Response): Promise<any>;
     findAll(skill?: string, query?: string, excludeKeywords?: string, searchIn?: string, noticePeriod?: string, city?: string, location?: string, minExp?: string, maxExp?: string, minSalary?: string, maxSalary?: string, company?: string, designation?: string, activeIn?: string, page?: string, limit?: string, sortBy?: string): Promise<{
         candidates: CandidateProfileDto[];
         total: number;

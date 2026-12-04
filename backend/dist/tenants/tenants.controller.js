@@ -17,23 +17,18 @@ const common_1 = require("@nestjs/common");
 const swagger_1 = require("@nestjs/swagger");
 const platform_express_1 = require("@nestjs/platform-express");
 const multer_1 = require("multer");
-const path = require("path");
-const fs = require("fs");
 const tenants_service_1 = require("./tenants.service");
+const storage_service_1 = require("../storage/storage.service");
 let TenantsController = class TenantsController {
-    constructor(tenantsService) {
+    constructor(tenantsService, storageService) {
         this.tenantsService = tenantsService;
+        this.storageService = storageService;
     }
     async findAll() {
         return await this.tenantsService.findAll();
     }
     async getLogoFile(filename, res) {
-        const safeFilename = path.basename(filename);
-        const filePath = path.join(process.cwd(), 'uploads', 'logos', safeFilename);
-        if (!fs.existsSync(filePath)) {
-            throw new common_1.BadRequestException('Requested company logo file not found.');
-        }
-        return res.sendFile(filePath);
+        return await this.storageService.sendFile('logos', filename, res);
     }
     async findOne(id) {
         return await this.tenantsService.findOne(id);
@@ -45,18 +40,28 @@ let TenantsController = class TenantsController {
         if (!file) {
             throw new common_1.BadRequestException('No image file uploaded or invalid format.');
         }
-        const relativeUrl = `/uploads/logos/${file.filename}`;
+        const stored = await this.storageService.uploadFile({
+            folder: 'logos',
+            originalName: file.originalname,
+            defaultExt: '.png',
+            prefix: 'logo_',
+            buffer: file.buffer,
+            mimeType: file.mimetype,
+        });
         const host = req.get('host') || 'localhost:4000';
         const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-        const fullUrl = `${protocol}://${host}${relativeUrl}`;
-        await this.tenantsService.update(id, { logoUrl: relativeUrl });
+        const fullUrl = `${protocol}://${host}${stored.url}`;
+        await this.tenantsService.update(id, { logoUrl: stored.url });
         return {
             success: true,
-            filename: file.filename,
+            storage: stored.storage,
+            s3Key: stored.key,
+            s3Url: stored.s3Url,
+            filename: stored.filename,
             originalName: file.originalname,
             size: file.size,
             mimeType: file.mimetype,
-            url: relativeUrl,
+            url: stored.url,
             fullUrl,
         };
     }
@@ -64,18 +69,28 @@ let TenantsController = class TenantsController {
         if (!file) {
             throw new common_1.BadRequestException('No certificate file uploaded or invalid format.');
         }
-        const relativeUrl = `/uploads/gst/${file.filename}`;
+        const stored = await this.storageService.uploadFile({
+            folder: 'gst',
+            originalName: file.originalname,
+            defaultExt: '.pdf',
+            prefix: 'gst_',
+            buffer: file.buffer,
+            mimeType: file.mimetype,
+        });
         const host = req.get('host') || 'localhost:4000';
         const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-        const fullUrl = `${protocol}://${host}${relativeUrl}`;
-        await this.tenantsService.update(id, { gstCertificateUrl: relativeUrl });
+        const fullUrl = `${protocol}://${host}${stored.url}`;
+        await this.tenantsService.update(id, { gstCertificateUrl: stored.url });
         return {
             success: true,
-            filename: file.filename,
+            storage: stored.storage,
+            s3Key: stored.key,
+            s3Url: stored.s3Url,
+            filename: stored.filename,
             originalName: file.originalname,
             size: file.size,
             mimeType: file.mimetype,
-            url: relativeUrl,
+            url: stored.url,
             fullUrl,
         };
     }
@@ -116,23 +131,9 @@ __decorate([
 ], TenantsController.prototype, "update", null);
 __decorate([
     (0, common_1.Post)(':id/upload-logo'),
-    (0, swagger_1.ApiOperation)({ summary: 'Upload company logo image (Max 5MB)' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Upload company logo image to S3 storage (Max 5MB)' }),
     (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file', {
-        storage: (0, multer_1.diskStorage)({
-            destination: (req, file, cb) => {
-                const uploadPath = path.join(process.cwd(), 'uploads', 'logos');
-                if (!fs.existsSync(uploadPath)) {
-                    fs.mkdirSync(uploadPath, { recursive: true });
-                }
-                cb(null, uploadPath);
-            },
-            filename: (req, file, cb) => {
-                const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e6);
-                const ext = path.extname(file.originalname).toLowerCase() || '.png';
-                const cleanName = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
-                cb(null, `logo_${cleanName}-${uniqueSuffix}${ext}`);
-            },
-        }),
+        storage: (0, multer_1.memoryStorage)(),
         fileFilter: (req, file, cb) => {
             if (!file.mimetype.startsWith('image/')) {
                 return cb(new common_1.BadRequestException('Only image files (PNG, JPG, JPEG, WEBP, SVG) are allowed for company logo.'), false);
@@ -150,23 +151,9 @@ __decorate([
 ], TenantsController.prototype, "uploadLogo", null);
 __decorate([
     (0, common_1.Post)(':id/upload-gst'),
-    (0, swagger_1.ApiOperation)({ summary: 'Upload company GST certificate document (PDF, PNG, JPG - Max 10MB)' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Upload company GST certificate document to S3 storage (PDF, PNG, JPG - Max 10MB)' }),
     (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file', {
-        storage: (0, multer_1.diskStorage)({
-            destination: (req, file, cb) => {
-                const uploadPath = path.join(process.cwd(), 'uploads', 'gst');
-                if (!fs.existsSync(uploadPath)) {
-                    fs.mkdirSync(uploadPath, { recursive: true });
-                }
-                cb(null, uploadPath);
-            },
-            filename: (req, file, cb) => {
-                const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e6);
-                const ext = path.extname(file.originalname).toLowerCase() || '.pdf';
-                const cleanName = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
-                cb(null, `gst_${cleanName}-${uniqueSuffix}${ext}`);
-            },
-        }),
+        storage: (0, multer_1.memoryStorage)(),
         fileFilter: (req, file, cb) => {
             const allowedMimes = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg', 'image/webp'];
             if (!allowedMimes.includes(file.mimetype.toLowerCase()) && !file.mimetype.startsWith('image/')) {
@@ -186,6 +173,7 @@ __decorate([
 exports.TenantsController = TenantsController = __decorate([
     (0, swagger_1.ApiTags)('Companies & Tenants'),
     (0, common_1.Controller)('api/v1/tenants'),
-    __metadata("design:paramtypes", [tenants_service_1.TenantsService])
+    __metadata("design:paramtypes", [tenants_service_1.TenantsService,
+        storage_service_1.StorageService])
 ], TenantsController);
 //# sourceMappingURL=tenants.controller.js.map

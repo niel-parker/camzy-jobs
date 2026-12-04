@@ -2,34 +2,35 @@ import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { StorageService, StorageFolder } from './storage/storage.service';
 import * as express from 'express';
 import * as path from 'path';
 import * as fs from 'fs';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  const storageService = app.get(StorageService);
 
-  // Serve uploaded files statically at /uploads
+  // Serve uploaded files from S3 (with local static fallback for seeded sample files)
   const uploadsDir = path.join(process.cwd(), 'uploads');
   if (!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(uploadsDir, { recursive: true });
   }
-  const resumesDir = path.join(uploadsDir, 'resumes');
-  if (!fs.existsSync(resumesDir)) {
-    fs.mkdirSync(resumesDir, { recursive: true });
-  }
-  const avatarsDir = path.join(uploadsDir, 'avatars');
-  if (!fs.existsSync(avatarsDir)) {
-    fs.mkdirSync(avatarsDir, { recursive: true });
-  }
-  const logosDir = path.join(uploadsDir, 'logos');
-  if (!fs.existsSync(logosDir)) {
-    fs.mkdirSync(logosDir, { recursive: true });
-  }
-  const gstDir = path.join(uploadsDir, 'gst');
-  if (!fs.existsSync(gstDir)) {
-    fs.mkdirSync(gstDir, { recursive: true });
-  }
+  const allowedFolders: Set<StorageFolder> = new Set(['resumes', 'avatars', 'logos', 'gst']);
+  app.use('/uploads/:folder/:filename', async (req: any, res: any, next: any) => {
+    const folder = String(req.params.folder || '') as StorageFolder;
+    const filename = String(req.params.filename || '');
+    if (!allowedFolders.has(folder) || !filename) {
+      return next();
+    }
+    try {
+      return await storageService.sendFile(folder, filename, res, {
+        fallbackSampleResume: folder === 'resumes',
+      });
+    } catch {
+      return next();
+    }
+  });
   app.use('/uploads', express.static(uploadsDir));
   // Fallback for missing uploaded resume files so downloads never 404
   app.use('/uploads/resumes', (req, res, next) => {

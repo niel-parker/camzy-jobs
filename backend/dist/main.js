@@ -4,31 +4,33 @@ require("dotenv/config");
 const core_1 = require("@nestjs/core");
 const swagger_1 = require("@nestjs/swagger");
 const app_module_1 = require("./app.module");
+const storage_service_1 = require("./storage/storage.service");
 const express = require("express");
 const path = require("path");
 const fs = require("fs");
 async function bootstrap() {
     const app = await core_1.NestFactory.create(app_module_1.AppModule);
+    const storageService = app.get(storage_service_1.StorageService);
     const uploadsDir = path.join(process.cwd(), 'uploads');
     if (!fs.existsSync(uploadsDir)) {
         fs.mkdirSync(uploadsDir, { recursive: true });
     }
-    const resumesDir = path.join(uploadsDir, 'resumes');
-    if (!fs.existsSync(resumesDir)) {
-        fs.mkdirSync(resumesDir, { recursive: true });
-    }
-    const avatarsDir = path.join(uploadsDir, 'avatars');
-    if (!fs.existsSync(avatarsDir)) {
-        fs.mkdirSync(avatarsDir, { recursive: true });
-    }
-    const logosDir = path.join(uploadsDir, 'logos');
-    if (!fs.existsSync(logosDir)) {
-        fs.mkdirSync(logosDir, { recursive: true });
-    }
-    const gstDir = path.join(uploadsDir, 'gst');
-    if (!fs.existsSync(gstDir)) {
-        fs.mkdirSync(gstDir, { recursive: true });
-    }
+    const allowedFolders = new Set(['resumes', 'avatars', 'logos', 'gst']);
+    app.use('/uploads/:folder/:filename', async (req, res, next) => {
+        const folder = String(req.params.folder || '');
+        const filename = String(req.params.filename || '');
+        if (!allowedFolders.has(folder) || !filename) {
+            return next();
+        }
+        try {
+            return await storageService.sendFile(folder, filename, res, {
+                fallbackSampleResume: folder === 'resumes',
+            });
+        }
+        catch {
+            return next();
+        }
+    });
     app.use('/uploads', express.static(uploadsDir));
     app.use('/uploads/resumes', (req, res, next) => {
         const sample = path.join(uploadsDir, 'resumes', 'sample-resume.pdf');

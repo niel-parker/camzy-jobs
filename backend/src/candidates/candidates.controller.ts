@@ -4,36 +4,25 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
+import { memoryStorage } from 'multer';
 import * as path from 'path';
-import * as fs from 'fs';
 import { Response } from 'express';
 import { CandidatesService, CandidateProfileDto } from './candidates.service';
+import { StorageService } from '../storage/storage.service';
 
 @ApiTags('Candidate Profiles & Talent Database Sourcing')
 @Controller('api/v1/candidates')
 export class CandidatesController {
-  constructor(private readonly candidatesService: CandidatesService) {}
+  constructor(
+    private readonly candidatesService: CandidatesService,
+    private readonly storageService: StorageService,
+  ) {}
 
   @Post('upload-resume')
-  @ApiOperation({ summary: 'Upload candidate resume document (PDF, DOC, DOCX) to server storage' })
+  @ApiOperation({ summary: 'Upload candidate resume document (PDF, DOC, DOCX) to S3 storage' })
   @UseInterceptors(
     FileInterceptor('file', {
-      storage: diskStorage({
-        destination: (req, file, cb) => {
-          const uploadPath = path.join(process.cwd(), 'uploads', 'resumes');
-          if (!fs.existsSync(uploadPath)) {
-            fs.mkdirSync(uploadPath, { recursive: true });
-          }
-          cb(null, uploadPath);
-        },
-        filename: (req, file, cb) => {
-          const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e6);
-          const ext = path.extname(file.originalname);
-          const cleanName = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
-          cb(null, `${cleanName}-${uniqueSuffix}${ext}`);
-        },
-      }),
+      storage: memoryStorage(),
       fileFilter: (req, file, cb) => {
         const allowedMimes = [
           'application/pdf',
@@ -67,18 +56,29 @@ export class CandidatesController {
     if (!file) {
       throw new BadRequestException('No file uploaded or invalid file format.');
     }
-    const relativeUrl = `/uploads/resumes/${file.filename}`;
+
+    const stored = await this.storageService.uploadFile({
+      folder: 'resumes',
+      originalName: file.originalname,
+      defaultExt: '.pdf',
+      buffer: file.buffer,
+      mimeType: file.mimetype,
+    });
+
     const host = req.get('host') || 'localhost:4000';
     const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-    const fullUrl = `${protocol}://${host}${relativeUrl}`;
+    const fullUrl = `${protocol}://${host}${stored.url}`;
 
     return {
       success: true,
-      filename: file.filename,
+      storage: stored.storage,
+      s3Key: stored.key,
+      s3Url: stored.s3Url,
+      filename: stored.filename,
       originalName: file.originalname,
       size: file.size,
       mimeType: file.mimetype,
-      url: relativeUrl,
+      url: stored.url,
       fullUrl,
     };
   }
@@ -86,37 +86,14 @@ export class CandidatesController {
   @Get('resumes/:filename')
   @ApiOperation({ summary: 'Download or stream uploaded candidate resume PDF' })
   async getResumeFile(@Param('filename') filename: string, @Res() res: Response) {
-    const safeFilename = path.basename(filename);
-    const filePath = path.join(process.cwd(), 'uploads', 'resumes', safeFilename);
-    if (!fs.existsSync(filePath)) {
-      const fallback = path.join(process.cwd(), 'uploads', 'resumes', 'sample-resume.pdf');
-      if (fs.existsSync(fallback)) {
-        return res.sendFile(fallback);
-      }
-      throw new BadRequestException('Requested resume file not found on server.');
-    }
-    return res.sendFile(filePath);
+    return await this.storageService.sendFile('resumes', filename, res, { fallbackSampleResume: true });
   }
 
   @Post('upload-avatar')
-  @ApiOperation({ summary: 'Upload candidate profile avatar picture (JPG, PNG, WEBP)' })
+  @ApiOperation({ summary: 'Upload candidate profile avatar picture to S3 storage (JPG, PNG, WEBP)' })
   @UseInterceptors(
     FileInterceptor('file', {
-      storage: diskStorage({
-        destination: (req, file, cb) => {
-          const uploadPath = path.join(process.cwd(), 'uploads', 'avatars');
-          if (!fs.existsSync(uploadPath)) {
-            fs.mkdirSync(uploadPath, { recursive: true });
-          }
-          cb(null, uploadPath);
-        },
-        filename: (req, file, cb) => {
-          const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e6);
-          const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
-          const cleanName = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
-          cb(null, `avatar_${cleanName}-${uniqueSuffix}${ext}`);
-        },
-      }),
+      storage: memoryStorage(),
       limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
     }),
   )
@@ -124,18 +101,30 @@ export class CandidatesController {
     if (!file) {
       throw new BadRequestException('No image file uploaded or invalid file format.');
     }
-    const relativeUrl = `/uploads/avatars/${file.filename}`;
+
+    const stored = await this.storageService.uploadFile({
+      folder: 'avatars',
+      originalName: file.originalname,
+      defaultExt: '.jpg',
+      prefix: 'avatar_',
+      buffer: file.buffer,
+      mimeType: file.mimetype,
+    });
+
     const host = req.get('host') || 'localhost:4000';
     const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-    const fullUrl = `${protocol}://${host}${relativeUrl}`;
+    const fullUrl = `${protocol}://${host}${stored.url}`;
 
     return {
       success: true,
-      filename: file.filename,
+      storage: stored.storage,
+      s3Key: stored.key,
+      s3Url: stored.s3Url,
+      filename: stored.filename,
       originalName: file.originalname,
       size: file.size,
       mimeType: file.mimetype,
-      url: relativeUrl,
+      url: stored.url,
       fullUrl,
     };
   }
@@ -143,12 +132,7 @@ export class CandidatesController {
   @Get('avatars/:filename')
   @ApiOperation({ summary: 'Download or stream uploaded candidate avatar image' })
   async getAvatarFile(@Param('filename') filename: string, @Res() res: Response) {
-    const safeFilename = path.basename(filename);
-    const filePath = path.join(process.cwd(), 'uploads', 'avatars', safeFilename);
-    if (!fs.existsSync(filePath)) {
-      throw new BadRequestException('Requested avatar file not found on server.');
-    }
-    return res.sendFile(filePath);
+    return await this.storageService.sendFile('avatars', filename, res);
   }
 
   @Get()
