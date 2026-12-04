@@ -78,7 +78,7 @@ let StorageService = StorageService_1 = class StorageService {
             catch (err) {
                 const msg = err?.message || String(err);
                 this.logger.error(`Failed uploading ${key} to S3 bucket ${this.bucket}: ${msg}`);
-                throw new common_1.BadRequestException(`AWS S3 upload failed: ${msg}`);
+                throw new common_1.ServiceUnavailableException('File upload service failed. Please try again later.');
             }
         }
         const dirPath = path.join(process.cwd(), 'uploads', params.folder);
@@ -97,11 +97,18 @@ let StorageService = StorageService_1 = class StorageService {
     async deleteFile(folder, filename) {
         const key = this.getKey(folder, filename);
         if (this.s3Client && this.isS3Enabled()) {
-            await this.s3Client.send(new client_s3_1.DeleteObjectCommand({
-                Bucket: this.bucket,
-                Key: key,
-            }));
-            return;
+            try {
+                await this.s3Client.send(new client_s3_1.DeleteObjectCommand({
+                    Bucket: this.bucket,
+                    Key: key,
+                }));
+                return;
+            }
+            catch (err) {
+                const msg = err?.message || String(err);
+                this.logger.error(`Failed deleting ${key} from S3 bucket ${this.bucket}: ${msg}`);
+                throw new common_1.ServiceUnavailableException('File storage service failed. Please try again later.');
+            }
         }
         const localPath = path.join(process.cwd(), 'uploads', folder, path.basename(filename));
         if (fs.existsSync(localPath)) {

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -102,7 +102,7 @@ export class StorageService {
       } catch (err: any) {
         const msg = err?.message || String(err);
         this.logger.error(`Failed uploading ${key} to S3 bucket ${this.bucket}: ${msg}`);
-        throw new BadRequestException(`AWS S3 upload failed: ${msg}`);
+        throw new ServiceUnavailableException('File upload service failed. Please try again later.');
       }
     }
 
@@ -125,13 +125,19 @@ export class StorageService {
   async deleteFile(folder: StorageFolder, filename: string): Promise<void> {
     const key = this.getKey(folder, filename);
     if (this.s3Client && this.isS3Enabled()) {
-      await this.s3Client.send(
-        new DeleteObjectCommand({
-          Bucket: this.bucket,
-          Key: key,
-        }),
-      );
-      return;
+      try {
+        await this.s3Client.send(
+          new DeleteObjectCommand({
+            Bucket: this.bucket,
+            Key: key,
+          }),
+        );
+        return;
+      } catch (err: any) {
+        const msg = err?.message || String(err);
+        this.logger.error(`Failed deleting ${key} from S3 bucket ${this.bucket}: ${msg}`);
+        throw new ServiceUnavailableException('File storage service failed. Please try again later.');
+      }
     }
 
     const localPath = path.join(process.cwd(), 'uploads', folder, path.basename(filename));
