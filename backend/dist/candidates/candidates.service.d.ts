@@ -3,8 +3,11 @@ import { Candidate, ProfileVisibility } from './entities/candidate.entity';
 import { User } from '../users/entities/user.entity';
 import { JobPosting } from '../jobs/entities/job-posting.entity';
 import { Tenant } from '../tenants/entities/tenant.entity';
+import { JobApplication } from '../applications/entities/job-application.entity';
+import { TenantSubscription } from '../subscriptions/entities/tenant-subscription.entity';
 import { MailService } from '../mail/mail.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import { AuthService } from '../auth/auth.service';
 export interface CandidateProfileDto {
     id: string;
     userId: string;
@@ -101,9 +104,12 @@ export declare class CandidatesService {
     private readonly userRepo;
     private readonly jobRepo;
     private readonly tenantRepo;
+    private readonly appRepo;
+    private readonly subRepo;
     private readonly mailService;
     private readonly subscriptionsService;
-    constructor(candidateRepo: Repository<Candidate>, userRepo: Repository<User>, jobRepo: Repository<JobPosting>, tenantRepo: Repository<Tenant>, mailService: MailService, subscriptionsService: SubscriptionsService);
+    private readonly authService;
+    constructor(candidateRepo: Repository<Candidate>, userRepo: Repository<User>, jobRepo: Repository<JobPosting>, tenantRepo: Repository<Tenant>, appRepo: Repository<JobApplication>, subRepo: Repository<TenantSubscription>, mailService: MailService, subscriptionsService: SubscriptionsService, authService: AuthService);
     private resolveUserFromAuthHeader;
     findAll(params?: {
         skill?: string;
@@ -168,4 +174,7 @@ export declare class CandidatesService {
             remaining: number;
         };
     }>;
+    private extractResumeBasename;
+    private candidateOwnsFilename;
+    assertCanAccessResume(filename: string, authHeader?: string): Promise<void>;
 }

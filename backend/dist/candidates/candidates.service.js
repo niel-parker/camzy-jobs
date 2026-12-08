@@ -16,20 +16,27 @@ exports.CandidatesService = void 0;
 const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const typeorm_2 = require("typeorm");
+const path = require("path");
 const candidate_entity_1 = require("./entities/candidate.entity");
 const user_entity_1 = require("../users/entities/user.entity");
 const job_posting_entity_1 = require("../jobs/entities/job-posting.entity");
 const tenant_entity_1 = require("../tenants/entities/tenant.entity");
+const job_application_entity_1 = require("../applications/entities/job-application.entity");
+const tenant_subscription_entity_1 = require("../subscriptions/entities/tenant-subscription.entity");
 const mail_service_1 = require("../mail/mail.service");
 const subscriptions_service_1 = require("../subscriptions/subscriptions.service");
+const auth_service_1 = require("../auth/auth.service");
 let CandidatesService = class CandidatesService {
-    constructor(candidateRepo, userRepo, jobRepo, tenantRepo, mailService, subscriptionsService) {
+    constructor(candidateRepo, userRepo, jobRepo, tenantRepo, appRepo, subRepo, mailService, subscriptionsService, authService) {
         this.candidateRepo = candidateRepo;
         this.userRepo = userRepo;
         this.jobRepo = jobRepo;
         this.tenantRepo = tenantRepo;
+        this.appRepo = appRepo;
+        this.subRepo = subRepo;
         this.mailService = mailService;
         this.subscriptionsService = subscriptionsService;
+        this.authService = authService;
     }
     async resolveUserFromAuthHeader(authHeader) {
         if (!authHeader)
@@ -641,6 +648,110 @@ let CandidatesService = class CandidatesService {
             },
         };
     }
+    extractResumeBasename(rawUrl) {
+        if (!rawUrl || typeof rawUrl !== 'string')
+            return '';
+        const clean = rawUrl.split('?')[0].split('#')[0].trim();
+        return clean ? path.basename(clean) : '';
+    }
+    candidateOwnsFilename(candidate, safeFilename) {
+        if (!candidate)
+            return false;
+        if (this.extractResumeBasename(candidate.resumeUrl) === safeFilename) {
+            return true;
+        }
+        if (Array.isArray(candidate.resumes)) {
+            return candidate.resumes.some((r) => this.extractResumeBasename(r?.resumeUrl) === safeFilename ||
+                this.extractResumeBasename(r?.url) === safeFilename);
+        }
+        return false;
+    }
+    async assertCanAccessResume(filename, authHeader) {
+        const safeFilename = path.basename((filename || '').split('?')[0].trim());
+        if (!safeFilename) {
+            throw new common_1.NotFoundException('Invalid resume filename.');
+        }
+        const token = authHeader && authHeader.toLowerCase().startsWith('bearer ')
+            ? authHeader.slice(7).trim()
+            : '';
+        if (!token) {
+            throw new common_1.UnauthorizedException('Authentication required to access candidate resumes.');
+        }
+        const currentUser = await this.authService.getCurrentUser(token);
+        const role = String(currentUser.role || '').toUpperCase();
+        if (role === user_entity_1.UserRole.SUPER_ADMIN) {
+            return;
+        }
+        if (role === user_entity_1.UserRole.CANDIDATE) {
+            const ownCandidate = await this.candidateRepo.findOne({ where: { userId: currentUser.id } });
+            if (this.candidateOwnsFilename(ownCandidate, safeFilename)) {
+                return;
+            }
+            if (ownCandidate) {
+                const ownApps = await this.appRepo.find({
+                    where: { candidateId: ownCandidate.id },
+                    select: { id: true, resumeUrlSnapshot: true },
+                });
+                if (ownApps.some((a) => this.extractResumeBasename(a.resumeUrlSnapshot) === safeFilename)) {
+                    return;
+                }
+            }
+            throw new common_1.ForbiddenException('You are not authorized to access another candidate’s resume.');
+        }
+        const employerRoles = new Set([
+            user_entity_1.UserRole.COMPANY_ADMIN,
+            user_entity_1.UserRole.RECRUITER,
+            user_entity_1.UserRole.CONSULTANCY_ADMIN,
+            user_entity_1.UserRole.AGENCY_AGENT,
+        ]);
+        if (!employerRoles.has(role)) {
+            throw new common_1.ForbiddenException('You are not authorized to access candidate resumes.');
+        }
+        if (!currentUser.tenantId) {
+            throw new common_1.ForbiddenException('Employer company association required to access candidate resumes.');
+        }
+        const tenant = await this.tenantRepo.findOne({ where: { id: currentUser.tenantId } });
+        if (!tenant || tenant.status !== tenant_entity_1.TenantStatus.ACTIVE) {
+            throw new common_1.ForbiddenException('Active company account required to access candidate resumes.');
+        }
+        const tenantApplications = await this.appRepo
+            .createQueryBuilder('app')
+            .innerJoinAndSelect('app.job', 'job')
+            .leftJoinAndSelect('app.candidate', 'cand')
+            .where('job.tenantId = :tenantId', { tenantId: currentUser.tenantId })
+            .getMany();
+        const matchedApplicant = tenantApplications.some((app) => this.extractResumeBasename(app.resumeUrlSnapshot) === safeFilename ||
+            this.candidateOwnsFilename(app.candidate, safeFilename));
+        if (matchedApplicant) {
+            return;
+        }
+        const candidateMatches = await this.candidateRepo
+            .createQueryBuilder('cand')
+            .where('cand.resumeUrl LIKE :pattern OR CAST(cand.resumes AS CHAR) LIKE :pattern', {
+            pattern: `%${safeFilename}%`,
+        })
+            .getMany();
+        const owningCandidates = candidateMatches.filter((c) => this.candidateOwnsFilename(c, safeFilename));
+        if (owningCandidates.length === 0) {
+            throw new common_1.NotFoundException('Requested resume was not found.');
+        }
+        const hasSearchableCandidate = owningCandidates.some((c) => c.visibility !== candidate_entity_1.ProfileVisibility.PRIVATE);
+        if (!hasSearchableCandidate) {
+            throw new common_1.ForbiddenException('This candidate’s resume is private.');
+        }
+        const sub = await this.subRepo.findOne({
+            where: { tenantId: currentUser.tenantId },
+            relations: { plan: true },
+            order: { createdAt: 'DESC' },
+        });
+        const isActiveSub = sub &&
+            sub.status === tenant_subscription_entity_1.SubscriptionStatus.ACTIVE &&
+            (!sub.currentPeriodEnd || new Date(sub.currentPeriodEnd).getTime() > Date.now());
+        const resumeLimit = (sub?.plan?.maxResumeDownloads || 0) + (sub?.extraResumeDownloads || 0);
+        if (!isActiveSub || resumeLimit <= 0) {
+            throw new common_1.ForbiddenException('An active subscription with Resume DB access is required to download candidate resumes.');
+        }
+    }
 };
 exports.CandidatesService = CandidatesService;
 exports.CandidatesService = CandidatesService = __decorate([
@@ -649,11 +760,16 @@ exports.CandidatesService = CandidatesService = __decorate([
     __param(1, (0, typeorm_1.InjectRepository)(user_entity_1.User)),
     __param(2, (0, typeorm_1.InjectRepository)(job_posting_entity_1.JobPosting)),
     __param(3, (0, typeorm_1.InjectRepository)(tenant_entity_1.Tenant)),
+    __param(4, (0, typeorm_1.InjectRepository)(job_application_entity_1.JobApplication)),
+    __param(5, (0, typeorm_1.InjectRepository)(tenant_subscription_entity_1.TenantSubscription)),
     __metadata("design:paramtypes", [typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,
         typeorm_2.Repository,
+        typeorm_2.Repository,
+        typeorm_2.Repository,
         mail_service_1.MailService,
-        subscriptions_service_1.SubscriptionsService])
+        subscriptions_service_1.SubscriptionsService,
+        auth_service_1.AuthService])
 ], CandidatesService);
 //# sourceMappingURL=candidates.service.js.map

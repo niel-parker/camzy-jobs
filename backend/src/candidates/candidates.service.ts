@@ -1,12 +1,22 @@
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import * as path from 'path';
 import { Candidate, ProfileVisibility } from './entities/candidate.entity';
 import { User, UserRole, UserStatus } from '../users/entities/user.entity';
 import { JobPosting } from '../jobs/entities/job-posting.entity';
-import { Tenant } from '../tenants/entities/tenant.entity';
+import { Tenant, TenantStatus } from '../tenants/entities/tenant.entity';
+import { JobApplication } from '../applications/entities/job-application.entity';
+import { TenantSubscription, SubscriptionStatus } from '../subscriptions/entities/tenant-subscription.entity';
 import { MailService } from '../mail/mail.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import { AuthService } from '../auth/auth.service';
 
 export interface CandidateProfileDto {
   id: string;
@@ -111,8 +121,13 @@ export class CandidatesService {
     private readonly jobRepo: Repository<JobPosting>,
     @InjectRepository(Tenant)
     private readonly tenantRepo: Repository<Tenant>,
+    @InjectRepository(JobApplication)
+    private readonly appRepo: Repository<JobApplication>,
+    @InjectRepository(TenantSubscription)
+    private readonly subRepo: Repository<TenantSubscription>,
     private readonly mailService: MailService,
     private readonly subscriptionsService: SubscriptionsService,
+    private readonly authService: AuthService,
   ) {}
 
   private async resolveUserFromAuthHeader(authHeader?: string): Promise<User | null> {
@@ -791,5 +806,145 @@ export class CandidatesService {
         remaining: updatedQuota.remaining,
       },
     };
+  }
+
+  private extractResumeBasename(rawUrl?: string | null): string {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    const clean = rawUrl.split('?')[0].split('#')[0].trim();
+    return clean ? path.basename(clean) : '';
+  }
+
+  private candidateOwnsFilename(candidate: Candidate | null | undefined, safeFilename: string): boolean {
+    if (!candidate) return false;
+    if (this.extractResumeBasename(candidate.resumeUrl) === safeFilename) {
+      return true;
+    }
+    if (Array.isArray(candidate.resumes)) {
+      return candidate.resumes.some(
+        (r: any) =>
+          this.extractResumeBasename(r?.resumeUrl) === safeFilename ||
+          this.extractResumeBasename(r?.url) === safeFilename,
+      );
+    }
+    return false;
+  }
+
+  /**
+   * Verifies caller authentication & authorization before streaming/downloading any candidate resume.
+   * Blocks unauthenticated direct links, cross-candidate snooping, and unauthorized employers.
+   */
+  async assertCanAccessResume(filename: string, authHeader?: string): Promise<void> {
+    const safeFilename = path.basename((filename || '').split('?')[0].trim());
+    if (!safeFilename) {
+      throw new NotFoundException('Invalid resume filename.');
+    }
+
+    const token =
+      authHeader && authHeader.toLowerCase().startsWith('bearer ')
+        ? authHeader.slice(7).trim()
+        : '';
+
+    if (!token) {
+      throw new UnauthorizedException('Authentication required to access candidate resumes.');
+    }
+
+    const currentUser = await this.authService.getCurrentUser(token);
+    const role = String(currentUser.role || '').toUpperCase();
+
+    if (role === UserRole.SUPER_ADMIN) {
+      return;
+    }
+
+    if (role === UserRole.CANDIDATE) {
+      const ownCandidate = await this.candidateRepo.findOne({ where: { userId: currentUser.id } });
+      if (this.candidateOwnsFilename(ownCandidate, safeFilename)) {
+        return;
+      }
+
+      if (ownCandidate) {
+        const ownApps = await this.appRepo.find({
+          where: { candidateId: ownCandidate.id },
+          select: { id: true, resumeUrlSnapshot: true },
+        });
+        if (ownApps.some((a) => this.extractResumeBasename(a.resumeUrlSnapshot) === safeFilename)) {
+          return;
+        }
+      }
+
+      throw new ForbiddenException('You are not authorized to access another candidate’s resume.');
+    }
+
+    const employerRoles = new Set<string>([
+      UserRole.COMPANY_ADMIN,
+      UserRole.RECRUITER,
+      UserRole.CONSULTANCY_ADMIN,
+      UserRole.AGENCY_AGENT,
+    ]);
+
+    if (!employerRoles.has(role)) {
+      throw new ForbiddenException('You are not authorized to access candidate resumes.');
+    }
+
+    if (!currentUser.tenantId) {
+      throw new ForbiddenException('Employer company association required to access candidate resumes.');
+    }
+
+    const tenant = await this.tenantRepo.findOne({ where: { id: currentUser.tenantId } });
+    if (!tenant || tenant.status !== TenantStatus.ACTIVE) {
+      throw new ForbiddenException('Active company account required to access candidate resumes.');
+    }
+
+    // Check 1: Candidate applied to one of this company's jobs with this resume
+    const tenantApplications = await this.appRepo
+      .createQueryBuilder('app')
+      .innerJoinAndSelect('app.job', 'job')
+      .leftJoinAndSelect('app.candidate', 'cand')
+      .where('job.tenantId = :tenantId', { tenantId: currentUser.tenantId })
+      .getMany();
+
+    const matchedApplicant = tenantApplications.some(
+      (app) =>
+        this.extractResumeBasename(app.resumeUrlSnapshot) === safeFilename ||
+        this.candidateOwnsFilename(app.candidate, safeFilename),
+    );
+    if (matchedApplicant) {
+      return;
+    }
+
+    // Check 2: Searchable Talent DB candidate (non-PRIVATE) + active Resume DB subscription
+    const candidateMatches = await this.candidateRepo
+      .createQueryBuilder('cand')
+      .where('cand.resumeUrl LIKE :pattern OR CAST(cand.resumes AS CHAR) LIKE :pattern', {
+        pattern: `%${safeFilename}%`,
+      })
+      .getMany();
+
+    const owningCandidates = candidateMatches.filter((c) => this.candidateOwnsFilename(c, safeFilename));
+    if (owningCandidates.length === 0) {
+      throw new NotFoundException('Requested resume was not found.');
+    }
+
+    const hasSearchableCandidate = owningCandidates.some((c) => c.visibility !== ProfileVisibility.PRIVATE);
+    if (!hasSearchableCandidate) {
+      throw new ForbiddenException('This candidate’s resume is private.');
+    }
+
+    const sub = await this.subRepo.findOne({
+      where: { tenantId: currentUser.tenantId },
+      relations: { plan: true },
+      order: { createdAt: 'DESC' },
+    });
+
+    const isActiveSub =
+      sub &&
+      sub.status === SubscriptionStatus.ACTIVE &&
+      (!sub.currentPeriodEnd || new Date(sub.currentPeriodEnd).getTime() > Date.now());
+    const resumeLimit = (sub?.plan?.maxResumeDownloads || 0) + (sub?.extraResumeDownloads || 0);
+
+    if (!isActiveSub || resumeLimit <= 0) {
+      throw new ForbiddenException(
+        'An active subscription with Resume DB access is required to download candidate resumes.',
+      );
+    }
   }
 }

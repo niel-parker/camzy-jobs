@@ -1,15 +1,15 @@
 import { Response } from 'express';
 import { CandidatesService, CandidateProfileDto } from './candidates.service';
 import { StorageService } from '../storage/storage.service';
+import { AuthService } from '../auth/auth.service';
 export declare class CandidatesController {
     private readonly candidatesService;
     private readonly storageService;
-    constructor(candidatesService: CandidatesService, storageService: StorageService);
+    private readonly authService;
+    constructor(candidatesService: CandidatesService, storageService: StorageService, authService: AuthService);
     uploadResume(file: Express.Multer.File, req: any): Promise<{
         success: boolean;
         storage: "s3" | "local";
-        s3Key: string;
-        s3Url: string;
         filename: string;
         originalName: string;
         size: number;
@@ -17,7 +17,7 @@ export declare class CandidatesController {
         url: string;
         fullUrl: string;
     }>;
-    getResumeFile(filename: string, download: string | undefined, customFilename: string | undefined, res: Response): Promise<any>;
+    getResumeFile(filename: string, download: string | undefined, customFilename: string | undefined, req: any, res: Response): Promise<any>;
     uploadAvatar(file: Express.Multer.File, req: any): Promise<{
         success: boolean;
         storage: "s3" | "local";

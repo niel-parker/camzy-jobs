@@ -20,12 +20,17 @@ const multer_1 = require("multer");
 const path = require("path");
 const candidates_service_1 = require("./candidates.service");
 const storage_service_1 = require("../storage/storage.service");
+const auth_service_1 = require("../auth/auth.service");
 let CandidatesController = class CandidatesController {
-    constructor(candidatesService, storageService) {
+    constructor(candidatesService, storageService, authService) {
         this.candidatesService = candidatesService;
         this.storageService = storageService;
+        this.authService = authService;
     }
     async uploadResume(file, req) {
+        const authHeader = req?.headers?.authorization || '';
+        const token = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+        await this.authService.getCurrentUser(token);
         if (!file) {
             throw new common_1.BadRequestException('No file uploaded or invalid file format.');
         }
@@ -38,23 +43,23 @@ let CandidatesController = class CandidatesController {
         });
         const host = req.get('host') || 'localhost:4000';
         const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-        const fullUrl = `${protocol}://${host}${stored.url}`;
+        const protectedPath = `/api/v1/candidates/resumes/${stored.filename}`;
+        const fullUrl = `${protocol}://${host}${protectedPath}`;
         return {
             success: true,
             storage: stored.storage,
-            s3Key: stored.key,
-            s3Url: stored.s3Url,
             filename: stored.filename,
             originalName: file.originalname,
             size: file.size,
             mimeType: file.mimetype,
-            url: stored.url,
+            url: protectedPath,
             fullUrl,
         };
     }
-    async getResumeFile(filename, download, customFilename, res) {
+    async getResumeFile(filename, download, customFilename, req, res) {
+        await this.candidatesService.assertCanAccessResume(filename, req?.headers?.authorization);
         return await this.storageService.sendFile('resumes', filename, res, {
-            fallbackSampleResume: true,
+            fallbackSampleResume: false,
             download: download === '1' || download === 'true',
             downloadFilename: customFilename,
         });
@@ -170,13 +175,14 @@ __decorate([
 ], CandidatesController.prototype, "uploadResume", null);
 __decorate([
     (0, common_1.Get)('resumes/:filename'),
-    (0, swagger_1.ApiOperation)({ summary: 'Download or stream uploaded candidate resume PDF' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Authorized download or stream of candidate resume PDF' }),
     __param(0, (0, common_1.Param)('filename')),
     __param(1, (0, common_1.Query)('download')),
     __param(2, (0, common_1.Query)('filename')),
-    __param(3, (0, common_1.Res)()),
+    __param(3, (0, common_1.Req)()),
+    __param(4, (0, common_1.Res)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, String, String, Object]),
+    __metadata("design:paramtypes", [String, String, String, Object, Object]),
     __metadata("design:returntype", Promise)
 ], CandidatesController.prototype, "getResumeFile", null);
 __decorate([
@@ -319,6 +325,7 @@ exports.CandidatesController = CandidatesController = __decorate([
     (0, swagger_1.ApiTags)('Candidate Profiles & Talent Database Sourcing'),
     (0, common_1.Controller)('api/v1/candidates'),
     __metadata("design:paramtypes", [candidates_service_1.CandidatesService,
-        storage_service_1.StorageService])
+        storage_service_1.StorageService,
+        auth_service_1.AuthService])
 ], CandidatesController);
 //# sourceMappingURL=candidates.controller.js.map

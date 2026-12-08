@@ -9,6 +9,7 @@ import * as path from 'path';
 import { Response } from 'express';
 import { CandidatesService, CandidateProfileDto } from './candidates.service';
 import { StorageService } from '../storage/storage.service';
+import { AuthService } from '../auth/auth.service';
 
 @ApiTags('Candidate Profiles & Talent Database Sourcing')
 @Controller('api/v1/candidates')
@@ -16,6 +17,7 @@ export class CandidatesController {
   constructor(
     private readonly candidatesService: CandidatesService,
     private readonly storageService: StorageService,
+    private readonly authService: AuthService,
   ) {}
 
   @Post('upload-resume')
@@ -53,6 +55,10 @@ export class CandidatesController {
     }),
   )
   async uploadResume(@UploadedFile() file: Express.Multer.File, @Req() req: any) {
+    const authHeader: string = req?.headers?.authorization || '';
+    const token = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+    await this.authService.getCurrentUser(token);
+
     if (!file) {
       throw new BadRequestException('No file uploaded or invalid file format.');
     }
@@ -67,32 +73,33 @@ export class CandidatesController {
 
     const host = req.get('host') || 'localhost:4000';
     const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-    const fullUrl = `${protocol}://${host}${stored.url}`;
+    const protectedPath = `/api/v1/candidates/resumes/${stored.filename}`;
+    const fullUrl = `${protocol}://${host}${protectedPath}`;
 
     return {
       success: true,
       storage: stored.storage,
-      s3Key: stored.key,
-      s3Url: stored.s3Url,
       filename: stored.filename,
       originalName: file.originalname,
       size: file.size,
       mimeType: file.mimetype,
-      url: stored.url,
+      url: protectedPath,
       fullUrl,
     };
   }
 
   @Get('resumes/:filename')
-  @ApiOperation({ summary: 'Download or stream uploaded candidate resume PDF' })
+  @ApiOperation({ summary: 'Authorized download or stream of candidate resume PDF' })
   async getResumeFile(
     @Param('filename') filename: string,
     @Query('download') download: string | undefined,
     @Query('filename') customFilename: string | undefined,
+    @Req() req: any,
     @Res() res: Response,
   ) {
+    await this.candidatesService.assertCanAccessResume(filename, req?.headers?.authorization);
     return await this.storageService.sendFile('resumes', filename, res, {
-      fallbackSampleResume: true,
+      fallbackSampleResume: false,
       download: download === '1' || download === 'true',
       downloadFilename: customFilename,
     });

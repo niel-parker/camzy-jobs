@@ -15,17 +15,21 @@ const candidate_entity_1 = require("./entities/candidate.entity");
 const user_entity_1 = require("../users/entities/user.entity");
 const job_posting_entity_1 = require("../jobs/entities/job-posting.entity");
 const tenant_entity_1 = require("../tenants/entities/tenant.entity");
+const job_application_entity_1 = require("../applications/entities/job-application.entity");
+const tenant_subscription_entity_1 = require("../subscriptions/entities/tenant-subscription.entity");
 const mail_module_1 = require("../mail/mail.module");
 const subscriptions_module_1 = require("../subscriptions/subscriptions.module");
+const auth_module_1 = require("../auth/auth.module");
 let CandidatesModule = class CandidatesModule {
 };
 exports.CandidatesModule = CandidatesModule;
 exports.CandidatesModule = CandidatesModule = __decorate([
     (0, common_1.Module)({
         imports: [
-            typeorm_1.TypeOrmModule.forFeature([candidate_entity_1.Candidate, user_entity_1.User, job_posting_entity_1.JobPosting, tenant_entity_1.Tenant]),
+            typeorm_1.TypeOrmModule.forFeature([candidate_entity_1.Candidate, user_entity_1.User, job_posting_entity_1.JobPosting, tenant_entity_1.Tenant, job_application_entity_1.JobApplication, tenant_subscription_entity_1.TenantSubscription]),
             mail_module_1.MailModule,
             subscriptions_module_1.SubscriptionsModule,
+            auth_module_1.AuthModule,
         ],
         controllers: [candidates_controller_1.CandidatesController],
         providers: [candidates_service_1.CandidatesService],

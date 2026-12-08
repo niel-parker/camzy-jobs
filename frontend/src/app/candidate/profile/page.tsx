@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { ProfileResumeModal } from '../../../components/ProfileResumeModal';
 import { CandidateRecruiterDrawer } from '../../../components/CandidateRecruiterDrawer';
-import { resolveMediaUrl, downloadResumeDirect } from '../../../utils/media';
+import { resolveMediaUrl, downloadResumeDirect, viewResumeDirect } from '../../../utils/media';
 import { FormattedSalaryInput, stripCommas } from '../../../components/FormattedSalaryInput';
 
 interface ResumeItem {
@@ -2090,14 +2090,13 @@ export default function CandidateProfilePage() {
                     )}
                     {fileUrl ? (
                       <>
-                        <a
-                          href={fileUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 flex items-center gap-1"
+                        <button
+                          type="button"
+                          onClick={() => void viewResumeDirect(res.resumeUrl || (res as any).url)}
+                          className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 flex items-center gap-1 cursor-pointer"
                         >
                           <ExternalLink className="w-3.5 h-3.5" /> View PDF
-                        </a>
+                        </button>
                         <button
                           type="button"
                           onClick={() => void downloadResumeDirect(res.resumeUrl || (res as any).url, res.title)}

@@ -5,12 +5,14 @@ const core_1 = require("@nestjs/core");
 const swagger_1 = require("@nestjs/swagger");
 const app_module_1 = require("./app.module");
 const storage_service_1 = require("./storage/storage.service");
+const candidates_service_1 = require("./candidates/candidates.service");
 const express = require("express");
 const path = require("path");
 const fs = require("fs");
 async function bootstrap() {
     const app = await core_1.NestFactory.create(app_module_1.AppModule);
     const storageService = app.get(storage_service_1.StorageService);
+    const candidatesService = app.get(candidates_service_1.CandidatesService);
     app.enableCors({
         origin: (origin, callback) => {
             callback(null, true);
@@ -30,30 +32,45 @@ async function bootstrap() {
         if (!allowedFolders.has(folder) || !filename) {
             return next();
         }
+        if (folder === 'resumes') {
+            try {
+                await candidatesService.assertCanAccessResume(filename, req?.headers?.authorization);
+            }
+            catch (err) {
+                const status = typeof err?.getStatus === 'function' ? err.getStatus() : 401;
+                return res.status(status).json({
+                    statusCode: status,
+                    message: err?.message || 'Unauthorized resume access',
+                });
+            }
+        }
         try {
             const isDownload = req.query?.download === '1' || req.query?.download === 'true';
             const customFilename = typeof req.query?.filename === 'string' ? req.query.filename : undefined;
             return await storageService.sendFile(folder, filename, res, {
-                fallbackSampleResume: folder === 'resumes',
+                fallbackSampleResume: false,
                 download: isDownload,
                 downloadFilename: customFilename,
             });
         }
-        catch {
+        catch (err) {
+            if (folder === 'resumes') {
+                const status = typeof err?.getStatus === 'function' ? err.getStatus() : 404;
+                return res.status(status).json({
+                    statusCode: status,
+                    message: err?.message || 'Resume file not found',
+                });
+            }
             return next();
         }
     });
-    app.use('/uploads', express.static(uploadsDir));
-    app.use('/uploads/resumes', (req, res, next) => {
-        const sample = path.join(uploadsDir, 'resumes', 'sample-resume.pdf');
-        if (fs.existsSync(sample)) {
-            if (req.query?.download === '1' || req.query?.download === 'true') {
-                res.setHeader('Content-Disposition', 'attachment; filename="sample-resume.pdf"');
-            }
-            return res.sendFile(sample);
-        }
-        next();
+    app.use('/uploads/resumes', (_req, res) => {
+        return res.status(401).json({
+            statusCode: 401,
+            message: 'Authentication required to access candidate resumes.',
+        });
     });
+    app.use('/uploads', express.static(uploadsDir));
     const config = new swagger_1.DocumentBuilder()
         .setTitle('Camzy Jobs Enterprise Platform API')
         .setDescription('NestJS REST API documentation for Camzy Jobs multi-tenant job portal with dynamic theme configuration and company plan subscriptions.')

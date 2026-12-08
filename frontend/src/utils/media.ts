@@ -96,8 +96,26 @@ function deriveDownloadFilename(rawUrl: string, preferredFilename?: string): str
   return baseFromUrl;
 }
 
+function getStoredAccessToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return localStorage.getItem('jp_access_token');
+  } catch {
+    return null;
+  }
+}
+
+function isProtectedApiResumeUrl(url: string): boolean {
+  const apiHost = getApiHost();
+  return (
+    url.startsWith(apiHost) ||
+    url.includes('/api/v1/candidates/resumes/') ||
+    url.includes('/uploads/resumes/')
+  );
+}
+
 /**
- * Triggers a direct browser file download without opening a new tab.
+ * Triggers a direct authenticated browser file download without opening a new tab.
  */
 export async function downloadResumeDirect(
   rawUrl?: string | null,
@@ -127,10 +145,30 @@ export async function downloadResumeDirect(
     return true;
   }
 
+  const isOwnProtectedUrl = isProtectedApiResumeUrl(downloadUrl);
+  const headers: Record<string, string> = {};
+  if (isOwnProtectedUrl) {
+    const token = getStoredAccessToken();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+  }
+
   try {
-    const response = await fetch(downloadUrl, { mode: 'cors' });
+    const response = await fetch(downloadUrl, { mode: 'cors', headers });
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+      let msg = `Unable to download resume (HTTP ${response.status})`;
+      try {
+        const errJson = await response.json();
+        if (errJson?.message) msg = errJson.message;
+      } catch {
+        // ignore JSON parse failure
+      }
+      if (response.status === 401 || response.status === 403 || isOwnProtectedUrl) {
+        alert(msg);
+        return false;
+      }
+      throw new Error(msg);
     }
     const blob = await response.blob();
     const blobUrl = URL.createObjectURL(blob);
@@ -138,9 +176,65 @@ export async function downloadResumeDirect(
     setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
     return true;
   } catch {
-    // Fallback for external third-party URLs without CORS headers (no target="_blank")
+    if (isOwnProtectedUrl) {
+      alert('Authentication or permission required to download this resume.');
+      return false;
+    }
+    // Fallback only for external third-party URLs without CORS headers (no target="_blank")
     clickHiddenAnchor(downloadUrl);
     return true;
+  }
+}
+
+/**
+ * Opens an authenticated resume PDF/document preview via temporary Blob URL without exposing unauthenticated links.
+ */
+export async function viewResumeDirect(rawUrl?: string | null): Promise<boolean> {
+  if (typeof window === 'undefined' || !rawUrl || rawUrl.includes('example.com')) {
+    return false;
+  }
+
+  const resolved = resolveMediaUrl(rawUrl);
+  if (!resolved) return false;
+
+  const apiHost = getApiHost();
+  const s3OrUploadsMatch = resolved.match(/\/(?:api\/v1\/candidates\/)?(resumes|uploads\/resumes)\/([^?#]+)/i);
+  const inlineUrl = s3OrUploadsMatch
+    ? `${apiHost}/api/v1/candidates/resumes/${s3OrUploadsMatch[2]}`
+    : resolved;
+
+  if (!isProtectedApiResumeUrl(inlineUrl)) {
+    window.open(inlineUrl, '_blank', 'noopener,noreferrer');
+    return true;
+  }
+
+  const token = getStoredAccessToken();
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  try {
+    const response = await fetch(inlineUrl, { mode: 'cors', headers });
+    if (!response.ok) {
+      let msg = 'You are not authorized to view this resume.';
+      try {
+        const errJson = await response.json();
+        if (errJson?.message) msg = errJson.message;
+      } catch {
+        // ignore
+      }
+      alert(msg);
+      return false;
+    }
+    const blob = await response.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    window.open(blobUrl, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    return true;
+  } catch {
+    alert('Unable to preview this resume.');
+    return false;
   }
 }
 
