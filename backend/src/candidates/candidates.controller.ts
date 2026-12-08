@@ -85,8 +85,17 @@ export class CandidatesController {
 
   @Get('resumes/:filename')
   @ApiOperation({ summary: 'Download or stream uploaded candidate resume PDF' })
-  async getResumeFile(@Param('filename') filename: string, @Res() res: Response) {
-    return await this.storageService.sendFile('resumes', filename, res, { fallbackSampleResume: true });
+  async getResumeFile(
+    @Param('filename') filename: string,
+    @Query('download') download: string | undefined,
+    @Query('filename') customFilename: string | undefined,
+    @Res() res: Response,
+  ) {
+    return await this.storageService.sendFile('resumes', filename, res, {
+      fallbackSampleResume: true,
+      download: download === '1' || download === 'true',
+      downloadFilename: customFilename,
+    });
   }
 
   @Post('upload-avatar')

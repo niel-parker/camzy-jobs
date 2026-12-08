@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useTheme } from '../../../../context/ThemeContext';
 import { DashboardLayout } from '../../../../components/DashboardLayout';
 import { SearchableSelect } from '../../../../components/SearchableSelect';
+import { downloadResumeDirect } from '../../../../utils/media';
 import {
   Star,
   ArrowLeft,
@@ -689,16 +690,15 @@ function EmployerKanbanContent() {
                         <td className="py-3 px-4 text-right">
                           <div className="flex items-center justify-end gap-1.5">
                             {c.resumeUrlSnapshot && (
-                              <a
-                                href={c.resumeUrlSnapshot}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="px-2.5 py-1 rounded-lg border theme-border theme-text hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-bold flex items-center gap-1 shadow-xs transition-colors"
-                                title="Open Candidate Resume"
+                              <button
+                                type="button"
+                                onClick={() => void downloadResumeDirect(c.resumeUrlSnapshot, `${c.candidateName || 'Candidate'}_Resume`)}
+                                className="px-2.5 py-1 rounded-lg border theme-border theme-text hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-bold flex items-center gap-1 shadow-xs transition-colors cursor-pointer"
+                                title="Download Candidate Resume"
                               >
-                                <FileText className="w-3 h-3 text-indigo-500" />
+                                <Download className="w-3 h-3 text-indigo-500" />
                                 <span>CV</span>
-                              </a>
+                              </button>
                             )}
                             <button
                               onClick={() => handleOpenInfoModal(c)}
@@ -921,14 +921,13 @@ function EmployerKanbanContent() {
                       <Send className="w-3 h-3" /> Email / Invite
                     </button>
                     {selectedCandidate.resumeUrlSnapshot && (
-                      <a
-                        href={selectedCandidate.resumeUrlSnapshot}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-3 py-1.5 rounded-lg border theme-border font-bold text-[11px] theme-text hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1 transition-all"
+                      <button
+                        type="button"
+                        onClick={() => void downloadResumeDirect(selectedCandidate.resumeUrlSnapshot, `${selectedCandidate.candidateName || 'Candidate'}_Resume`)}
+                        className="px-3 py-1.5 rounded-lg border theme-border font-bold text-[11px] theme-text hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1 transition-all cursor-pointer"
                       >
-                        <ExternalLink className="w-3 h-3" /> Open Resume
-                      </a>
+                        <Download className="w-3 h-3" /> Download Resume
+                      </button>
                     )}
                   </div>
                 </div>

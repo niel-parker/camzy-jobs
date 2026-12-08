@@ -30,5 +30,7 @@ export declare class StorageService {
     deleteFile(folder: StorageFolder, filename: string): Promise<void>;
     sendFile(folder: StorageFolder, filename: string, res: Response, options?: {
         fallbackSampleResume?: boolean;
+        download?: boolean;
+        downloadFilename?: string;
     }): Promise<any>;
 }

@@ -15,6 +15,7 @@ import {
 import { ProfileResumeModal } from '../../../../components/ProfileResumeModal';
 import { LocationSearchDropdown } from '../../../../components/LocationSearchDropdown';
 import { MultiSkillSearchInput } from '../../../../components/MultiSkillSearchInput';
+import { downloadResumeDirect } from '../../../../utils/media';
 
 // Sample pre-configured searches for instant 1-click recruiter recall
 const RECENT_SEARCHES = [
@@ -610,14 +611,12 @@ Hiring Team | ${comp}`,
     }
 
     const hasExternalResume = Boolean(cand.resumeUrl && !cand.resumeUrl.includes('example.com'));
-    const newTab = hasExternalResume && typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null;
 
     setProcessingCandActionId(cand.id);
     try {
       const res = await sdk.trackResumeDownload(cand.id, user?.tenantId);
       await loadSubscription();
       if (res?.quotaExceeded || res?.success === false) {
-        if (newTab) newTab.close();
         setQuotaAlert(
           res?.message ||
             'Resume DB download quota reached. Please upgrade your plan or purchase an add-on pack.'
@@ -626,17 +625,14 @@ Hiring Team | ${comp}`,
       }
 
       if (hasExternalResume) {
-        const url = resolveResumeUrl(cand.resumeUrl);
-        if (newTab) {
-          newTab.location.href = url;
-        } else {
-          window.open(url, '_blank', 'noopener,noreferrer');
-        }
+        const candidateName = cand.user
+          ? `${cand.user.firstName || ''} ${cand.user.lastName || ''}`.trim()
+          : 'Candidate';
+        await downloadResumeDirect(cand.resumeUrl, `${candidateName || 'Candidate'}_Resume`);
       } else {
         setResumePreviewCand(cand);
       }
     } catch (err: any) {
-      if (newTab) newTab.close();
       setQuotaAlert(err?.message || 'Unable to verify Resume DB quota for resume download.');
     } finally {
       setProcessingCandActionId(null);
@@ -1723,7 +1719,10 @@ Hiring Team | ${comp}`,
                     type="button"
                     onClick={() => {
                       if (selectedCand.resumeUrl && !selectedCand.resumeUrl.includes('example.com')) {
-                        window.open(resolveResumeUrl(selectedCand.resumeUrl), '_blank');
+                        const candidateName = selectedCand.user
+                          ? `${selectedCand.user.firstName || ''} ${selectedCand.user.lastName || ''}`.trim()
+                          : 'Candidate';
+                        void downloadResumeDirect(selectedCand.resumeUrl, `${candidateName || 'Candidate'}_Resume`);
                       } else {
                         setResumePreviewCand(selectedCand);
                       }
@@ -1987,12 +1986,15 @@ Hiring Team | ${comp}`,
                         type="button"
                         onClick={() => {
                           if (selectedCand.resumeUrl && !selectedCand.resumeUrl.includes('example.com')) {
-                            window.open(resolveResumeUrl(selectedCand.resumeUrl), '_blank');
+                            const candidateName = selectedCand.user
+                              ? `${selectedCand.user.firstName || ''} ${selectedCand.user.lastName || ''}`.trim()
+                              : 'Candidate';
+                            void downloadResumeDirect(selectedCand.resumeUrl, `${candidateName || 'Candidate'}_Resume`);
                           } else {
                             setResumePreviewCand(selectedCand);
                           }
                         }}
-                        className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold flex items-center gap-1.5 transition-colors"
+                        className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Download Document</span>

@@ -11,6 +11,14 @@ const fs = require("fs");
 async function bootstrap() {
     const app = await core_1.NestFactory.create(app_module_1.AppModule);
     const storageService = app.get(storage_service_1.StorageService);
+    app.enableCors({
+        origin: (origin, callback) => {
+            callback(null, true);
+        },
+        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+        allowedHeaders: 'Content-Type,Accept,Authorization,X-Requested-With,Tenant-ID,X-Company-Slug,Access-Control-Allow-Origin',
+        credentials: true,
+    });
     const uploadsDir = path.join(process.cwd(), 'uploads');
     if (!fs.existsSync(uploadsDir)) {
         fs.mkdirSync(uploadsDir, { recursive: true });
@@ -23,8 +31,12 @@ async function bootstrap() {
             return next();
         }
         try {
+            const isDownload = req.query?.download === '1' || req.query?.download === 'true';
+            const customFilename = typeof req.query?.filename === 'string' ? req.query.filename : undefined;
             return await storageService.sendFile(folder, filename, res, {
                 fallbackSampleResume: folder === 'resumes',
+                download: isDownload,
+                downloadFilename: customFilename,
             });
         }
         catch {
@@ -35,17 +47,12 @@ async function bootstrap() {
     app.use('/uploads/resumes', (req, res, next) => {
         const sample = path.join(uploadsDir, 'resumes', 'sample-resume.pdf');
         if (fs.existsSync(sample)) {
+            if (req.query?.download === '1' || req.query?.download === 'true') {
+                res.setHeader('Content-Disposition', 'attachment; filename="sample-resume.pdf"');
+            }
             return res.sendFile(sample);
         }
         next();
-    });
-    app.enableCors({
-        origin: (origin, callback) => {
-            callback(null, true);
-        },
-        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
-        allowedHeaders: 'Content-Type,Accept,Authorization,X-Requested-With,Tenant-ID,X-Company-Slug,Access-Control-Allow-Origin',
-        credentials: true,
     });
     const config = new swagger_1.DocumentBuilder()
         .setTitle('Camzy Jobs Enterprise Platform API')

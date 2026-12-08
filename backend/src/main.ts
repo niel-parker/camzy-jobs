@@ -11,6 +11,17 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const storageService = app.get(StorageService);
 
+  // Enable CORS before static/uploads middleware so file downloads work seamlessly via fetch/XHR
+  app.enableCors({
+    origin: (origin, callback) => {
+      // Allow all origins dynamically while reflecting origin header (fixes browser wildcard credentials issue)
+      callback(null, true);
+    },
+    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+    allowedHeaders: 'Content-Type,Accept,Authorization,X-Requested-With,Tenant-ID,X-Company-Slug,Access-Control-Allow-Origin',
+    credentials: true,
+  });
+
   // Serve uploaded files from S3 (with local static fallback for seeded sample files)
   const uploadsDir = path.join(process.cwd(), 'uploads');
   if (!fs.existsSync(uploadsDir)) {
@@ -24,8 +35,12 @@ async function bootstrap() {
       return next();
     }
     try {
+      const isDownload = req.query?.download === '1' || req.query?.download === 'true';
+      const customFilename = typeof req.query?.filename === 'string' ? req.query.filename : undefined;
       return await storageService.sendFile(folder, filename, res, {
         fallbackSampleResume: folder === 'resumes',
+        download: isDownload,
+        downloadFilename: customFilename,
       });
     } catch {
       return next();
@@ -36,20 +51,12 @@ async function bootstrap() {
   app.use('/uploads/resumes', (req, res, next) => {
     const sample = path.join(uploadsDir, 'resumes', 'sample-resume.pdf');
     if (fs.existsSync(sample)) {
+      if (req.query?.download === '1' || req.query?.download === 'true') {
+        res.setHeader('Content-Disposition', 'attachment; filename="sample-resume.pdf"');
+      }
       return res.sendFile(sample);
     }
     next();
-  });
-
-  // Enable CORS for Next.js frontend (production domain https://jobs.camzytech.com + local + credentials support)
-  app.enableCors({
-    origin: (origin, callback) => {
-      // Allow all origins dynamically while reflecting origin header (fixes browser wildcard credentials issue)
-      callback(null, true);
-    },
-    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
-    allowedHeaders: 'Content-Type,Accept,Authorization,X-Requested-With,Tenant-ID,X-Company-Slug,Access-Control-Allow-Origin',
-    credentials: true,
   });
 
   // Setup Swagger OpenAPI Documentation

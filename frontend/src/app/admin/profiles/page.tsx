@@ -16,6 +16,7 @@ import { ProfileResumeModal } from '../../../components/ProfileResumeModal';
 import { SearchableSelect } from '../../../components/SearchableSelect';
 import { AdminCandidateProfileFields } from '../../../components/AdminCandidateProfileFields';
 import { stripCommas } from '../../../components/FormattedSalaryInput';
+import { downloadResumeDirect } from '../../../utils/media';
 
 function AdminUserProfilesContent() {
   const { sdk } = useTheme();
@@ -75,7 +76,7 @@ function AdminUserProfilesContent() {
 
   const handleDownloadResume = async (cand: any) => {
     if (cand.resumeUrl && !cand.resumeUrl.includes('example.com')) {
-      window.open(resolveResumeUrl(cand.resumeUrl), '_blank');
+      await downloadResumeDirect(cand.resumeUrl, `${cand.name || 'Candidate'}_Resume`);
     } else if (cand.candidateId) {
       await handleViewCandidate(cand.candidateId);
     }

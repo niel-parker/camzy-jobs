@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import { DashboardLayout } from '../../../../components/DashboardLayout';
 import { useTheme } from '../../../../context/ThemeContext';
 import { ProfileResumeModal } from '../../../../components/ProfileResumeModal';
+import { downloadResumeDirect } from '../../../../utils/media';
 import {
   ArrowLeft,
   User,
@@ -146,12 +147,10 @@ function EmployerCandidateProfileContent() {
   const handleDownloadResume = async () => {
     if (!candidate) return;
     setActionToast(null);
-    const popup = typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null;
     try {
       const quotaRes = await sdk.trackResumeDownload(candidate.id || candidateId, user?.tenantId);
       await refreshSubscription();
       if (quotaRes?.quotaExceeded || quotaRes?.success === false) {
-        if (popup) popup.close();
         setActionToast({
           type: 'error',
           message: quotaRes?.message || 'Resume DB download quota reached. Upgrade your plan in Billing.',
@@ -159,15 +158,10 @@ function EmployerCandidateProfileContent() {
         return;
       }
 
-      const resolvedUrl = resolveResumeUrl(candidate.resumeUrl);
-      if (resolvedUrl) {
-        if (popup) {
-          popup.location.href = resolvedUrl;
-        } else {
-          window.open(resolvedUrl, '_blank', 'noopener,noreferrer');
-        }
+      if (candidate.resumeUrl && !candidate.resumeUrl.includes('example.com')) {
+        const candidateName = `${candidate.user?.firstName || ''} ${candidate.user?.lastName || ''}`.trim();
+        await downloadResumeDirect(candidate.resumeUrl, `${candidateName || 'Candidate'}_Resume`);
       } else {
-        if (popup) popup.close();
         setShowResumeModal(true);
       }
 
@@ -176,7 +170,6 @@ function EmployerCandidateProfileContent() {
         message: `1 credit deducted from Resume DB quota (${quotaRes?.remaining ?? 'updated'} remaining).`,
       });
     } catch (err: any) {
-      if (popup) popup.close();
       setActionToast({
         type: 'error',
         message: err?.message || 'Failed to record resume download quota.',

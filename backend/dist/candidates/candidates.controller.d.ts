@@ -17,7 +17,7 @@ export declare class CandidatesController {
         url: string;
         fullUrl: string;
     }>;
-    getResumeFile(filename: string, res: Response): Promise<any>;
+    getResumeFile(filename: string, download: string | undefined, customFilename: string | undefined, res: Response): Promise<any>;
     uploadAvatar(file: Express.Multer.File, req: any): Promise<{
         success: boolean;
         storage: "s3" | "local";

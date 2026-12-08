@@ -118,6 +118,17 @@ let StorageService = StorageService_1 = class StorageService {
     async sendFile(folder, filename, res, options) {
         const safeFilename = path.basename(filename);
         const key = this.getKey(folder, safeFilename);
+        const ext = path.extname(safeFilename) || '.pdf';
+        let targetFilename = safeFilename;
+        if (options?.downloadFilename) {
+            const cleaned = path.basename(options.downloadFilename).replace(/[^a-zA-Z0-9._-]/g, '_');
+            if (cleaned) {
+                targetFilename = path.extname(cleaned) ? cleaned : `${cleaned}${ext}`;
+            }
+        }
+        const disposition = options?.download
+            ? `attachment; filename="${targetFilename}"`
+            : `inline; filename="${targetFilename}"`;
         if (this.s3Client && this.isS3Enabled()) {
             try {
                 const obj = await this.s3Client.send(new client_s3_1.GetObjectCommand({
@@ -127,10 +138,13 @@ let StorageService = StorageService_1 = class StorageService {
                 if (obj.ContentType) {
                     res.setHeader('Content-Type', obj.ContentType);
                 }
+                else if (options?.download) {
+                    res.setHeader('Content-Type', 'application/octet-stream');
+                }
                 if (obj.ContentLength !== undefined) {
                     res.setHeader('Content-Length', String(obj.ContentLength));
                 }
-                res.setHeader('Content-Disposition', `inline; filename="${safeFilename}"`);
+                res.setHeader('Content-Disposition', disposition);
                 if (obj.Body instanceof stream_1.Readable) {
                     return obj.Body.pipe(res);
                 }
@@ -148,11 +162,13 @@ let StorageService = StorageService_1 = class StorageService {
         }
         const localPath = path.join(process.cwd(), 'uploads', folder, safeFilename);
         if (fs.existsSync(localPath)) {
+            res.setHeader('Content-Disposition', disposition);
             return res.sendFile(localPath);
         }
         if (options?.fallbackSampleResume && folder === 'resumes') {
             const samplePath = path.join(process.cwd(), 'uploads', 'resumes', 'sample-resume.pdf');
             if (fs.existsSync(samplePath)) {
+                res.setHeader('Content-Disposition', disposition);
                 return res.sendFile(samplePath);
             }
         }

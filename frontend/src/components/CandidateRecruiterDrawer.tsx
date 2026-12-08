@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { downloadResumeDirect } from '../utils/media';
 import {
   X,
   Printer,
@@ -127,9 +128,10 @@ export const CandidateRecruiterDrawer: React.FC<CandidateRecruiterDrawerProps> =
 
   const activeResumeUrl = candidate.resumeUrl || (candidate.resumes && candidate.resumes[0]?.resumeUrl);
 
-  const handleDownloadCV = () => {
+  const handleDownloadCV = async () => {
     if (activeResumeUrl && !activeResumeUrl.includes('example.com')) {
-      window.open(resolveResumeUrl(activeResumeUrl), '_blank');
+      const candName = `${candidate.user?.firstName || ''} ${candidate.user?.lastName || ''}`.trim();
+      await downloadResumeDirect(activeResumeUrl, `${candName || 'Candidate'}_Resume`);
     } else if (onOpenResumePreview) {
       onOpenResumePreview();
     }

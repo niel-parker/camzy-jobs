@@ -52,8 +52,12 @@ let CandidatesController = class CandidatesController {
             fullUrl,
         };
     }
-    async getResumeFile(filename, res) {
-        return await this.storageService.sendFile('resumes', filename, res, { fallbackSampleResume: true });
+    async getResumeFile(filename, download, customFilename, res) {
+        return await this.storageService.sendFile('resumes', filename, res, {
+            fallbackSampleResume: true,
+            download: download === '1' || download === 'true',
+            downloadFilename: customFilename,
+        });
     }
     async uploadAvatar(file, req) {
         if (!file) {
@@ -168,9 +172,11 @@ __decorate([
     (0, common_1.Get)('resumes/:filename'),
     (0, swagger_1.ApiOperation)({ summary: 'Download or stream uploaded candidate resume PDF' }),
     __param(0, (0, common_1.Param)('filename')),
-    __param(1, (0, common_1.Res)()),
+    __param(1, (0, common_1.Query)('download')),
+    __param(2, (0, common_1.Query)('filename')),
+    __param(3, (0, common_1.Res)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:paramtypes", [String, String, String, Object]),
     __metadata("design:returntype", Promise)
 ], CandidatesController.prototype, "getResumeFile", null);
 __decorate([

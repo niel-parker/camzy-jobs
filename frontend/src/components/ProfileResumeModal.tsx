@@ -2,6 +2,7 @@
 
 import React, { useRef } from 'react';
 import { useTheme } from '../context/ThemeContext';
+import { downloadResumeDirect } from '../utils/media';
 import { 
   Download, Printer, X, Mail, Phone, MapPin, Globe, 
   Linkedin, Github, Briefcase, GraduationCap, Award, FolderGit2, Languages, Sparkles, User 
@@ -402,16 +403,15 @@ export const ProfileResumeModal: React.FC<ProfileResumeModalProps> = ({ isOpen, 
 
             <div className="flex items-center gap-2 flex-shrink-0">
               {downloadOriginalUrl && (
-                <a
-                  href={downloadOriginalUrl}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() => void downloadResumeDirect(rawResumeUrl, `${fullName || 'Candidate'}_Resume`)}
                   className="px-3 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
                   title="Download original uploaded resume document"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Original File</span>
-                </a>
+                </button>
               )}
 
               <button
