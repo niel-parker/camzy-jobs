@@ -126,19 +126,42 @@ let AdminController = class AdminController {
                 where: { tenantId: tenant.id },
                 relations: { plan: true },
             });
+            const maxJobs = (sub?.plan?.maxActiveJobs ?? 2) + (sub?.extraActiveJobs || 0);
+            const maxResumes = (sub?.plan?.maxResumeDownloads ?? 0) + (sub?.extraResumeDownloads || 0);
+            const maxSeats = (sub?.plan?.maxTeamSeats ?? 1) + (sub?.extraTeamSeats || 0);
+            const maxInvites = (sub?.plan?.maxCandidateInvites ?? 0) + (sub?.extraCandidateInvites || 0);
+            const usersCount = await this.userRepo.count({ where: { tenantId: tenant.id } });
+            const periodEnd = sub?.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null;
+            const daysRemaining = periodEnd ? Math.max(0, Math.ceil((periodEnd.getTime() - Date.now()) / 86400000)) : null;
             return {
                 id: tenant.id,
                 name: tenant.name,
                 slug: tenant.slug,
                 industry: tenant.industry || 'Software & Technology',
+                website: tenant.website || '',
+                description: tenant.description || '',
+                logoUrl: tenant.logoUrl || '',
+                gstNumber: tenant.gstNumber || '',
+                cin: tenant.cin || '',
+                taxId: tenant.taxId || '',
+                gstCertificateUrl: tenant.gstCertificateUrl || '',
+                type: tenant.type,
                 status: tenant.status,
-                planCode: sub?.plan?.code || subscription_plan_entity_1.PlanCode.PRO,
-                planName: sub?.plan?.name || 'Professional Employer',
-                maxActiveJobs: sub?.plan?.maxActiveJobs || 15,
-                maxResumeDownloads: sub?.plan?.maxResumeDownloads || 150,
-                maxTeamSeats: sub?.plan?.maxTeamSeats || 5,
-                maxCandidateInvites: sub?.plan?.maxCandidateInvites || 0,
+                isVerified: tenant.isVerified,
+                planCode: sub?.plan?.code || subscription_plan_entity_1.PlanCode.FREE,
+                planName: sub?.plan?.name || 'Trial',
+                subscriptionStatus: sub?.status || tenant_subscription_entity_1.SubscriptionStatus.ACTIVE,
+                currentPeriodStart: sub?.currentPeriodStart || null,
+                currentPeriodEnd: sub?.currentPeriodEnd || null,
+                daysRemaining,
+                maxActiveJobs: maxJobs,
+                maxResumeDownloads: maxResumes,
+                resumeDownloadsUsed: sub?.resumeDownloadsUsed || 0,
+                maxTeamSeats: maxSeats,
+                maxCandidateInvites: maxInvites,
+                candidateInvitesUsed: sub?.candidateInvitesUsed || 0,
                 activeJobsCount,
+                usersCount,
                 createdAt: tenant.createdAt ? tenant.createdAt.toISOString() : new Date().toISOString(),
             };
         }));
@@ -198,6 +221,20 @@ let AdminController = class AdminController {
             tenant.name = body.name.trim();
         if (body.industry !== undefined)
             tenant.industry = body.industry.trim();
+        if (body.website !== undefined)
+            tenant.website = body.website.trim();
+        if (body.description !== undefined)
+            tenant.description = body.description.trim();
+        if (body.gstNumber !== undefined)
+            tenant.gstNumber = body.gstNumber.trim();
+        if (body.cin !== undefined)
+            tenant.cin = body.cin.trim();
+        if (body.taxId !== undefined)
+            tenant.taxId = body.taxId.trim();
+        if (body.logoUrl !== undefined)
+            tenant.logoUrl = body.logoUrl.trim();
+        if (body.gstCertificateUrl !== undefined)
+            tenant.gstCertificateUrl = body.gstCertificateUrl.trim();
         if (body.type !== undefined)
             tenant.type = body.type;
         if (body.status !== undefined)
@@ -459,18 +496,35 @@ let AdminController = class AdminController {
                 preferredLocations: cand?.preferredLocations || [],
                 skills: cand?.skills || [],
                 resumeUrl: resumeUrl,
+                resumes: cand?.resumes || [],
                 hasResume: Boolean(resumeUrl),
+                visibility: cand?.visibility || 'PUBLIC',
+                socialLinks: cand?.socialLinks || {},
+                experience: Array.isArray(cand?.experience) ? cand.experience : [],
+                education: Array.isArray(cand?.education) ? cand.education : [],
+                certifications: Array.isArray(cand?.certifications) ? cand.certifications : [],
+                projects: Array.isArray(cand?.projects) ? cand.projects : [],
+                languages: Array.isArray(cand?.languages) ? cand.languages : [],
                 experienceCount: Array.isArray(cand?.experience) ? cand.experience.length : 0,
                 educationCount: Array.isArray(cand?.education) ? cand.education.length : 0,
                 phone: u.phoneNumber || null,
+                avatarUrl: u.avatarUrl || null,
+                isEmailVerified: u.isEmailVerified,
+                isPhoneVerified: u.isPhoneVerified,
+                lastLoginAt: u.lastLoginAt || null,
                 createdAt: u.createdAt,
             };
         });
     }
     async createUser(body) {
-        const existing = await this.userRepo.findOne({ where: { email: body.email.toLowerCase().trim() } });
-        if (existing)
-            throw new Error('A user with this email address already exists');
+        if (!body?.email || !body.email.trim()) {
+            throw new common_1.BadRequestException('Email address is required');
+        }
+        const cleanEmail = body.email.toLowerCase().trim();
+        const existing = await this.userRepo.findOne({ where: { email: cleanEmail } });
+        if (existing) {
+            throw new common_1.BadRequestException('A user with this email address already exists');
+        }
         let assignedRole = user_entity_1.UserRole.CANDIDATE;
         if (body.role === 'SUPER_ADMIN')
             assignedRole = user_entity_1.UserRole.SUPER_ADMIN;
@@ -482,22 +536,98 @@ let AdminController = class AdminController {
             assignedRole = user_entity_1.UserRole.CONSULTANCY_ADMIN;
         else if (body.role === 'AGENCY_AGENT')
             assignedRole = user_entity_1.UserRole.AGENCY_AGENT;
+        let resolvedTenantId = body.tenantId || null;
+        if (!resolvedTenantId &&
+            ['COMPANY_ADMIN', 'RECRUITER', 'CONSULTANCY_ADMIN', 'AGENCY_AGENT'].includes(assignedRole) &&
+            body.newCompany?.name?.trim()) {
+            const compName = body.newCompany.name.trim();
+            const slugBase = compName.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-');
+            const newTenant = this.tenantRepo.create({
+                name: compName,
+                slug: `${slugBase}-${Date.now().toString().slice(-4)}`,
+                type: body.newCompany.type === 'CONSULTANCY' ? tenant_entity_1.TenantType.CONSULTANCY : tenant_entity_1.TenantType.COMPANY,
+                industry: body.newCompany.industry?.trim() || 'Technology & Software',
+                website: body.newCompany.website?.trim() || null,
+                description: body.newCompany.description?.trim() || null,
+                gstNumber: body.newCompany.gstNumber?.trim() || null,
+                cin: body.newCompany.cin?.trim() || null,
+                taxId: body.newCompany.taxId?.trim() || null,
+                logoUrl: body.newCompany.logoUrl?.trim() || null,
+                gstCertificateUrl: body.newCompany.gstCertificateUrl?.trim() || null,
+                status: tenant_entity_1.TenantStatus.ACTIVE,
+                isVerified: true,
+            });
+            const savedTenant = await this.tenantRepo.save(newTenant);
+            resolvedTenantId = savedTenant.id;
+            const selectedPlan = await (0, subscription_helpers_1.resolvePlanForRegistration)(this.planRepo, body.newCompany.planCode || 'TRIAL');
+            if (selectedPlan) {
+                const sub = this.subRepo.create({
+                    tenantId: savedTenant.id,
+                    planId: selectedPlan.id,
+                    status: tenant_subscription_entity_1.SubscriptionStatus.ACTIVE,
+                    currentPeriodStart: new Date(),
+                    currentPeriodEnd: new Date(Date.now() + 30 * 86400000),
+                });
+                await this.subRepo.save(sub);
+            }
+        }
         const rawPass = body.password || process.env.DEFAULT_USER_PASSWORD || Math.random().toString(36).slice(-10);
         const resolvedHash = body.passwordHash || bcrypt.hashSync(rawPass, 10);
         const user = this.userRepo.create({
-            email: body.email.toLowerCase().trim(),
+            email: cleanEmail,
             passwordHash: resolvedHash,
-            firstName: body.firstName || 'User',
-            lastName: body.lastName || '',
+            firstName: body.firstName?.trim() || 'User',
+            lastName: body.lastName?.trim() || '',
             role: assignedRole,
-            tenantId: body.tenantId || null,
+            phoneNumber: (body.phoneNumber ?? body.phone)?.trim() || null,
+            avatarUrl: body.avatarUrl?.trim() || null,
+            status: body.status ? this.normalizeUserStatus(body.status) : user_entity_1.UserStatus.ACTIVE,
+            isEmailVerified: body.isEmailVerified !== undefined ? Boolean(body.isEmailVerified) : true,
+            isPhoneVerified: body.isPhoneVerified !== undefined ? Boolean(body.isPhoneVerified) : false,
+            tenantId: resolvedTenantId,
         });
         const saved = await this.userRepo.save(user);
         if (assignedRole === user_entity_1.UserRole.CANDIDATE) {
+            const cleanCur = body.currentSalary !== undefined && body.currentSalary !== null && String(body.currentSalary).trim() !== ''
+                ? Number(String(body.currentSalary).replace(/,/g, ''))
+                : null;
+            const cleanExp = body.expectedSalary !== undefined && body.expectedSalary !== null && String(body.expectedSalary).trim() !== ''
+                ? Number(String(body.expectedSalary).replace(/,/g, ''))
+                : null;
+            const parsedSkills = Array.isArray(body.skills)
+                ? body.skills
+                : typeof body.skills === 'string'
+                    ? body.skills.split(',').map((s) => s.trim()).filter(Boolean)
+                    : [];
+            const parsedLocs = Array.isArray(body.preferredLocations)
+                ? body.preferredLocations
+                : typeof body.preferredLocations === 'string'
+                    ? body.preferredLocations.split(',').map((s) => s.trim()).filter(Boolean)
+                    : [];
+            const cleanResumeUrl = body.resumeUrl?.trim() || null;
             const cand = this.candidateRepo.create({
+                userId: saved.id,
                 user: saved,
-                headline: body.headline || 'Active Candidate',
-                skills: body.skills || ['General'],
+                headline: body.headline?.trim() || body.currentTitle?.trim() || null,
+                currentTitle: body.currentTitle?.trim() || null,
+                summary: body.summary?.trim() || null,
+                experienceYears: Number(body.experienceYears) || 0,
+                currentSalary: cleanCur !== null && Number.isFinite(cleanCur) ? cleanCur : null,
+                expectedSalary: cleanExp !== null && Number.isFinite(cleanExp) ? cleanExp : null,
+                noticePeriod: body.noticePeriod?.trim() || null,
+                preferredLocations: parsedLocs,
+                skills: parsedSkills,
+                resumeUrl: cleanResumeUrl,
+                resumes: cleanResumeUrl
+                    ? [{ id: `res_${Date.now()}`, title: 'Uploaded Resume', resumeUrl: cleanResumeUrl, isDefault: true, uploadedAt: new Date().toISOString() }]
+                    : [],
+                visibility: body.visibility || 'PUBLIC',
+                socialLinks: body.socialLinks || {},
+                experience: Array.isArray(body.experience) ? body.experience : [],
+                education: Array.isArray(body.education) ? body.education : [],
+                certifications: Array.isArray(body.certifications) ? body.certifications : [],
+                projects: Array.isArray(body.projects) ? body.projects : [],
+                languages: Array.isArray(body.languages) ? body.languages : [],
             });
             await this.candidateRepo.save(cand);
         }
@@ -559,6 +689,12 @@ let AdminController = class AdminController {
             user.role = body.role;
         if (body.tenantId !== undefined)
             user.tenantId = body.tenantId || null;
+        if (body.avatarUrl !== undefined)
+            user.avatarUrl = body.avatarUrl?.trim() || null;
+        if (body.isEmailVerified !== undefined)
+            user.isEmailVerified = Boolean(body.isEmailVerified);
+        if (body.isPhoneVerified !== undefined)
+            user.isPhoneVerified = Boolean(body.isPhoneVerified);
         if (body.password && body.password.trim()) {
             const pass = body.password.trim();
             if (pass.length < 6) {
@@ -576,7 +712,14 @@ let AdminController = class AdminController {
             body.expectedSalary !== undefined ||
             body.skills !== undefined ||
             body.preferredLocations !== undefined ||
-            body.resumeUrl !== undefined;
+            body.resumeUrl !== undefined ||
+            body.visibility !== undefined ||
+            body.socialLinks !== undefined ||
+            body.experience !== undefined ||
+            body.education !== undefined ||
+            body.certifications !== undefined ||
+            body.projects !== undefined ||
+            body.languages !== undefined;
         if (user.role === user_entity_1.UserRole.CANDIDATE || hasCandidateFields) {
             let cand = user.candidate || (await this.candidateRepo.findOne({ where: { userId: user.id } }));
             if (!cand && body.candidateId) {
@@ -587,7 +730,7 @@ let AdminController = class AdminController {
                     userId: user.id,
                     user: user,
                     headline: body.headline || body.currentTitle || 'Active Candidate',
-                    skills: Array.isArray(body.skills) ? body.skills : ['General'],
+                    skills: Array.isArray(body.skills) ? body.skills : [],
                 });
             }
             if (body.headline !== undefined)
@@ -600,6 +743,20 @@ let AdminController = class AdminController {
                 cand.noticePeriod = body.noticePeriod;
             if (body.resumeUrl !== undefined)
                 cand.resumeUrl = body.resumeUrl;
+            if (body.visibility !== undefined)
+                cand.visibility = body.visibility;
+            if (body.socialLinks !== undefined)
+                cand.socialLinks = body.socialLinks;
+            if (body.experience !== undefined)
+                cand.experience = Array.isArray(body.experience) ? body.experience : [];
+            if (body.education !== undefined)
+                cand.education = Array.isArray(body.education) ? body.education : [];
+            if (body.certifications !== undefined)
+                cand.certifications = Array.isArray(body.certifications) ? body.certifications : [];
+            if (body.projects !== undefined)
+                cand.projects = Array.isArray(body.projects) ? body.projects : [];
+            if (body.languages !== undefined)
+                cand.languages = Array.isArray(body.languages) ? body.languages : [];
             if (body.experienceYears !== undefined) {
                 cand.experienceYears = Number(body.experienceYears) || 0;
             }
@@ -916,25 +1073,117 @@ let AdminController = class AdminController {
             const activeJobsCount = await this.jobRepo.count({
                 where: { tenantId: t.id },
             });
+            const usersCount = await this.userRepo.count({
+                where: { tenantId: t.id },
+            });
+            const maxJobs = (sub?.plan?.maxActiveJobs ?? 2) + (sub?.extraActiveJobs || 0);
+            const maxResumes = (sub?.plan?.maxResumeDownloads ?? 0) + (sub?.extraResumeDownloads || 0);
+            const maxInvites = (sub?.plan?.maxCandidateInvites ?? 0) + (sub?.extraCandidateInvites || 0);
+            const maxSeats = (sub?.plan?.maxTeamSeats ?? 1) + (sub?.extraTeamSeats || 0);
+            const periodEnd = sub?.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null;
+            const daysRemaining = periodEnd ? Math.max(0, Math.ceil((periodEnd.getTime() - Date.now()) / 86400000)) : null;
             return {
                 id: t.id,
                 name: t.name,
                 slug: t.slug,
                 type: t.type,
+                industry: t.industry || 'Software & Technology',
+                website: t.website || '',
+                description: t.description || '',
+                logoUrl: t.logoUrl || '',
+                gstNumber: t.gstNumber || '',
+                cin: t.cin || '',
+                taxId: t.taxId || '',
+                gstCertificateUrl: t.gstCertificateUrl || '',
                 status: t.status,
                 isVerified: t.isVerified,
-                planName: sub?.plan?.name || 'Starter Company',
-                planCode: sub?.plan?.code || 'FREE',
-                maxJobs: sub?.plan?.maxActiveJobs || 2,
+                planId: sub?.plan?.id || null,
+                planName: sub?.plan?.name || 'Trial',
+                planCode: sub?.plan?.code || 'TRIAL',
+                subscriptionStatus: sub?.status || tenant_subscription_entity_1.SubscriptionStatus.ACTIVE,
+                currentPeriodStart: sub?.currentPeriodStart || null,
+                currentPeriodEnd: sub?.currentPeriodEnd || null,
+                daysRemaining,
+                maxJobs,
+                maxActiveJobs: maxJobs,
                 activeJobs: activeJobsCount,
+                activeJobsCount,
                 resumeDownloadsUsed: sub?.resumeDownloadsUsed || 0,
-                resumeDownloadsLimit: sub?.plan?.maxResumeDownloads || 0,
+                resumeDownloadsLimit: maxResumes,
+                maxResumeDownloads: maxResumes,
                 candidateInvitesUsed: sub?.candidateInvitesUsed || 0,
-                candidateInvitesLimit: sub?.plan?.maxCandidateInvites || 0,
+                candidateInvitesLimit: maxInvites,
+                maxCandidateInvites: maxInvites,
+                maxTeamSeats: maxSeats,
+                usersCount,
                 createdAt: t.createdAt,
             };
         }));
         return enriched;
+    }
+    async getCompanyUsers(id) {
+        const company = await this.tenantRepo.findOne({ where: { id } });
+        if (!company) {
+            throw new common_1.NotFoundException(`Company ${id} not found`);
+        }
+        const [users, sub, activeJobs] = await Promise.all([
+            this.userRepo.find({
+                where: { tenantId: company.id },
+                order: { createdAt: 'DESC' },
+            }),
+            this.subRepo.findOne({
+                where: { tenantId: company.id },
+                relations: { plan: true },
+            }),
+            this.jobRepo.count({ where: { tenantId: company.id } }),
+        ]);
+        return {
+            company: {
+                id: company.id,
+                name: company.name,
+                slug: company.slug,
+                type: company.type,
+                industry: company.industry,
+                website: company.website,
+                logoUrl: company.logoUrl,
+                gstNumber: company.gstNumber,
+                cin: company.cin,
+                status: company.status,
+                isVerified: company.isVerified,
+            },
+            subscription: sub
+                ? {
+                    id: sub.id,
+                    status: sub.status,
+                    planName: sub.plan?.name || 'Trial',
+                    planCode: sub.plan?.code || 'TRIAL',
+                    currentPeriodStart: sub.currentPeriodStart,
+                    currentPeriodEnd: sub.currentPeriodEnd,
+                    activeJobsUsed: activeJobs,
+                    activeJobsLimit: (sub.plan?.maxActiveJobs ?? 2) + (sub.extraActiveJobs || 0),
+                    resumeDownloadsUsed: sub.resumeDownloadsUsed || 0,
+                    resumeDownloadsLimit: (sub.plan?.maxResumeDownloads ?? 0) + (sub.extraResumeDownloads || 0),
+                    candidateInvitesUsed: sub.candidateInvitesUsed || 0,
+                    candidateInvitesLimit: (sub.plan?.maxCandidateInvites ?? 0) + (sub.extraCandidateInvites || 0),
+                    teamSeatsLimit: (sub.plan?.maxTeamSeats ?? 1) + (sub.extraTeamSeats || 0),
+                }
+                : null,
+            users: users.map((u) => ({
+                id: u.id,
+                firstName: u.firstName,
+                lastName: u.lastName,
+                name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email,
+                email: u.email,
+                phone: u.phoneNumber || null,
+                role: u.role,
+                status: u.status,
+                avatarUrl: u.avatarUrl || null,
+                isEmailVerified: u.isEmailVerified,
+                isPhoneVerified: u.isPhoneVerified,
+                lastLoginAt: u.lastLoginAt || null,
+                createdAt: u.createdAt,
+            })),
+        };
     }
     async registerCompanyDirect(body) {
         if (body.adminEmail) {
@@ -952,6 +1201,14 @@ let AdminController = class AdminController {
             name: body.name,
             slug: `${slug}-${Date.now().toString().slice(-4)}`,
             type: body.type === 'CONSULTANCY' ? tenant_entity_1.TenantType.CONSULTANCY : tenant_entity_1.TenantType.COMPANY,
+            industry: body.industry?.trim() || 'Technology & Software',
+            website: body.website?.trim() || null,
+            description: body.description?.trim() || null,
+            gstNumber: body.gstNumber?.trim() || null,
+            cin: body.cin?.trim() || null,
+            taxId: body.taxId?.trim() || null,
+            logoUrl: body.logoUrl?.trim() || null,
+            gstCertificateUrl: body.gstCertificateUrl?.trim() || null,
             status: tenant_entity_1.TenantStatus.ACTIVE,
             isVerified: true,
         });
@@ -966,11 +1223,12 @@ let AdminController = class AdminController {
                     passwordHash: bcrypt.hashSync(adminPass, 10),
                     firstName: body.adminFirstName?.trim() || 'Admin',
                     lastName: body.adminLastName?.trim() || 'User',
+                    phoneNumber: body.adminPhone?.trim() || null,
                     role: user_entity_1.UserRole.COMPANY_ADMIN,
                     tenantId: saved.id,
                     status: user_entity_1.UserStatus.ACTIVE,
                     isEmailVerified: true,
-                    isPhoneVerified: true,
+                    isPhoneVerified: Boolean(body.adminPhone?.trim()),
                 });
                 await this.userRepo.save(u);
             }
@@ -3305,7 +3563,7 @@ __decorate([
 ], AdminController.prototype, "getUserProfiles", null);
 __decorate([
     (0, common_1.Post)('users/create'),
-    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Create new user (Candidate, Employer, or Admin)' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Onboard new user (Candidate, Employer + optional Company, or Admin)' }),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),
@@ -3413,6 +3671,14 @@ __decorate([
     __metadata("design:paramtypes", []),
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "getAllCompanies", null);
+__decorate([
+    (0, common_1.Get)('companies/:id/users'),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: List all users belonging to a specific company with subscription summary' }),
+    __param(0, (0, common_1.Param)('id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", Promise)
+], AdminController.prototype, "getCompanyUsers", null);
 __decorate([
     (0, common_1.Post)('companies/register'),
     (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Direct register company/agency' }),

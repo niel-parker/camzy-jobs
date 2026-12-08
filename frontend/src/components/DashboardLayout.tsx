@@ -467,15 +467,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
   } else {
     navItems = [
       { label: 'Control Center', href: '/admin/dashboard', icon: LayoutDashboard, section: 'Operations & Access' },
-      { label: 'Candidates Directory', href: '/admin/profiles?tab=candidates', icon: Users, section: 'Operations & Access' },
-      { label: 'Employer Users & Companies', href: '/admin/profiles?tab=employers', icon: Building2, section: 'Operations & Access' },
+      { label: 'Candidates', href: '/admin/profiles?tab=candidates', icon: Users, section: 'Operations & Access' },
+      { label: 'Employers', href: '/admin/profiles?tab=employers', icon: UserCheck, section: 'Operations & Access' },
+      { label: 'Companies', href: '/admin/companies', icon: Building2, section: 'Operations & Access' },
       { label: 'Camzy Internal Staff', href: '/admin/profiles?tab=admins', icon: ShieldCheck, section: 'Operations & Access' },
       { label: 'Demo Requests', href: '/admin/demo-requests?source=REQUEST_A_DEMO', icon: Headphones, section: 'Operations & Access' },
       { label: 'Talk to Us (Callbacks)', href: '/admin/demo-requests?source=TALK_TO_US', icon: PhoneCall, section: 'Operations & Access' },
       { label: 'Contact Us Messages', href: '/admin/demo-requests?source=CONTACT_US', icon: MessageSquare, section: 'Operations & Access' },
       { label: 'Login Activity', href: '/admin/login-activity', icon: Activity, section: 'Operations & Access' },
       { label: 'Jobs (All Companies)', href: '/admin/jobs', icon: Briefcase, section: 'Operations & Access' },
-      { label: 'Companies Directory', href: '/admin/tenants', icon: Building2, section: 'Operations & Access' },
 
       { label: 'CMS & Translations', href: '/admin/cms', icon: FileText, section: 'Content & Growth' },
       { label: 'Govt. Jobs Portal', href: '/admin/govt-jobs', icon: Landmark, section: 'Content & Growth' },
@@ -570,6 +570,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
               } else if (item.href === '/admin/demo-requests') {
                 const currentSource = new URLSearchParams(window.location.search).get('source');
                 isActive = pathname === '/admin/demo-requests' && (!currentSource || currentSource === 'ALL');
+              } else if (item.href === '/admin/companies') {
+                isActive = pathname === '/admin/companies' || pathname === '/admin/tenants';
               } else if (item.href === '/admin/users') {
                 isActive = pathname === '/admin/users';
               } else {

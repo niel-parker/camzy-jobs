@@ -5,16 +5,17 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { DashboardLayout } from '../../../components/DashboardLayout';
 import { useTheme } from '../../../context/ThemeContext';
-import { AdminUserProfile, CompanyDirectoryItem } from '@job-portal/sdk';
+import { AdminUserProfile, CompanyDirectoryItem, SubscriptionPackageItem } from '@job-portal/sdk';
 import { 
   Users, UserCheck, ShieldCheck, Search, Plus, Download, Eye, 
   Building2, Mail, Phone, CheckCircle2, XCircle, Loader2, RefreshCw, X, AlertCircle, Activity, ArrowUpRight,
   Pencil, KeyRound, Copy, Check, EyeOff, Lock, Briefcase, MapPin, IndianRupee, Clock, Sparkles,
-  ChevronLeft, ChevronRight, Trash2, PauseCircle
+  ChevronLeft, ChevronRight, Trash2, PauseCircle, Upload, GraduationCap, Award, Languages, Globe
 } from 'lucide-react';
 import { ProfileResumeModal } from '../../../components/ProfileResumeModal';
 import { SearchableSelect } from '../../../components/SearchableSelect';
-import { FormattedSalaryInput, stripCommas } from '../../../components/FormattedSalaryInput';
+import { AdminCandidateProfileFields } from '../../../components/AdminCandidateProfileFields';
+import { stripCommas } from '../../../components/FormattedSalaryInput';
 
 function AdminUserProfilesContent() {
   const { sdk } = useTheme();
@@ -36,6 +37,7 @@ function AdminUserProfilesContent() {
 
   const [profiles, setProfiles] = useState<AdminUserProfile[]>([]);
   const [companies, setCompanies] = useState<CompanyDirectoryItem[]>([]);
+  const [plans, setPlans] = useState<SubscriptionPackageItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [page, setPage] = useState<number>(1);
@@ -79,19 +81,57 @@ function AdminUserProfilesContent() {
     }
   };
 
-  // Add User Modal State
-  const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
-  const [addingUser, setAddingUser] = useState<boolean>(false);
-  const [addError, setAddError] = useState<string | null>(null);
-  const [newUserForm, setNewUserForm] = useState({
+  const buildEmptyUserForm = (tab: 'candidates' | 'employers' | 'admins' = activeTab) => ({
     email: '',
     password: '',
     firstName: '',
     lastName: '',
-    role: 'CANDIDATE',
+    role: tab === 'employers' ? 'COMPANY_ADMIN' : tab === 'admins' ? 'SUPER_ADMIN' : 'CANDIDATE',
+    status: 'ACTIVE',
     tenantId: '',
     phoneNumber: '',
+    avatarUrl: '',
+    isEmailVerified: true,
+    isPhoneVerified: false,
+    // Candidate full fields
+    currentTitle: '',
+    headline: '',
+    experienceYears: '',
+    noticePeriod: '',
+    currentSalary: '',
+    expectedSalary: '',
+    preferredLocations: '',
+    skillsList: [] as string[],
+    summary: '',
+    resumeUrl: '',
+    visibility: 'PUBLIC' as 'PUBLIC' | 'ANONYMOUS' | 'PRIVATE',
+    linkedin: '',
+    github: '',
+    website: '',
+    experience: [] as Array<{ designation: string; companyName: string; startDate: string; endDate: string; isCurrentJob: boolean; rolesAndResponsibilities: string }>,
+    education: [] as Array<{ degree: string; fieldOfStudy: string; institution: string; startYear: string; endYear: string; grade: string }>,
+    certifications: [] as Array<{ title: string; issuingOrganization: string; issueDate: string }>,
+    languages: [] as Array<{ language: string; proficiency: 'BASIC' | 'CONVERSATIONAL' | 'FLUENT' | 'NATIVE' }>,
+    // Employer company creation mode
+    companyMode: 'existing' as 'existing' | 'new',
+    companyName: '',
+    companyType: 'COMPANY' as 'COMPANY' | 'CONSULTANCY',
+    companyIndustry: '',
+    companyWebsite: '',
+    companyGst: '',
+    companyCin: '',
+    companyTaxId: '',
+    companyDescription: '',
+    companyPlanCode: 'TRIAL',
   });
+
+  // Add / Onboard User Modal State
+  const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
+  const [addingUser, setAddingUser] = useState<boolean>(false);
+  const [addError, setAddError] = useState<string | null>(null);
+  const [uploadingResumeAdd, setUploadingResumeAdd] = useState(false);
+  const [uploadingAvatarAdd, setUploadingAvatarAdd] = useState(false);
+  const [newUserForm, setNewUserForm] = useState(() => buildEmptyUserForm('candidates'));
 
   // Edit User Profile Modal State
   const [editingProfile, setEditingProfile] = useState<AdminUserProfile | null>(null);
@@ -99,11 +139,16 @@ function AdminUserProfilesContent() {
   const [savingEdit, setSavingEdit] = useState<boolean>(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [editSuccess, setEditSuccess] = useState<string | null>(null);
+  const [uploadingResumeEdit, setUploadingResumeEdit] = useState(false);
+  const [uploadingAvatarEdit, setUploadingAvatarEdit] = useState(false);
   const [editForm, setEditForm] = useState({
     firstName: '',
     lastName: '',
     email: '',
     phoneNumber: '',
+    avatarUrl: '',
+    isEmailVerified: true,
+    isPhoneVerified: false,
     status: 'ACTIVE',
     role: 'CANDIDATE',
     tenantId: '',
@@ -111,13 +156,21 @@ function AdminUserProfilesContent() {
     currentTitle: '',
     headline: '',
     experienceYears: '',
-    skills: '',
+    skillsList: [] as string[],
     noticePeriod: '',
     currentSalary: '',
     expectedSalary: '',
     preferredLocations: '',
     summary: '',
     resumeUrl: '',
+    visibility: 'PUBLIC' as 'PUBLIC' | 'ANONYMOUS' | 'PRIVATE',
+    linkedin: '',
+    github: '',
+    website: '',
+    experience: [] as Array<{ designation: string; companyName: string; startDate: string; endDate: string; isCurrentJob: boolean; rolesAndResponsibilities: string }>,
+    education: [] as Array<{ degree: string; fieldOfStudy: string; institution: string; startYear: string; endYear: string; grade: string }>,
+    certifications: [] as Array<{ title: string; issuingOrganization: string; issueDate: string }>,
+    languages: [] as Array<{ language: string; proficiency: 'BASIC' | 'CONVERSATIONAL' | 'FLUENT' | 'NATIVE' }>,
   });
 
   // Reset Password Modal State
@@ -138,12 +191,14 @@ function AdminUserProfilesContent() {
       else if (activeTab === 'employers') roleFilter = 'EMPLOYER';
       else if (activeTab === 'admins') roleFilter = 'SUPER_ADMIN';
 
-      const [data, companiesList] = await Promise.all([
+      const [data, companiesList, planList] = await Promise.all([
         sdk.getAdminProfiles(roleFilter, searchQuery || undefined),
         sdk.getAdminCompanies().catch(() => []),
+        sdk.getPackages('PLAN').catch(() => []),
       ]);
       setProfiles(data);
       setCompanies(companiesList);
+      setPlans(planList);
     } catch (err: any) {
       console.error('Failed to load profiles:', err);
       setProfiles([]);
@@ -198,30 +253,80 @@ function AdminUserProfilesContent() {
       return;
     }
 
+    const isEmployerRole = ['COMPANY_ADMIN', 'RECRUITER', 'CONSULTANCY_ADMIN', 'AGENCY_AGENT'].includes(newUserForm.role);
+    if (isEmployerRole && newUserForm.companyMode === 'existing' && !newUserForm.tenantId) {
+      setAddError('Please select an existing company or switch to "Create New Company"');
+      return;
+    }
+    if (isEmployerRole && newUserForm.companyMode === 'new' && !newUserForm.companyName.trim()) {
+      setAddError('Company Name is required when provisioning a new company');
+      return;
+    }
+
     setAddingUser(true);
     setAddError(null);
 
     try {
-      await sdk.createAdminUser({
+      const payload: any = {
         email: newUserForm.email.trim(),
         password: newUserForm.password?.trim() || undefined,
         firstName: newUserForm.firstName.trim(),
         lastName: newUserForm.lastName.trim(),
         role: newUserForm.role,
-        tenantId: newUserForm.tenantId || undefined,
+        status: newUserForm.status,
         phoneNumber: newUserForm.phoneNumber.trim() || undefined,
-      });
+        avatarUrl: newUserForm.avatarUrl.trim() || undefined,
+        isEmailVerified: newUserForm.isEmailVerified,
+        isPhoneVerified: newUserForm.isPhoneVerified,
+      };
+
+      if (isEmployerRole) {
+        if (newUserForm.companyMode === 'new') {
+          payload.newCompany = {
+            name: newUserForm.companyName.trim(),
+            type: newUserForm.companyType,
+            industry: newUserForm.companyIndustry.trim() || undefined,
+            website: newUserForm.companyWebsite.trim() || undefined,
+            gstNumber: newUserForm.companyGst.trim() || undefined,
+            cin: newUserForm.companyCin.trim() || undefined,
+            taxId: newUserForm.companyTaxId.trim() || undefined,
+            description: newUserForm.companyDescription.trim() || undefined,
+            planCode: newUserForm.companyPlanCode || 'TRIAL',
+          };
+        } else {
+          payload.tenantId = newUserForm.tenantId || undefined;
+        }
+      }
+
+      if (newUserForm.role === 'CANDIDATE') {
+        payload.currentTitle = newUserForm.currentTitle.trim() || undefined;
+        payload.headline = newUserForm.headline.trim() || undefined;
+        payload.experienceYears = newUserForm.experienceYears ? Number(newUserForm.experienceYears) : 0;
+        payload.noticePeriod = newUserForm.noticePeriod.trim() || undefined;
+        payload.currentSalary = newUserForm.currentSalary ? Number(stripCommas(newUserForm.currentSalary)) : null;
+        payload.expectedSalary = newUserForm.expectedSalary ? Number(stripCommas(newUserForm.expectedSalary)) : null;
+        payload.preferredLocations = newUserForm.preferredLocations
+          ? newUserForm.preferredLocations.split(',').map((s) => s.trim()).filter(Boolean)
+          : [];
+        payload.skills = newUserForm.skillsList;
+        payload.summary = newUserForm.summary.trim() || undefined;
+        payload.resumeUrl = newUserForm.resumeUrl.trim() || undefined;
+        payload.visibility = newUserForm.visibility;
+        payload.socialLinks = {
+          linkedin: newUserForm.linkedin.trim() || undefined,
+          github: newUserForm.github.trim() || undefined,
+          website: newUserForm.website.trim() || undefined,
+        };
+        payload.experience = newUserForm.experience.filter((x) => x.designation.trim() || x.companyName.trim());
+        payload.education = newUserForm.education.filter((x) => x.degree.trim() || x.institution.trim());
+        payload.certifications = newUserForm.certifications.filter((x) => x.title.trim() || x.issuingOrganization.trim());
+        payload.languages = newUserForm.languages.filter((x) => x.language.trim());
+      }
+
+      await sdk.createAdminUser(payload);
 
       setIsAddModalOpen(false);
-      setNewUserForm({
-        email: '',
-        password: '',
-        firstName: '',
-        lastName: '',
-        role: 'CANDIDATE',
-        tenantId: '',
-        phoneNumber: '',
-      });
+      setNewUserForm(buildEmptyUserForm(activeTab));
       loadProfiles();
     } catch (err: any) {
       setAddError(err.message || 'Failed to create user');
@@ -238,6 +343,9 @@ function AdminUserProfilesContent() {
       lastName: p.lastName || '',
       email: p.email || '',
       phoneNumber: p.phone || '',
+      avatarUrl: p.avatarUrl || '',
+      isEmailVerified: p.isEmailVerified ?? true,
+      isPhoneVerified: p.isPhoneVerified ?? false,
       status: p.status || 'ACTIVE',
       role: p.role || (activeTab === 'candidates' ? 'CANDIDATE' : activeTab === 'employers' ? 'COMPANY_ADMIN' : 'SUPER_ADMIN'),
       tenantId: p.tenantId || '',
@@ -245,13 +353,21 @@ function AdminUserProfilesContent() {
       currentTitle: p.currentTitle || '',
       headline: p.headline || '',
       experienceYears: p.experienceYears !== undefined && p.experienceYears !== null ? String(p.experienceYears) : '',
-      skills: Array.isArray(p.skills) ? p.skills.join(', ') : '',
+      skillsList: Array.isArray(p.skills) ? p.skills : [],
       noticePeriod: p.noticePeriod || '',
       currentSalary: p.currentSalary ? String(p.currentSalary) : '',
       expectedSalary: p.expectedSalary ? String(p.expectedSalary) : '',
       preferredLocations: Array.isArray(p.preferredLocations) ? p.preferredLocations.join(', ') : '',
       summary: p.summary || '',
       resumeUrl: p.resumeUrl || '',
+      visibility: (p.visibility as any) || 'PUBLIC',
+      linkedin: p.socialLinks?.linkedin || '',
+      github: p.socialLinks?.github || '',
+      website: p.socialLinks?.website || '',
+      experience: Array.isArray(p.experience) ? p.experience : [],
+      education: Array.isArray(p.education) ? p.education : [],
+      certifications: Array.isArray(p.certifications) ? p.certifications : [],
+      languages: Array.isArray(p.languages) ? p.languages : [],
     });
     setEditError(null);
     setEditSuccess(null);
@@ -277,6 +393,9 @@ function AdminUserProfilesContent() {
         lastName: editForm.lastName.trim(),
         email: editForm.email.trim(),
         phoneNumber: editForm.phoneNumber.trim() || null,
+        avatarUrl: editForm.avatarUrl.trim() || null,
+        isEmailVerified: editForm.isEmailVerified,
+        isPhoneVerified: editForm.isPhoneVerified,
         status: editForm.status,
         role: editForm.role,
         tenantId: editForm.tenantId || null,
@@ -299,10 +418,20 @@ function AdminUserProfilesContent() {
         payload.noticePeriod = editForm.noticePeriod.trim();
         payload.currentSalary = editForm.currentSalary ? Number(stripCommas(editForm.currentSalary)) : null;
         payload.expectedSalary = editForm.expectedSalary ? Number(stripCommas(editForm.expectedSalary)) : null;
-        payload.skills = editForm.skills ? editForm.skills.split(',').map((s) => s.trim()).filter(Boolean) : [];
+        payload.skills = editForm.skillsList;
         payload.preferredLocations = editForm.preferredLocations ? editForm.preferredLocations.split(',').map((s) => s.trim()).filter(Boolean) : [];
         payload.summary = editForm.summary.trim();
         payload.resumeUrl = editForm.resumeUrl.trim();
+        payload.visibility = editForm.visibility;
+        payload.socialLinks = {
+          linkedin: editForm.linkedin.trim() || undefined,
+          github: editForm.github.trim() || undefined,
+          website: editForm.website.trim() || undefined,
+        };
+        payload.experience = editForm.experience.filter((x) => x.designation?.trim() || x.companyName?.trim());
+        payload.education = editForm.education.filter((x) => x.degree?.trim() || x.institution?.trim());
+        payload.certifications = editForm.certifications.filter((x) => x.title?.trim() || x.issuingOrganization?.trim());
+        payload.languages = editForm.languages.filter((x) => x.language?.trim());
       }
 
       await sdk.updateAdminUserProfile(editingProfile.id, payload);
@@ -320,6 +449,9 @@ function AdminUserProfilesContent() {
               name: `${payload.firstName} ${payload.lastName}`.trim(),
               email: payload.email,
               phone: payload.phoneNumber,
+              avatarUrl: payload.avatarUrl,
+              isEmailVerified: payload.isEmailVerified,
+              isPhoneVerified: payload.isPhoneVerified,
               status: payload.status,
               role: payload.role,
               tenantId: payload.tenantId,
@@ -334,6 +466,12 @@ function AdminUserProfilesContent() {
               preferredLocations: payload.preferredLocations !== undefined ? payload.preferredLocations : p.preferredLocations,
               summary: payload.summary !== undefined ? payload.summary : p.summary,
               resumeUrl: payload.resumeUrl !== undefined ? payload.resumeUrl : p.resumeUrl,
+              visibility: payload.visibility !== undefined ? payload.visibility : p.visibility,
+              socialLinks: payload.socialLinks !== undefined ? payload.socialLinks : p.socialLinks,
+              experience: payload.experience !== undefined ? payload.experience : p.experience,
+              education: payload.education !== undefined ? payload.education : p.education,
+              certifications: payload.certifications !== undefined ? payload.certifications : p.certifications,
+              languages: payload.languages !== undefined ? payload.languages : p.languages,
             };
           }
           return p;
@@ -381,6 +519,42 @@ function AdminUserProfilesContent() {
     setTimeout(() => setCopiedPassword(false), 2000);
   };
 
+  const handleUploadAvatar = async (file: File, target: 'add' | 'edit') => {
+    if (target === 'add') setUploadingAvatarAdd(true);
+    else setUploadingAvatarEdit(true);
+    try {
+      const res = await sdk.uploadAvatar(file);
+      const uploadedUrl = res.fullUrl || res.url;
+      if (target === 'add') setNewUserForm((prev) => ({ ...prev, avatarUrl: uploadedUrl }));
+      else setEditForm((prev) => ({ ...prev, avatarUrl: uploadedUrl }));
+    } catch (err: any) {
+      const msg = err.message || 'File upload service failed';
+      if (target === 'add') setAddError(msg);
+      else setEditError(msg);
+    } finally {
+      if (target === 'add') setUploadingAvatarAdd(false);
+      else setUploadingAvatarEdit(false);
+    }
+  };
+
+  const handleUploadResume = async (file: File, target: 'add' | 'edit') => {
+    if (target === 'add') setUploadingResumeAdd(true);
+    else setUploadingResumeEdit(true);
+    try {
+      const res = await sdk.uploadResume(file);
+      const uploadedUrl = res.fullUrl || res.url;
+      if (target === 'add') setNewUserForm((prev) => ({ ...prev, resumeUrl: uploadedUrl }));
+      else setEditForm((prev) => ({ ...prev, resumeUrl: uploadedUrl }));
+    } catch (err: any) {
+      const msg = err.message || 'File upload service failed';
+      if (target === 'add') setAddError(msg);
+      else setEditError(msg);
+    } finally {
+      if (target === 'add') setUploadingResumeAdd(false);
+      else setUploadingResumeEdit(false);
+    }
+  };
+
   // Submit Password Reset
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -426,14 +600,36 @@ function AdminUserProfilesContent() {
               <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
                 Super Admin Console
               </span>
-              <span className="text-xs font-semibold theme-muted">Complete User Governance</span>
+              <span className="text-xs font-semibold theme-muted">
+                {activeTab === 'employers'
+                  ? 'Employer Users & Recruiters'
+                  : activeTab === 'admins'
+                  ? 'Camzy Internal Team'
+                  : 'Candidates Onboarding & Database'}
+              </span>
             </div>
             <h1 className="text-2xl font-black theme-text tracking-tight mt-1 flex items-center gap-2">
-              <Users className="w-6 h-6 text-indigo-500" />
-              User Profiles & Directory Management
+              {activeTab === 'employers' ? (
+                <UserCheck className="w-6 h-6 text-indigo-500" />
+              ) : activeTab === 'admins' ? (
+                <ShieldCheck className="w-6 h-6 text-indigo-500" />
+              ) : (
+                <Users className="w-6 h-6 text-indigo-500" />
+              )}
+              <span>
+                {activeTab === 'employers'
+                  ? 'Employers Onboarding & Directory'
+                  : activeTab === 'admins'
+                  ? 'Camzy Internal Staff'
+                  : 'Candidates Onboarding & Directory'}
+              </span>
             </h1>
             <p className="text-xs theme-muted mt-1 max-w-2xl">
-              Inspect and edit user profiles across all roles (Candidates, Employers, and Internal Staff) including full profile detail editing and password resets.
+              {activeTab === 'employers'
+                ? 'Onboard employers and company accounts with full organizational profiles, subscription plans, and complete account controls.'
+                : activeTab === 'admins'
+                ? 'Manage internal Super Admin accounts, status, and credentials.'
+                : 'Onboard and manage complete candidate profiles including skills, salaries, resumes, work experience, education, and social links.'}
             </p>
           </div>
 
@@ -455,54 +651,22 @@ function AdminUserProfilesContent() {
             </button>
             <button
               onClick={() => {
+                setNewUserForm(buildEmptyUserForm(activeTab));
                 setIsAddModalOpen(true);
                 setAddError(null);
               }}
               className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md shadow-indigo-600/20 flex items-center space-x-2 transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Add Platform User</span>
+              <span>
+                {activeTab === 'employers'
+                  ? 'Onboard Employer'
+                  : activeTab === 'admins'
+                  ? 'Add Internal Staff'
+                  : 'Onboard Candidate'}
+              </span>
             </button>
           </div>
-        </div>
-
-        {/* 3 Submenus / Tab Navigation */}
-        <div className="border-b theme-border flex items-center space-x-6">
-          <button
-            onClick={() => handleTabChange('candidates')}
-            className={`pb-3 text-xs font-black transition-all flex items-center space-x-2 border-b-2 cursor-pointer ${
-              activeTab === 'candidates'
-                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
-                : 'border-transparent theme-muted hover:theme-text'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>1. Candidates Directory (Job Seekers)</span>
-          </button>
-
-          <button
-            onClick={() => handleTabChange('employers')}
-            className={`pb-3 text-xs font-black transition-all flex items-center space-x-2 border-b-2 cursor-pointer ${
-              activeTab === 'employers'
-                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
-                : 'border-transparent theme-muted hover:theme-text'
-            }`}
-          >
-            <Building2 className="w-4 h-4" />
-            <span>2. Employer Users (Recruiters & Companies)</span>
-          </button>
-
-          <button
-            onClick={() => handleTabChange('admins')}
-            className={`pb-3 text-xs font-black transition-all flex items-center space-x-2 border-b-2 cursor-pointer ${
-              activeTab === 'admins'
-                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
-                : 'border-transparent theme-muted hover:theme-text'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>3. Camzy Internal Staff (Staff Only)</span>
-          </button>
         </div>
 
         {/* Search Bar */}
@@ -796,7 +960,7 @@ function AdminUserProfilesContent() {
         {/* ============================================================ */}
         {isEditModalOpen && editingProfile && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 bg-slate-950/75 backdrop-blur-sm animate-fade-in overflow-y-auto">
-            <div className="relative w-full max-w-2xl max-h-[90vh] my-auto flex flex-col theme-surface border theme-border rounded-2xl shadow-2xl overflow-hidden">
+            <div className="relative w-full max-w-3xl max-h-[90vh] my-auto flex flex-col theme-surface border theme-border rounded-2xl shadow-2xl overflow-hidden">
               {/* Modal Header */}
               <div className="flex-shrink-0 p-4 sm:p-5 border-b theme-border flex items-start justify-between gap-3 bg-slate-50/50 dark:bg-slate-900/50">
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -929,6 +1093,59 @@ function AdminUserProfilesContent() {
                     </div>
                   </div>
 
+                  {/* Avatar Upload & Verification Flags */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-bold theme-text">Profile Avatar URL (S3 or URL)</label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="https://... or upload image"
+                          value={editForm.avatarUrl}
+                          onChange={(e) => setEditForm({ ...editForm, avatarUrl: e.target.value })}
+                          className="flex-1 px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                        <label className="px-3 py-2 rounded-xl border theme-border hover:bg-indigo-500/10 hover:text-indigo-500 theme-text text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap">
+                          {uploadingAvatarEdit ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                          <span>Upload</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (file) {
+                                await handleUploadAvatar(file, 'edit');
+                                e.target.value = '';
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="flex items-end gap-4 pb-1.5">
+                      <label className="flex items-center gap-2 text-xs font-bold theme-text cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editForm.isEmailVerified}
+                          onChange={(e) => setEditForm({ ...editForm, isEmailVerified: e.target.checked })}
+                          className="rounded border-slate-400"
+                        />
+                        Email Verified
+                      </label>
+                      <label className="flex items-center gap-2 text-xs font-bold theme-text cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editForm.isPhoneVerified}
+                          onChange={(e) => setEditForm({ ...editForm, isPhoneVerified: e.target.checked })}
+                          className="rounded border-slate-400"
+                        />
+                        Phone Verified
+                      </label>
+                    </div>
+                  </div>
+
                   {/* Company Association (For Employers) */}
                   {['COMPANY_ADMIN', 'RECRUITER', 'CONSULTANCY_ADMIN', 'AGENCY_AGENT'].includes(editForm.role) && (
                     <div className="space-y-1 pt-1">
@@ -957,132 +1174,13 @@ function AdminUserProfilesContent() {
                 </div>
 
                 {/* Section 2: Candidate Professional Details (Shown if Candidate) */}
-                {(activeTab === 'candidates' || editForm.role === 'CANDIDATE') && (
-                  <div className="space-y-3 pt-3 border-t theme-border">
-                    <h4 className="text-[11px] font-black uppercase tracking-wider text-indigo-500 flex items-center gap-1.5">
-                      <Briefcase className="w-3.5 h-3.5" />
-                      Candidate Professional Profile
-                    </h4>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold theme-text">Current Job Title</label>
-                        <input
-                          type="text"
-                          placeholder="e.g. Senior Frontend Engineer"
-                          value={editForm.currentTitle}
-                          onChange={(e) => setEditForm({ ...editForm, currentTitle: e.target.value })}
-                          className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold theme-text">Total Experience (Years)</label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="50"
-                          placeholder="e.g. 5"
-                          value={editForm.experienceYears}
-                          onChange={(e) => setEditForm({ ...editForm, experienceYears: e.target.value })}
-                          className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-bold theme-text">Headline / Professional Tagline</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Full Stack Developer | React, Node.js & AWS"
-                        value={editForm.headline}
-                        onChange={(e) => setEditForm({ ...editForm, headline: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-bold theme-text">Key Skills (Comma separated)</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. TypeScript, React, Next.js, Node.js, SQL"
-                        value={editForm.skills}
-                        onChange={(e) => setEditForm({ ...editForm, skills: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold theme-text">Notice Period</label>
-                        <select
-                          value={editForm.noticePeriod}
-                          onChange={(e) => setEditForm({ ...editForm, noticePeriod: e.target.value })}
-                          className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                        >
-                          <option value="">-- Select Notice --</option>
-                          <option value="Immediate">Immediate</option>
-                          <option value="15 Days">15 Days</option>
-                          <option value="30 Days">30 Days</option>
-                          <option value="60 Days">60 Days</option>
-                          <option value="90 Days">90 Days</option>
-                        </select>
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold theme-text">Current Salary (Annual ₹)</label>
-                        <FormattedSalaryInput
-                          placeholder="e.g. 9,00,000"
-                          value={editForm.currentSalary}
-                          onChangeValue={(cleanVal) => setEditForm({ ...editForm, currentSalary: cleanVal })}
-                          className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold theme-text">Expected Salary (Annual ₹)</label>
-                        <FormattedSalaryInput
-                          placeholder="e.g. 12,00,000"
-                          value={editForm.expectedSalary}
-                          onChangeValue={(cleanVal) => setEditForm({ ...editForm, expectedSalary: cleanVal })}
-                          className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-bold theme-text">Preferred Job Locations (Comma separated)</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Bangalore, Mumbai, Remote"
-                        value={editForm.preferredLocations}
-                        onChange={(e) => setEditForm({ ...editForm, preferredLocations: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-bold theme-text">Professional Bio / Summary</label>
-                      <textarea
-                        rows={2}
-                        placeholder="Candidate career summary and objectives..."
-                        value={editForm.summary}
-                        onChange={(e) => setEditForm({ ...editForm, summary: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-bold theme-text">Resume File URL</label>
-                      <input
-                        type="text"
-                        placeholder="https://... or /uploads/resumes/..."
-                        value={editForm.resumeUrl}
-                        onChange={(e) => setEditForm({ ...editForm, resumeUrl: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-                  </div>
+                {editForm.role === 'CANDIDATE' && (
+                  <AdminCandidateProfileFields
+                    form={editForm}
+                    setForm={setEditForm}
+                    uploadingResume={uploadingResumeEdit}
+                    onUploadResume={(file) => handleUploadResume(file, 'edit')}
+                  />
                 )}
 
                 {/* Section 3: Optional Password Reset during Edit */}
@@ -1278,11 +1376,19 @@ function AdminUserProfilesContent() {
         {/* ============================================================ */}
         {isAddModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 bg-slate-950/75 backdrop-blur-sm animate-fade-in overflow-y-auto">
-            <div className="relative w-full max-w-md max-h-[90vh] my-auto flex flex-col theme-surface border theme-border rounded-2xl shadow-2xl overflow-hidden">
+            <div className="relative w-full max-w-3xl max-h-[90vh] my-auto flex flex-col theme-surface border theme-border rounded-2xl shadow-2xl overflow-hidden">
               <div className="flex-shrink-0 p-4 sm:p-5 border-b theme-border flex items-start justify-between gap-3 bg-slate-50/50 dark:bg-slate-900/50">
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-black theme-text truncate">Add New User</h3>
-                  <p className="text-[10px] theme-muted truncate">Provision a candidate, employer, or administrator account</p>
+                  <h3 className="text-sm font-black theme-text truncate">
+                    {newUserForm.role === 'CANDIDATE'
+                      ? 'Onboard Complete Candidate Profile'
+                      : ['COMPANY_ADMIN', 'RECRUITER', 'CONSULTANCY_ADMIN', 'AGENCY_AGENT'].includes(newUserForm.role)
+                        ? 'Onboard Employer & Company Account'
+                        : 'Onboard New Account'}
+                  </h3>
+                  <p className="text-[10px] theme-muted truncate">
+                    Complete onboarding with verification controls, company provisioning, and full profile fields
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -1295,120 +1401,373 @@ function AdminUserProfilesContent() {
               </div>
 
               <form onSubmit={handleCreateUser} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-                <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3.5">
-                {addError && (
-                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs font-semibold flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                    <span>{addError}</span>
-                  </div>
-                )}
+                <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                  {addError && (
+                    <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs font-semibold flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                      <span>{addError}</span>
+                    </div>
+                  )}
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-black uppercase tracking-wider theme-text">
-                      First Name <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Jane"
-                      value={newUserForm.firstName}
-                      onChange={(e) => setNewUserForm({ ...newUserForm, firstName: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  {/* Section 1: Identity & Account Access */}
+                  <div className="space-y-3">
+                    <h4 className="text-[11px] font-black uppercase tracking-wider text-indigo-500 flex items-center gap-1.5">
+                      <UserCheck className="w-3.5 h-3.5" />
+                      Account Identity & Access
+                    </h4>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold theme-text">
+                          First Name <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Jane"
+                          value={newUserForm.firstName}
+                          onChange={(e) => setNewUserForm({ ...newUserForm, firstName: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold theme-text">Last Name</label>
+                        <input
+                          type="text"
+                          placeholder="Doe"
+                          value={newUserForm.lastName}
+                          onChange={(e) => setNewUserForm({ ...newUserForm, lastName: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold theme-text">
+                          Email Address <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          type="email"
+                          required
+                          placeholder="jane.doe@example.com"
+                          value={newUserForm.email}
+                          onChange={(e) => setNewUserForm({ ...newUserForm, email: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold theme-text">Phone Number</label>
+                        <input
+                          type="tel"
+                          placeholder="+91 98765 43210"
+                          value={newUserForm.phoneNumber}
+                          onChange={(e) => setNewUserForm({ ...newUserForm, phoneNumber: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold theme-text">
+                          Role <span className="text-rose-500">*</span>
+                        </label>
+                        <select
+                          value={newUserForm.role}
+                          onChange={(e) => setNewUserForm({ ...newUserForm, role: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        >
+                          <option value="CANDIDATE">Candidate (Job Seeker)</option>
+                          <option value="COMPANY_ADMIN">Company Admin (Employer Owner)</option>
+                          <option value="RECRUITER">Recruiter (Team Member)</option>
+                          <option value="CONSULTANCY_ADMIN">Consultancy Admin</option>
+                          <option value="AGENCY_AGENT">Agency Agent</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold theme-text">Account Status</label>
+                        <select
+                          value={newUserForm.status}
+                          onChange={(e) => setNewUserForm({ ...newUserForm, status: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        >
+                          <option value="ACTIVE">ACTIVE</option>
+                          <option value="INACTIVE">INACTIVE</option>
+                          <option value="SUSPENDED">SUSPENDED</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold theme-text">Initial Password</label>
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            placeholder="Auto if blank"
+                            value={newUserForm.password}
+                            onChange={(e) => setNewUserForm({ ...newUserForm, password: e.target.value })}
+                            className="flex-1 min-w-0 px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*';
+                              let pass = 'Camzy!';
+                              for (let i = 0; i < 8; i++) {
+                                pass += chars.charAt(Math.floor(Math.random() * chars.length));
+                              }
+                              setNewUserForm({ ...newUserForm, password: pass });
+                            }}
+                            className="px-2.5 py-2 rounded-xl border theme-border hover:bg-indigo-500/10 text-indigo-500 text-[10px] font-bold whitespace-nowrap cursor-pointer"
+                            title="Generate strong password"
+                          >
+                            Generate
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold theme-text">Profile Avatar (S3 or URL)</label>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            placeholder="https://... or upload picture"
+                            value={newUserForm.avatarUrl}
+                            onChange={(e) => setNewUserForm({ ...newUserForm, avatarUrl: e.target.value })}
+                            className="flex-1 px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                          <label className="px-3 py-2 rounded-xl border theme-border hover:bg-indigo-500/10 hover:text-indigo-500 theme-text text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap">
+                            {uploadingAvatarAdd ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                            <span>Upload</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (file) {
+                                  await handleUploadAvatar(file, 'add');
+                                  e.target.value = '';
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </div>
+
+                      <div className="flex items-end gap-4 pb-1.5">
+                        <label className="flex items-center gap-2 text-xs font-bold theme-text cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={newUserForm.isEmailVerified}
+                            onChange={(e) => setNewUserForm({ ...newUserForm, isEmailVerified: e.target.checked })}
+                            className="rounded border-slate-400"
+                          />
+                          Email Verified
+                        </label>
+                        <label className="flex items-center gap-2 text-xs font-bold theme-text cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={newUserForm.isPhoneVerified}
+                            onChange={(e) => setNewUserForm({ ...newUserForm, isPhoneVerified: e.target.checked })}
+                            className="rounded border-slate-400"
+                          />
+                          Phone Verified
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section 2: Employer Company Assignment OR Inline Creation */}
+                  {['COMPANY_ADMIN', 'RECRUITER', 'CONSULTANCY_ADMIN', 'AGENCY_AGENT'].includes(newUserForm.role) && (
+                    <div className="space-y-3 pt-3 border-t theme-border">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <h4 className="text-[11px] font-black uppercase tracking-wider text-indigo-500 flex items-center gap-1.5">
+                          <Building2 className="w-3.5 h-3.5" />
+                          Company / Organization Onboarding
+                        </h4>
+                        <div className="flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border theme-border w-fit">
+                          <button
+                            type="button"
+                            onClick={() => setNewUserForm({ ...newUserForm, companyMode: 'existing' })}
+                            className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                              newUserForm.companyMode === 'existing'
+                                ? 'bg-indigo-600 text-white shadow'
+                                : 'theme-muted hover:theme-text'
+                            }`}
+                          >
+                            Existing Company
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setNewUserForm({ ...newUserForm, companyMode: 'new' })}
+                            className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                              newUserForm.companyMode === 'new'
+                                ? 'bg-indigo-600 text-white shadow'
+                                : 'theme-muted hover:theme-text'
+                            }`}
+                          >
+                            Create New Company
+                          </button>
+                        </div>
+                      </div>
+
+                      {newUserForm.companyMode === 'existing' ? (
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-bold theme-text">
+                            Assign Existing Company <span className="text-rose-500">*</span>
+                          </label>
+                          <SearchableSelect
+                            value={newUserForm.tenantId}
+                            onChange={(val) => setNewUserForm({ ...newUserForm, tenantId: val })}
+                            placeholder="-- Choose Company --"
+                            searchPlaceholder="Search company..."
+                            icon={<Building2 className="w-3.5 h-3.5" />}
+                            options={companies.map((c) => ({
+                              value: c.id,
+                              label: c.name,
+                              sublabel: `${c.planName || 'Plan'} • ${c.activeJobs || 0} active jobs`,
+                            }))}
+                          />
+                        </div>
+                      ) : (
+                        <div className="p-3.5 rounded-2xl border theme-border bg-slate-50/50 dark:bg-slate-900/40 space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-bold theme-text">
+                                Company Name <span className="text-rose-500">*</span>
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="e.g. Acme Innovations Pvt Ltd"
+                                value={newUserForm.companyName}
+                                onChange={(e) => setNewUserForm({ ...newUserForm, companyName: e.target.value })}
+                                className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-bold theme-text">Organization Type</label>
+                              <select
+                                value={newUserForm.companyType}
+                                onChange={(e) => setNewUserForm({ ...newUserForm, companyType: e.target.value as any })}
+                                className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                              >
+                                <option value="COMPANY">Direct Company / Employer</option>
+                                <option value="CONSULTANCY">Recruitment Consultancy / Agency</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-bold theme-text">Industry Sector</label>
+                              <input
+                                type="text"
+                                placeholder="e.g. FinTech, IT Services, Healthcare"
+                                value={newUserForm.companyIndustry}
+                                onChange={(e) => setNewUserForm({ ...newUserForm, companyIndustry: e.target.value })}
+                                className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-bold theme-text">Company Website</label>
+                              <input
+                                type="url"
+                                placeholder="https://company.com"
+                                value={newUserForm.companyWebsite}
+                                onChange={(e) => setNewUserForm({ ...newUserForm, companyWebsite: e.target.value })}
+                                className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-bold theme-text">GST Number</label>
+                              <input
+                                type="text"
+                                placeholder="29AAACC1206D1ZV"
+                                value={newUserForm.companyGst}
+                                onChange={(e) => setNewUserForm({ ...newUserForm, companyGst: e.target.value })}
+                                className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-bold theme-text">CIN / Reg Number</label>
+                              <input
+                                type="text"
+                                placeholder="U72200KA2020PTC..."
+                                value={newUserForm.companyCin}
+                                onChange={(e) => setNewUserForm({ ...newUserForm, companyCin: e.target.value })}
+                                className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-bold theme-text">PAN / Tax ID</label>
+                              <input
+                                type="text"
+                                placeholder="AAACC1206D"
+                                value={newUserForm.companyTaxId}
+                                onChange={(e) => setNewUserForm({ ...newUserForm, companyTaxId: e.target.value })}
+                                className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-bold theme-text">Subscription Plan</label>
+                              <select
+                                value={newUserForm.companyPlanCode}
+                                onChange={(e) => setNewUserForm({ ...newUserForm, companyPlanCode: e.target.value })}
+                                className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                              >
+                                {plans.length > 0 ? (
+                                  plans.map((pl) => (
+                                    <option key={pl.id} value={pl.code}>
+                                      {pl.name} ({pl.code})
+                                    </option>
+                                  ))
+                                ) : (
+                                  <>
+                                    <option value="TRIAL">Free Trial (TRIAL)</option>
+                                    <option value="GROWTH">Growth Plan</option>
+                                    <option value="PRO">Pro Plan</option>
+                                    <option value="ENTERPRISE">Enterprise Plan</option>
+                                  </>
+                                )}
+                              </select>
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-bold theme-text">Company Overview</label>
+                              <input
+                                type="text"
+                                placeholder="Brief description of the company..."
+                                value={newUserForm.companyDescription}
+                                onChange={(e) => setNewUserForm({ ...newUserForm, companyDescription: e.target.value })}
+                                className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Section 3: Full Candidate Onboarding Profile */}
+                  {newUserForm.role === 'CANDIDATE' && (
+                    <AdminCandidateProfileFields
+                      form={newUserForm}
+                      setForm={setNewUserForm}
+                      uploadingResume={uploadingResumeAdd}
+                      onUploadResume={(file) => handleUploadResume(file, 'add')}
                     />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-black uppercase tracking-wider theme-text">
-                      Last Name
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Doe"
-                      value={newUserForm.lastName}
-                      onChange={(e) => setNewUserForm({ ...newUserForm, lastName: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-black uppercase tracking-wider theme-text">
-                    Email Address <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="jane.doe@example.com"
-                    value={newUserForm.email}
-                    onChange={(e) => setNewUserForm({ ...newUserForm, email: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-black uppercase tracking-wider theme-text">
-                    Initial Password (Optional)
-                  </label>
-                  <input
-                    type="password"
-                    placeholder="Leave blank for auto-generated temporary password"
-                    value={newUserForm.password}
-                    onChange={(e) => setNewUserForm({ ...newUserForm, password: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-black uppercase tracking-wider theme-text">
-                    Role & Permissions <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={newUserForm.role}
-                    onChange={(e) => setNewUserForm({ ...newUserForm, role: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="CANDIDATE">Candidate (Job Seeker)</option>
-                    <option value="COMPANY_ADMIN">Company Admin (Employer Owner)</option>
-                    <option value="RECRUITER">Recruiter (Team Member)</option>
-                  </select>
-                  <p className="text-[10px] theme-muted mt-1">
-                    Looking to add Camzy internal staff? Use the <Link href="/admin/users" className="text-rose-500 font-bold hover:underline">Camzy Internal Team</Link> console.
-                  </p>
-                </div>
-
-                {['COMPANY_ADMIN', 'RECRUITER'].includes(newUserForm.role) && (
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-black uppercase tracking-wider theme-text">
-                      Assign Company <span className="text-rose-500">*</span>
-                    </label>
-                    <SearchableSelect
-                      value={newUserForm.tenantId}
-                      onChange={(val) => setNewUserForm({ ...newUserForm, tenantId: val })}
-                      placeholder="-- Choose Company --"
-                      searchPlaceholder="Search company..."
-                      icon={<Building2 className="w-3.5 h-3.5" />}
-                      options={companies.map((c) => ({
-                        value: c.id,
-                        label: c.name,
-                        sublabel: `${c.planName || 'Plan'} • ${c.activeJobs || 0} active jobs`,
-                      }))}
-                    />
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-black uppercase tracking-wider theme-text">
-                    Phone Number (Optional)
-                  </label>
-                  <input
-                    type="tel"
-                    placeholder="+1 555-0199"
-                    value={newUserForm.phoneNumber}
-                    onChange={(e) => setNewUserForm({ ...newUserForm, phoneNumber: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
+                  )}
                 </div>
 
                 <div className="flex-shrink-0 p-4 sm:p-5 border-t theme-border flex items-center justify-end space-x-2 bg-slate-50/50 dark:bg-slate-900/50">
@@ -1425,7 +1784,7 @@ function AdminUserProfilesContent() {
                     className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md shadow-indigo-600/20 transition-all flex items-center gap-1.5 cursor-pointer"
                   >
                     {addingUser && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>Create User</span>
+                    <span>Complete Onboarding</span>
                   </button>
                 </div>
               </form>

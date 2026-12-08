@@ -457,10 +457,26 @@ export interface AdminUserProfile {
     preferredLocations?: string[];
     skills?: string[];
     resumeUrl?: string;
+    resumes?: any[];
     hasResume?: boolean;
+    visibility?: 'PUBLIC' | 'ANONYMOUS' | 'PRIVATE';
+    socialLinks?: {
+        linkedin?: string;
+        github?: string;
+        website?: string;
+    };
+    experience?: any[];
+    education?: any[];
+    certifications?: any[];
+    projects?: any[];
+    languages?: any[];
     experienceCount?: number;
     educationCount?: number;
     phone?: string;
+    avatarUrl?: string;
+    isEmailVerified?: boolean;
+    isPhoneVerified?: boolean;
+    lastLoginAt?: string;
     createdAt: string;
 }
 export interface CrossCompanyJobItem {
@@ -493,16 +509,35 @@ export interface CompanyDirectoryItem {
     name: string;
     slug: string;
     type: string;
+    industry?: string;
+    website?: string;
+    description?: string;
+    logoUrl?: string;
+    gstNumber?: string;
+    cin?: string;
+    taxId?: string;
+    gstCertificateUrl?: string;
     status: string;
     isVerified: boolean;
+    planId?: string;
     planName: string;
     planCode: string;
+    subscriptionStatus?: string;
+    currentPeriodStart?: string;
+    currentPeriodEnd?: string;
+    daysRemaining?: number;
     maxJobs: number;
+    maxActiveJobs?: number;
     activeJobs: number;
+    activeJobsCount?: number;
     resumeDownloadsUsed: number;
     resumeDownloadsLimit: number;
+    maxResumeDownloads?: number;
     candidateInvitesUsed?: number;
     candidateInvitesLimit?: number;
+    maxCandidateInvites?: number;
+    maxTeamSeats?: number;
+    usersCount?: number;
     createdAt: string;
 }
 export interface RestrictedDomainItem {

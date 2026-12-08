@@ -545,6 +545,9 @@ class JobPortalSdk {
     async getAdminCompanies() {
         return this.request('/admin/companies/all');
     }
+    async getAdminCompanyUsers(companyId) {
+        return this.request(`/admin/companies/${companyId}/users`);
+    }
     async registerCompanyDirect(data) {
         return this.request('/admin/companies/register', {
             method: 'POST',

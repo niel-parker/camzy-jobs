@@ -622,7 +622,7 @@ export class JobPortalSdk {
     return this.request<AdminUserProfile[]>(`/admin/users/profiles${qs}`);
   }
 
-  async createAdminUser(data: { email: string; password?: string; firstName: string; lastName: string; role: string; tenantId?: string; phoneNumber?: string }): Promise<User> {
+  async createAdminUser(data: any): Promise<User> {
     return this.request<User>('/admin/users/create', {
       method: 'POST',
       body: JSON.stringify(data),
@@ -707,7 +707,7 @@ export class JobPortalSdk {
   }
 
   // --- Super Admin Companies / Tenants ---
-  async updateAdminTenant(id: string, data: { name?: string; industry?: string; type?: string; status?: string; isVerified?: boolean; slug?: string }): Promise<any> {
+  async updateAdminTenant(id: string, data: any): Promise<any> {
     return this.request(`/admin/tenants/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
@@ -726,7 +726,11 @@ export class JobPortalSdk {
     return this.request<CompanyDirectoryItem[]>('/admin/companies/all');
   }
 
-  async registerCompanyDirect(data: { name: string; type?: string; planCode?: string; adminEmail: string; adminFirstName: string; adminLastName: string }): Promise<CompanyDirectoryItem> {
+  async getAdminCompanyUsers(companyId: string): Promise<{ company: any; subscription: any; users: any[] }> {
+    return this.request<{ company: any; subscription: any; users: any[] }>(`/admin/companies/${companyId}/users`);
+  }
+
+  async registerCompanyDirect(data: any): Promise<CompanyDirectoryItem> {
     return this.request<CompanyDirectoryItem>('/admin/companies/register', {
       method: 'POST',
       body: JSON.stringify(data),

@@ -223,15 +223,7 @@ export declare class JobPortalSdk {
         success: boolean;
     }>;
     getAdminProfiles(role?: string, search?: string): Promise<AdminUserProfile[]>;
-    createAdminUser(data: {
-        email: string;
-        password?: string;
-        firstName: string;
-        lastName: string;
-        role: string;
-        tenantId?: string;
-        phoneNumber?: string;
-    }): Promise<User>;
+    createAdminUser(data: any): Promise<User>;
     updateAdminUserStatus(id: string, status: string): Promise<User>;
     updateAdminUserProfile(id: string, data: any): Promise<User>;
     resetAdminUserPassword(id: string, password: string): Promise<{
@@ -262,27 +254,18 @@ export declare class JobPortalSdk {
         success: boolean;
         id?: string;
     }>;
-    updateAdminTenant(id: string, data: {
-        name?: string;
-        industry?: string;
-        type?: string;
-        status?: string;
-        isVerified?: boolean;
-        slug?: string;
-    }): Promise<any>;
+    updateAdminTenant(id: string, data: any): Promise<any>;
     deleteAdminTenant(id: string, deleteUsers?: boolean): Promise<{
         success: boolean;
         id?: string;
     }>;
     getAdminCompanies(): Promise<CompanyDirectoryItem[]>;
-    registerCompanyDirect(data: {
-        name: string;
-        type?: string;
-        planCode?: string;
-        adminEmail: string;
-        adminFirstName: string;
-        adminLastName: string;
-    }): Promise<CompanyDirectoryItem>;
+    getAdminCompanyUsers(companyId: string): Promise<{
+        company: any;
+        subscription: any;
+        users: any[];
+    }>;
+    registerCompanyDirect(data: any): Promise<CompanyDirectoryItem>;
     updateAdminCompanyStatus(id: string, data: {
         isVerified?: boolean;
         status?: string;
