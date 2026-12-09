@@ -10,7 +10,14 @@ export declare class JobPortalSdk {
     login(email: string, password_hash: string): Promise<AuthResponse>;
     employerLogin(email: string, password: string): Promise<{
         requiresTwoFactor: boolean;
+        requiresChannelSelection?: boolean;
+        otpSent?: boolean;
         challengeToken: string;
+        availableChannels: Array<'EMAIL' | 'SMS'>;
+        emailChannelEnabled: boolean;
+        smsChannelEnabled: boolean;
+        hasEmail: boolean;
+        hasPhone: boolean;
         message: string;
         maskedEmail?: string;
         maskedPhone?: string;
@@ -18,10 +25,21 @@ export declare class JobPortalSdk {
         smsDispatched?: boolean;
         expiresInSeconds: number;
     }>;
-    verifyEmployerTwoFactor(challengeToken: string, otp: string): Promise<AuthResponse>;
-    resendEmployerTwoFactorOtp(challengeToken: string): Promise<{
+    sendEmployerTwoFactorOtp(challengeToken: string, channel: 'EMAIL' | 'SMS'): Promise<{
         success: boolean;
+        channel: 'EMAIL' | 'SMS';
         message: string;
+        maskedDestination?: string;
+        emailDispatched?: boolean;
+        smsDispatched?: boolean;
+        expiresInSeconds: number;
+    }>;
+    verifyEmployerTwoFactor(challengeToken: string, otp: string): Promise<AuthResponse>;
+    resendEmployerTwoFactorOtp(challengeToken: string, channel?: 'EMAIL' | 'SMS'): Promise<{
+        success: boolean;
+        channel?: 'EMAIL' | 'SMS';
+        message: string;
+        maskedDestination?: string;
         emailDispatched?: boolean;
         smsDispatched?: boolean;
         expiresInSeconds: number;

@@ -91,12 +91,19 @@ function EmployerLoginContent() {
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
-  const [loginStep, setLoginStep] = useState<'CREDENTIALS' | 'OTP_2FA'>('CREDENTIALS');
+  const [loginStep, setLoginStep] = useState<'CREDENTIALS' | 'SELECT_CHANNEL' | 'OTP_2FA'>('CREDENTIALS');
   const [twoFactorChallengeToken, setTwoFactorChallengeToken] = useState<string | null>(null);
   const [twoFactorOtp, setTwoFactorOtp] = useState('');
+  const [selectedOtpChannel, setSelectedOtpChannel] = useState<'EMAIL' | 'SMS'>('EMAIL');
   const [twoFactorInfo, setTwoFactorInfo] = useState<{
+    availableChannels?: Array<'EMAIL' | 'SMS'>;
+    emailChannelEnabled?: boolean;
+    smsChannelEnabled?: boolean;
+    hasEmail?: boolean;
+    hasPhone?: boolean;
     maskedEmail?: string;
     maskedPhone?: string;
+    maskedDestination?: string;
     emailDispatched?: boolean;
     smsDispatched?: boolean;
     message?: string;
@@ -197,7 +204,7 @@ function EmployerLoginContent() {
     }
   };
 
-  // Handle Login Step 1: Verify Username & Password -> Trigger 2FA OTP
+  // Handle Login Step 1: Verify Username & Password -> Ask employer where to receive OTP
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
@@ -212,18 +219,62 @@ function EmployerLoginContent() {
       if (challenge.requiresTwoFactor && challenge.challengeToken) {
         setTwoFactorChallengeToken(challenge.challengeToken);
         setTwoFactorInfo({
+          availableChannels: challenge.availableChannels,
+          emailChannelEnabled: challenge.emailChannelEnabled,
+          smsChannelEnabled: challenge.smsChannelEnabled,
+          hasEmail: challenge.hasEmail,
+          hasPhone: challenge.hasPhone,
           maskedEmail: challenge.maskedEmail,
           maskedPhone: challenge.maskedPhone,
           emailDispatched: challenge.emailDispatched,
           smsDispatched: challenge.smsDispatched,
           message: challenge.message,
         });
+        const defaultChannel: 'EMAIL' | 'SMS' =
+          challenge.emailChannelEnabled && challenge.hasEmail
+            ? 'EMAIL'
+            : challenge.smsChannelEnabled && challenge.hasPhone
+              ? 'SMS'
+              : challenge.emailChannelEnabled
+                ? 'EMAIL'
+                : 'SMS';
+        setSelectedOtpChannel(defaultChannel);
         setTwoFactorOtp('');
-        setTwoFactorTimer(60);
-        setLoginStep('OTP_2FA');
+        setTwoFactorTimer(0);
+        setLoginStep('SELECT_CHANNEL');
       }
     } catch (err: any) {
       setLoginError(err.message || 'Invalid username or password. Please verify your credentials.');
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  // Handle Login Step 1b: Send 2FA OTP to Employer-Chosen Medium (Email or SMS)
+  const handleSendTwoFactorOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    if (!twoFactorChallengeToken) {
+      setLoginError('Verification session expired. Please sign in again.');
+      setLoginStep('CREDENTIALS');
+      return;
+    }
+
+    setIsLoggingIn(true);
+    try {
+      const res = await sdk.sendEmployerTwoFactorOtp(twoFactorChallengeToken, selectedOtpChannel);
+      setTwoFactorInfo((prev) => ({
+        ...prev,
+        maskedDestination: res.maskedDestination,
+        emailDispatched: res.emailDispatched,
+        smsDispatched: res.smsDispatched,
+        message: res.message,
+      }));
+      setTwoFactorOtp('');
+      setTwoFactorTimer(60);
+      setLoginStep('OTP_2FA');
+    } catch (err: any) {
+      setLoginError(err.message || 'Failed to send verification OTP. Please check your selected option.');
     } finally {
       setIsLoggingIn(false);
     }
@@ -266,10 +317,11 @@ function EmployerLoginContent() {
     setLoginError(null);
     setIsResendingTwoFactor(true);
     try {
-      const res = await sdk.resendEmployerTwoFactorOtp(twoFactorChallengeToken);
+      const res = await sdk.resendEmployerTwoFactorOtp(twoFactorChallengeToken, selectedOtpChannel);
       setTwoFactorTimer(60);
       setTwoFactorInfo((prev) => ({
         ...prev,
+        maskedDestination: res.maskedDestination,
         emailDispatched: res.emailDispatched,
         smsDispatched: res.smsDispatched,
         message: res.message,
@@ -653,6 +705,134 @@ function EmployerLoginContent() {
                         </form>
                       )}
 
+                      {/* Sub-mode: LOGIN STEP 1B (Choose Where to Receive OTP) */}
+                      {subMode === 'login' && loginStep === 'SELECT_CHANNEL' && (
+                        <form onSubmit={handleSendTwoFactorOtp} className="space-y-4">
+                          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#5e17eb]">
+                              <ShieldCheck className="w-4 h-4" />
+                              Select OTP Delivery Method
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLoginStep('CREDENTIALS');
+                                setTwoFactorChallengeToken(null);
+                                setLoginError(null);
+                              }}
+                              className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1 cursor-pointer"
+                            >
+                              <ArrowLeft className="w-3 h-3" /> Back
+                            </button>
+                          </div>
+
+                          <div className="p-3 rounded-lg bg-purple-50 border border-purple-100 text-xs text-purple-950 space-y-1">
+                            <p className="font-bold text-[#5e17eb]">
+                              Where would you like to receive your OTP?
+                            </p>
+                            <p className="text-[11px] text-slate-600 leading-relaxed">
+                              Choose an active delivery medium below to receive your 6-digit login verification code.
+                            </p>
+                          </div>
+
+                          {loginError && (
+                            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-start space-x-2">
+                              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                              <span>{loginError}</span>
+                            </div>
+                          )}
+
+                          <div className="space-y-2.5">
+                            {twoFactorInfo?.emailChannelEnabled && (
+                              <label
+                                className={`flex items-start gap-3 p-3.5 rounded-xl border transition-all ${
+                                  !twoFactorInfo?.hasEmail
+                                    ? 'border-slate-200 bg-slate-50 opacity-60 cursor-not-allowed'
+                                    : selectedOtpChannel === 'EMAIL'
+                                      ? 'border-[#5e17eb] bg-purple-50/70 ring-1 ring-[#5e17eb] cursor-pointer'
+                                      : 'border-slate-200 hover:border-purple-300 cursor-pointer'
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name="employerOtpChannel"
+                                  value="EMAIL"
+                                  checked={selectedOtpChannel === 'EMAIL'}
+                                  disabled={!twoFactorInfo?.hasEmail}
+                                  onChange={() => setSelectedOtpChannel('EMAIL')}
+                                  className="mt-1 accent-[#5e17eb]"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                                    <Mail className="w-3.5 h-3.5 text-[#5e17eb]" />
+                                    <span>Send OTP to Email</span>
+                                  </div>
+                                  <p className="text-[11px] text-slate-600 mt-0.5 truncate">
+                                    {twoFactorInfo?.hasEmail
+                                      ? twoFactorInfo?.maskedEmail || 'Registered email address'
+                                      : 'No deliverable email registered on this account'}
+                                  </p>
+                                </div>
+                              </label>
+                            )}
+
+                            {twoFactorInfo?.smsChannelEnabled && (
+                              <label
+                                className={`flex items-start gap-3 p-3.5 rounded-xl border transition-all ${
+                                  !twoFactorInfo?.hasPhone
+                                    ? 'border-slate-200 bg-slate-50 opacity-60 cursor-not-allowed'
+                                    : selectedOtpChannel === 'SMS'
+                                      ? 'border-[#5e17eb] bg-purple-50/70 ring-1 ring-[#5e17eb] cursor-pointer'
+                                      : 'border-slate-200 hover:border-purple-300 cursor-pointer'
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name="employerOtpChannel"
+                                  value="SMS"
+                                  checked={selectedOtpChannel === 'SMS'}
+                                  disabled={!twoFactorInfo?.hasPhone}
+                                  onChange={() => setSelectedOtpChannel('SMS')}
+                                  className="mt-1 accent-[#5e17eb]"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                                    <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                                    <span>Send OTP via Mobile SMS</span>
+                                  </div>
+                                  <p className="text-[11px] text-slate-600 mt-0.5 truncate">
+                                    {twoFactorInfo?.hasPhone
+                                      ? twoFactorInfo?.maskedPhone || 'Registered mobile number'
+                                      : 'No mobile number registered on this account'}
+                                  </p>
+                                </div>
+                              </label>
+                            )}
+                          </div>
+
+                          <button
+                            type="submit"
+                            disabled={
+                              isLoggingIn ||
+                              (selectedOtpChannel === 'EMAIL' && !twoFactorInfo?.hasEmail) ||
+                              (selectedOtpChannel === 'SMS' && !twoFactorInfo?.hasPhone)
+                            }
+                            className="w-full py-3 rounded-lg bg-[#5e17eb] hover:bg-[#4d0ec5] text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center space-x-2 disabled:opacity-60 cursor-pointer"
+                          >
+                            {isLoggingIn ? (
+                              <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                            ) : (
+                              <>
+                                <ArrowRight className="w-4 h-4" />
+                                <span>
+                                  Send OTP via {selectedOtpChannel === 'SMS' ? 'Mobile SMS' : 'Email'}
+                                </span>
+                              </>
+                            )}
+                          </button>
+                        </form>
+                      )}
+
                       {/* Sub-mode: LOGIN STEP 2 (Two-Factor OTP Verification) */}
                       {subMode === 'login' && loginStep === 'OTP_2FA' && (
                         <form onSubmit={handleVerifyTwoFactorSubmit} className="space-y-4">
@@ -664,31 +844,31 @@ function EmployerLoginContent() {
                             <button
                               type="button"
                               onClick={() => {
-                                setLoginStep('CREDENTIALS');
-                                setTwoFactorChallengeToken(null);
+                                setLoginStep('SELECT_CHANNEL');
                                 setTwoFactorOtp('');
                                 setLoginError(null);
                               }}
                               className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1 cursor-pointer"
                             >
-                              <ArrowLeft className="w-3 h-3" /> Back
+                              <ArrowLeft className="w-3 h-3" /> Change Medium
                             </button>
                           </div>
 
                           <div className="p-3 rounded-lg bg-purple-50 border border-purple-100 text-xs text-purple-950 space-y-1">
                             <p className="font-bold text-[#5e17eb]">
-                              Credentials verified! Enter your 6-digit OTP
+                              Enter your 6-digit login OTP
                             </p>
                             <p className="text-[11px] text-slate-600 leading-relaxed">
-                              Sent to{' '}
-                              {twoFactorInfo?.maskedEmail && (
-                                <span className="font-semibold text-slate-800">{twoFactorInfo.maskedEmail}</span>
-                              )}
-                              {twoFactorInfo?.maskedEmail && twoFactorInfo?.maskedPhone && ' and '}
-                              {twoFactorInfo?.maskedPhone && (
-                                <span className="font-semibold text-slate-800">{twoFactorInfo.maskedPhone}</span>
-                              )}
-                              {!twoFactorInfo?.maskedEmail && !twoFactorInfo?.maskedPhone && 'your registered contact'}
+                              Sent via{' '}
+                              <span className="font-semibold text-slate-800">
+                                {selectedOtpChannel === 'SMS' ? 'Mobile SMS' : 'Email'}
+                              </span>{' '}
+                              to{' '}
+                              <span className="font-semibold text-slate-800">
+                                {twoFactorInfo?.maskedDestination ||
+                                  (selectedOtpChannel === 'SMS' ? twoFactorInfo?.maskedPhone : twoFactorInfo?.maskedEmail) ||
+                                  'your registered contact'}
+                              </span>
                               .
                             </p>
                           </div>

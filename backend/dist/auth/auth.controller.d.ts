@@ -25,10 +25,29 @@ export declare class AuthController {
         passwordHash?: string;
     }, req: Request): Promise<{
         requiresTwoFactor: boolean;
+        requiresChannelSelection: boolean;
+        otpSent: boolean;
         challengeToken: `${string}-${string}-${string}-${string}-${string}`;
+        availableChannels: ("EMAIL" | "SMS")[];
+        emailChannelEnabled: boolean;
+        smsChannelEnabled: boolean;
+        hasEmail: boolean;
+        hasPhone: boolean;
         message: string;
         maskedEmail: string;
         maskedPhone: string;
+        emailDispatched: boolean;
+        smsDispatched: boolean;
+        expiresInSeconds: number;
+    }>;
+    sendEmployerTwoFactor(body: {
+        challengeToken: string;
+        channel: 'EMAIL' | 'SMS';
+    }): Promise<{
+        success: boolean;
+        channel: "EMAIL" | "SMS";
+        maskedDestination: string;
+        message: string;
         emailDispatched: boolean;
         smsDispatched: boolean;
         expiresInSeconds: number;
@@ -42,8 +61,11 @@ export declare class AuthController {
     }>;
     resendEmployerTwoFactor(body: {
         challengeToken: string;
+        channel?: 'EMAIL' | 'SMS';
     }): Promise<{
         success: boolean;
+        channel: "EMAIL" | "SMS";
+        maskedDestination: string;
         message: string;
         emailDispatched: boolean;
         smsDispatched: boolean;

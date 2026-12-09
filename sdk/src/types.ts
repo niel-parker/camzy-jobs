@@ -121,6 +121,8 @@ export interface AppConfig {
   enableResumeDownloads: boolean;
   requireEmailVerification: boolean;
   requireCompanyTaxVerification: boolean;
+  employerOtpEmailEnabled?: boolean;
+  employerOtpSmsEnabled?: boolean;
   maintenanceMode: boolean;
   defaultPlanId: string;
   updatedAt: string;

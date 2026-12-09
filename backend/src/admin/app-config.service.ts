@@ -16,6 +16,8 @@ export interface AppConfigDto {
   enableResumeDownloads: boolean;
   requireEmailVerification: boolean;
   requireCompanyTaxVerification: boolean;
+  employerOtpEmailEnabled: boolean;
+  employerOtpSmsEnabled: boolean;
   maintenanceMode: boolean;
   defaultPlanId: string;
   updatedAt: string;
@@ -41,6 +43,8 @@ export class AppConfigService implements OnModuleInit {
     enableResumeDownloads: true,
     requireEmailVerification: false,
     requireCompanyTaxVerification: true,
+    employerOtpEmailEnabled: true,
+    employerOtpSmsEnabled: true,
     maintenanceMode: false,
     defaultPlanId: 'starter',
     updatedAt: new Date().toISOString(),
@@ -91,6 +95,26 @@ export class AppConfigService implements OnModuleInit {
         throw new BadRequestException('Please provide a valid Notification Email address.');
       }
       partial.notificationEmail = cleanNotify;
+    }
+
+    if (partial.employerOtpEmailEnabled !== undefined) {
+      partial.employerOtpEmailEnabled = Boolean(partial.employerOtpEmailEnabled);
+    }
+    if (partial.employerOtpSmsEnabled !== undefined) {
+      partial.employerOtpSmsEnabled = Boolean(partial.employerOtpSmsEnabled);
+    }
+
+    const nextEmailEnabled =
+      partial.employerOtpEmailEnabled !== undefined
+        ? partial.employerOtpEmailEnabled
+        : this.config.employerOtpEmailEnabled;
+    const nextSmsEnabled =
+      partial.employerOtpSmsEnabled !== undefined
+        ? partial.employerOtpSmsEnabled
+        : this.config.employerOtpSmsEnabled;
+
+    if (!nextEmailEnabled && !nextSmsEnabled) {
+      throw new BadRequestException('At least one Employer Login OTP medium (Email or SMS) must remain active.');
     }
 
     this.config = {

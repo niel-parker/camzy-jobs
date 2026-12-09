@@ -75,6 +75,12 @@ class JobPortalSdk {
             body: JSON.stringify({ email, password }),
         });
     }
+    async sendEmployerTwoFactorOtp(challengeToken, channel) {
+        return this.request('/auth/employer/send-2fa', {
+            method: 'POST',
+            body: JSON.stringify({ challengeToken, channel }),
+        });
+    }
     async verifyEmployerTwoFactor(challengeToken, otp) {
         const data = await this.request('/auth/employer/verify-2fa', {
             method: 'POST',
@@ -83,10 +89,10 @@ class JobPortalSdk {
         this.setToken(data.accessToken);
         return data;
     }
-    async resendEmployerTwoFactorOtp(challengeToken) {
+    async resendEmployerTwoFactorOtp(challengeToken, channel) {
         return this.request('/auth/employer/resend-2fa', {
             method: 'POST',
-            body: JSON.stringify({ challengeToken }),
+            body: JSON.stringify({ challengeToken, channel }),
         });
     }
     async requestOtp(identifier) {

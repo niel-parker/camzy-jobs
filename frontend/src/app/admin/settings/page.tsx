@@ -30,6 +30,7 @@ import {
   AtSign,
   Ban,
   CheckCircle,
+  Phone,
 } from 'lucide-react';
 import { useTheme } from '../../../context/ThemeContext';
 import { LocationItem, SkillKeywordItem, ExperienceRangeItem, SkillSuggestionResponse, RestrictedDomainItem } from '@job-portal/sdk';
@@ -48,6 +49,8 @@ export default function SuperAdminSettingsPage() {
   const [currency, setCurrency] = useState<'USD' | 'EUR' | 'GBP' | 'INR'>('INR');
   const [enableConsultancies, setEnableConsultancies] = useState(false);
   const [enableFreeJobPosting, setEnableFreeJobPosting] = useState(true);
+  const [employerOtpEmailEnabled, setEmployerOtpEmailEnabled] = useState(true);
+  const [employerOtpSmsEnabled, setEmployerOtpSmsEnabled] = useState(true);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savingGeneral, setSavingGeneral] = useState(false);
@@ -130,6 +133,8 @@ export default function SuperAdminSettingsPage() {
           setCurrency(config.defaultCurrency || 'INR');
           setEnableConsultancies(config.enableConsultancies ?? false);
           setEnableFreeJobPosting(config.enableFreeJobPosting ?? true);
+          setEmployerOtpEmailEnabled(config.employerOtpEmailEnabled ?? true);
+          setEmployerOtpSmsEnabled(config.employerOtpSmsEnabled ?? true);
         }
       } catch (err) {
         console.error('Error loading app config:', err);
@@ -297,6 +302,10 @@ export default function SuperAdminSettingsPage() {
   const handleSaveGeneral = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaveError(null);
+    if (!employerOtpEmailEnabled && !employerOtpSmsEnabled) {
+      setSaveError('At least one Employer Login OTP delivery medium (Email or SMS) must remain active.');
+      return;
+    }
     setSavingGeneral(true);
     try {
       const updated = await sdk.updateAppConfig({
@@ -306,6 +315,8 @@ export default function SuperAdminSettingsPage() {
         defaultCurrency: currency,
         enableConsultancies,
         enableFreeJobPosting,
+        employerOtpEmailEnabled,
+        employerOtpSmsEnabled,
       });
       if (updated?.notificationEmail) {
         setNotificationEmail(updated.notificationEmail);
@@ -605,6 +616,90 @@ export default function SuperAdminSettingsPage() {
                         <span>Enable Recruitment Consultancies & Multi-Client Tenant Mode</span>
                       </label>
                     </div>
+                  </div>
+                </div>
+
+                {/* Employer Login OTP Medium Controls */}
+                <div className="p-6 rounded-2xl border theme-border theme-surface space-y-4 shadow-sm">
+                  <div className="border-b theme-border pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold theme-text flex items-center gap-2">
+                      <Shield className="w-4 h-4 text-indigo-500" /> Employer Login OTP Delivery Mediums (2FA)
+                    </h3>
+                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
+                      {employerOtpEmailEnabled && employerOtpSmsEnabled
+                        ? 'Both Active (Employer Chooses Before Send)'
+                        : employerOtpEmailEnabled
+                          ? 'Email OTP Only'
+                          : 'SMS OTP Only'}
+                    </span>
+                  </div>
+
+                  <p className="text-xs theme-muted">
+                    Choose which verification mediums are enabled for Employer Login 2FA. When both are active, employers are asked before sending whether they want the OTP delivered via Email or SMS.
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <label
+                      className={`p-4 rounded-xl border cursor-pointer transition-all flex items-start gap-3 ${
+                        employerOtpEmailEnabled
+                          ? 'border-indigo-500/50 bg-indigo-500/5'
+                          : 'theme-border hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={employerOtpEmailEnabled}
+                        onChange={(e) => {
+                          if (!e.target.checked && !employerOtpSmsEnabled) {
+                            setSaveError('At least one OTP medium (Email or SMS) must remain active.');
+                            return;
+                          }
+                          setSaveError(null);
+                          setEmployerOtpEmailEnabled(e.target.checked);
+                        }}
+                        className="mt-0.5 w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <div className="space-y-0.5">
+                        <div className="text-xs font-black theme-text flex items-center gap-1.5">
+                          <Mail className="w-3.5 h-3.5 text-indigo-500" />
+                          <span>Activate Email OTP</span>
+                        </div>
+                        <p className="text-[11px] theme-muted">
+                          Send 6-digit login verification OTP to employer&apos;s registered email address.
+                        </p>
+                      </div>
+                    </label>
+
+                    <label
+                      className={`p-4 rounded-xl border cursor-pointer transition-all flex items-start gap-3 ${
+                        employerOtpSmsEnabled
+                          ? 'border-emerald-500/50 bg-emerald-500/5'
+                          : 'theme-border hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={employerOtpSmsEnabled}
+                        onChange={(e) => {
+                          if (!e.target.checked && !employerOtpEmailEnabled) {
+                            setSaveError('At least one OTP medium (Email or SMS) must remain active.');
+                            return;
+                          }
+                          setSaveError(null);
+                          setEmployerOtpSmsEnabled(e.target.checked);
+                        }}
+                        className="mt-0.5 w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <div className="space-y-0.5">
+                        <div className="text-xs font-black theme-text flex items-center gap-1.5">
+                          <Phone className="w-3.5 h-3.5 text-emerald-500" />
+                          <span>Activate SMS OTP</span>
+                        </div>
+                        <p className="text-[11px] theme-muted">
+                          Send 6-digit login verification OTP via SMS to employer&apos;s mobile number.
+                        </p>
+                      </div>
+                    </label>
                   </div>
                 </div>
 

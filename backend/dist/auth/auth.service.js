@@ -30,8 +30,9 @@ const login_activity_entity_1 = require("../admin/entities/login-activity.entity
 const demo_request_entity_1 = require("../admin/entities/demo-request.entity");
 const mail_service_1 = require("../mail/mail.service");
 const sms_service_1 = require("../sms/sms.service");
+const app_config_service_1 = require("../admin/app-config.service");
 let AuthService = AuthService_1 = class AuthService {
-    constructor(userRepo, tenantRepo, candidateRepo, subRepo, planRepo, domainRepo, activityRepo, demoRepo, mailService, smsService) {
+    constructor(userRepo, tenantRepo, candidateRepo, subRepo, planRepo, domainRepo, activityRepo, demoRepo, mailService, smsService, appConfigService) {
         this.userRepo = userRepo;
         this.tenantRepo = tenantRepo;
         this.candidateRepo = candidateRepo;
@@ -42,6 +43,7 @@ let AuthService = AuthService_1 = class AuthService {
         this.demoRepo = demoRepo;
         this.mailService = mailService;
         this.smsService = smsService;
+        this.appConfigService = appConfigService;
         this.logger = new common_1.Logger(AuthService_1.name);
         this.otpStore = new Map();
         this.twoFactorStore = new Map();
@@ -219,25 +221,49 @@ let AuthService = AuthService_1 = class AuthService {
         }
         return user;
     }
-    async dispatchTwoFactorOtps(user, otpCode) {
+    async dispatchTwoFactorOtpByChannel(user, otpCode, channel) {
         let emailDispatched = false;
         let smsDispatched = false;
-        if (user.email && user.email.includes('@') && !user.email.endsWith('@phoneuser.com')) {
-            try {
-                emailDispatched = await this.mailService.sendOtpEmail(user.email, otpCode);
+        if (channel === 'EMAIL') {
+            if (!user.email || !user.email.includes('@') || user.email.endsWith('@phoneuser.com')) {
+                throw new common_1.BadRequestException('No deliverable email address is registered on this account.');
             }
-            catch (err) {
-                this.logger.warn(`Employer 2FA Email dispatch warning for ${user.email}: ${err?.message || err}`);
+            emailDispatched = await this.mailService.sendOtpEmail(user.email, otpCode);
+            if (!emailDispatched) {
+                this.logger.warn(`Employer 2FA Email dispatch failed for ${user.email}`);
+                throw new common_1.BadRequestException('Failed to dispatch Email OTP. Please try again or use another active option.');
             }
         }
-        if (user.phoneNumber && this.smsService.normalizeMobileNumber(user.phoneNumber).length >= 10) {
+        else if (channel === 'SMS') {
+            const normalized = user.phoneNumber ? this.smsService.normalizeMobileNumber(user.phoneNumber) : '';
+            if (!normalized || normalized.length < 10) {
+                throw new common_1.BadRequestException('No valid mobile number is registered on this account for SMS OTP.');
+            }
             const smsRes = await this.smsService.sendOtpSms(user.phoneNumber, otpCode);
             smsDispatched = smsRes.success;
             if (!smsRes.success) {
                 this.logger.warn(`Employer 2FA SMS dispatch warning for ${user.phoneNumber}: ${smsRes.error || smsRes.message}`);
+                throw new common_1.BadRequestException(smsRes.message || 'Failed to dispatch SMS OTP. Please verify your mobile number.');
             }
         }
+        else {
+            throw new common_1.BadRequestException('Invalid OTP delivery channel.');
+        }
         return { emailDispatched, smsDispatched };
+    }
+    getActiveEmployerOtpChannels() {
+        const cfg = this.appConfigService.getAppConfig();
+        const emailChannelEnabled = cfg.employerOtpEmailEnabled !== false;
+        const smsChannelEnabled = cfg.employerOtpSmsEnabled !== false;
+        const availableChannels = [];
+        if (emailChannelEnabled)
+            availableChannels.push('EMAIL');
+        if (smsChannelEnabled)
+            availableChannels.push('SMS');
+        if (availableChannels.length === 0) {
+            availableChannels.push('EMAIL');
+        }
+        return { emailChannelEnabled, smsChannelEnabled, availableChannels };
     }
     async login(email, rawPassword, meta) {
         const cleanEmail = (email || '').toLowerCase().trim();
@@ -261,25 +287,75 @@ let AuthService = AuthService_1 = class AuthService {
     }
     async employerLogin(email, rawPassword, meta) {
         const user = await this.authenticateUserCredentials(email, rawPassword, meta);
-        const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
         const challengeToken = crypto.randomUUID();
         const expiresAt = Date.now() + 5 * 60 * 1000;
+        const { emailChannelEnabled, smsChannelEnabled, availableChannels } = this.getActiveEmployerOtpChannels();
+        const hasEmail = Boolean(user.email && user.email.includes('@') && !user.email.endsWith('@phoneuser.com'));
+        const hasPhone = Boolean(user.phoneNumber && this.smsService.normalizeMobileNumber(user.phoneNumber).length >= 10);
         this.twoFactorStore.set(challengeToken, {
             userId: user.id,
             email: user.email,
             phoneNumber: user.phoneNumber,
-            otpCode,
+            otpCode: null,
+            selectedChannel: null,
             expiresAt,
             attempts: 0,
         });
-        const { emailDispatched, smsDispatched } = await this.dispatchTwoFactorOtps(user, otpCode);
-        this.logger.log(`[Employer 2FA Challenge] Password verified for ${user.email} (${user.id}). OTP dispatched (email=${emailDispatched}, sms=${smsDispatched}).`);
+        this.logger.log(`[Employer 2FA Challenge] Password verified for ${user.email} (${user.id}). Awaiting OTP medium choice (active=${availableChannels.join(',')}).`);
         return {
             requiresTwoFactor: true,
+            requiresChannelSelection: true,
+            otpSent: false,
             challengeToken,
-            message: 'Credentials verified! Enter the 6-digit 2FA OTP sent to your registered Email and Mobile Number.',
+            availableChannels,
+            emailChannelEnabled,
+            smsChannelEnabled,
+            hasEmail,
+            hasPhone,
+            message: 'Credentials verified! Choose where you would like to receive your 6-digit login OTP.',
             maskedEmail: this.maskEmail(user.email),
             maskedPhone: this.maskPhone(user.phoneNumber),
+            emailDispatched: false,
+            smsDispatched: false,
+            expiresInSeconds: 300,
+        };
+    }
+    async sendEmployerTwoFactorOtp(challengeToken, channel) {
+        if (!challengeToken) {
+            throw new common_1.BadRequestException('2FA challenge session is required.');
+        }
+        const normalizedChannel = String(channel || '').toUpperCase();
+        if (normalizedChannel !== 'EMAIL' && normalizedChannel !== 'SMS') {
+            throw new common_1.BadRequestException('Please select a valid OTP medium (Email or SMS).');
+        }
+        const challenge = this.twoFactorStore.get(challengeToken);
+        if (!challenge || Date.now() > challenge.expiresAt) {
+            if (challenge)
+                this.twoFactorStore.delete(challengeToken);
+            throw new common_1.UnauthorizedException('2FA session expired. Please re-enter your username and password.');
+        }
+        const { availableChannels } = this.getActiveEmployerOtpChannels();
+        if (!availableChannels.includes(normalizedChannel)) {
+            throw new common_1.BadRequestException(`${normalizedChannel} OTP is disabled by platform administrator.`);
+        }
+        const user = await this.userRepo.findOne({ where: { id: challenge.userId } });
+        if (!user) {
+            this.twoFactorStore.delete(challengeToken);
+            throw new common_1.NotFoundException('User account not found.');
+        }
+        const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+        const { emailDispatched, smsDispatched } = await this.dispatchTwoFactorOtpByChannel(user, otpCode, normalizedChannel);
+        challenge.otpCode = otpCode;
+        challenge.selectedChannel = normalizedChannel;
+        challenge.expiresAt = Date.now() + 5 * 60 * 1000;
+        challenge.attempts = 0;
+        const maskedDestination = normalizedChannel === 'EMAIL' ? this.maskEmail(user.email) : this.maskPhone(user.phoneNumber);
+        this.logger.log(`[Employer 2FA Send] Dispatched ${normalizedChannel} OTP for ${user.email} (${user.id}).`);
+        return {
+            success: true,
+            channel: normalizedChannel,
+            maskedDestination,
+            message: `6-digit verification OTP sent via ${normalizedChannel === 'EMAIL' ? 'Email' : 'SMS'} to ${maskedDestination || 'your registered contact'}.`,
             emailDispatched,
             smsDispatched,
             expiresInSeconds: 300,
@@ -292,6 +368,9 @@ let AuthService = AuthService_1 = class AuthService {
         const challenge = this.twoFactorStore.get(challengeToken);
         if (!challenge) {
             throw new common_1.UnauthorizedException('Invalid or expired 2FA session. Please log in again with your username and password.');
+        }
+        if (!challenge.otpCode) {
+            throw new common_1.BadRequestException('Please choose where to receive your OTP first.');
         }
         if (Date.now() > challenge.expiresAt) {
             this.twoFactorStore.delete(challengeToken);
@@ -338,7 +417,7 @@ let AuthService = AuthService_1 = class AuthService {
             user: dto,
         };
     }
-    async resendEmployerTwoFactorOtp(challengeToken) {
+    async resendEmployerTwoFactorOtp(challengeToken, requestedChannel) {
         if (!challengeToken) {
             throw new common_1.BadRequestException('2FA challenge session is required.');
         }
@@ -348,20 +427,29 @@ let AuthService = AuthService_1 = class AuthService {
                 this.twoFactorStore.delete(challengeToken);
             throw new common_1.UnauthorizedException('2FA session expired. Please re-enter your username and password.');
         }
+        const { availableChannels } = this.getActiveEmployerOtpChannels();
+        const targetChannel = ((requestedChannel || challenge.selectedChannel || availableChannels[0]) || '').toUpperCase();
+        if (!availableChannels.includes(targetChannel)) {
+            throw new common_1.BadRequestException(`${targetChannel} OTP is disabled by platform administrator.`);
+        }
         const user = await this.userRepo.findOne({ where: { id: challenge.userId } });
         if (!user) {
             this.twoFactorStore.delete(challengeToken);
             throw new common_1.NotFoundException('User account not found.');
         }
         const newOtp = Math.floor(100000 + Math.random() * 900000).toString();
+        const { emailDispatched, smsDispatched } = await this.dispatchTwoFactorOtpByChannel(user, newOtp, targetChannel);
         challenge.otpCode = newOtp;
+        challenge.selectedChannel = targetChannel;
         challenge.expiresAt = Date.now() + 5 * 60 * 1000;
         challenge.attempts = 0;
-        const { emailDispatched, smsDispatched } = await this.dispatchTwoFactorOtps(user, newOtp);
-        this.logger.log(`[Employer 2FA Resend] New OTP dispatched for ${user.email} (email=${emailDispatched}, sms=${smsDispatched}).`);
+        const maskedDestination = targetChannel === 'EMAIL' ? this.maskEmail(user.email) : this.maskPhone(user.phoneNumber);
+        this.logger.log(`[Employer 2FA Resend] New ${targetChannel} OTP dispatched for ${user.email}.`);
         return {
             success: true,
-            message: 'A new 6-digit verification OTP has been dispatched to your registered Email and Mobile Number.',
+            channel: targetChannel,
+            maskedDestination,
+            message: `A new 6-digit verification OTP has been sent via ${targetChannel === 'EMAIL' ? 'Email' : 'SMS'} to ${maskedDestination || 'your registered contact'}.`,
             emailDispatched,
             smsDispatched,
             expiresInSeconds: 300,
@@ -994,6 +1082,7 @@ exports.AuthService = AuthService = AuthService_1 = __decorate([
         typeorm_2.Repository,
         typeorm_2.Repository,
         mail_service_1.MailService,
-        sms_service_1.SmsService])
+        sms_service_1.SmsService,
+        app_config_service_1.AppConfigService])
 ], AuthService);
 //# sourceMappingURL=auth.service.js.map

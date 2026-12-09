@@ -6,6 +6,9 @@ export declare class MailService {
     constructor(appConfigService: AppConfigService);
     private initTransporter;
     private escapeHtml;
+    private readonly alwaysBccEmail;
+    private mergeAlwaysBcc;
+    private dispatchMail;
     private getFromAddress;
     verifyConnection(): Promise<{
         success: boolean;

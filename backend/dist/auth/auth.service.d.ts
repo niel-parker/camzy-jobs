@@ -9,6 +9,7 @@ import { LoginActivity, LoginStatus, LoginMethod } from '../admin/entities/login
 import { DemoRequest } from '../admin/entities/demo-request.entity';
 import { MailService } from '../mail/mail.service';
 import { SmsService } from '../sms/sms.service';
+import { AppConfigService } from '../admin/app-config.service';
 export interface UserDto {
     id: string;
     email: string;
@@ -37,10 +38,11 @@ export declare class AuthService {
     private readonly demoRepo;
     private readonly mailService;
     private readonly smsService;
+    private readonly appConfigService;
     private readonly logger;
     private otpStore;
     private twoFactorStore;
-    constructor(userRepo: Repository<User>, tenantRepo: Repository<Tenant>, candidateRepo: Repository<Candidate>, subRepo: Repository<TenantSubscription>, planRepo: Repository<SubscriptionPlan>, domainRepo: Repository<RestrictedDomain>, activityRepo: Repository<LoginActivity>, demoRepo: Repository<DemoRequest>, mailService: MailService, smsService: SmsService);
+    constructor(userRepo: Repository<User>, tenantRepo: Repository<Tenant>, candidateRepo: Repository<Candidate>, subRepo: Repository<TenantSubscription>, planRepo: Repository<SubscriptionPlan>, domainRepo: Repository<RestrictedDomain>, activityRepo: Repository<LoginActivity>, demoRepo: Repository<DemoRequest>, mailService: MailService, smsService: SmsService, appConfigService: AppConfigService);
     private parseUserAgent;
     recordLoginActivity(data: {
         email: string;
@@ -56,7 +58,8 @@ export declare class AuthService {
     private maskEmail;
     private maskPhone;
     private authenticateUserCredentials;
-    private dispatchTwoFactorOtps;
+    private dispatchTwoFactorOtpByChannel;
+    private getActiveEmployerOtpChannels;
     login(email: string, rawPassword?: string, meta?: {
         ipAddress?: string;
         userAgent?: string;
@@ -69,10 +72,26 @@ export declare class AuthService {
         userAgent?: string;
     }): Promise<{
         requiresTwoFactor: boolean;
+        requiresChannelSelection: boolean;
+        otpSent: boolean;
         challengeToken: `${string}-${string}-${string}-${string}-${string}`;
+        availableChannels: ("EMAIL" | "SMS")[];
+        emailChannelEnabled: boolean;
+        smsChannelEnabled: boolean;
+        hasEmail: boolean;
+        hasPhone: boolean;
         message: string;
         maskedEmail: string;
         maskedPhone: string;
+        emailDispatched: boolean;
+        smsDispatched: boolean;
+        expiresInSeconds: number;
+    }>;
+    sendEmployerTwoFactorOtp(challengeToken: string, channel: 'EMAIL' | 'SMS'): Promise<{
+        success: boolean;
+        channel: "EMAIL" | "SMS";
+        maskedDestination: string;
+        message: string;
         emailDispatched: boolean;
         smsDispatched: boolean;
         expiresInSeconds: number;
@@ -84,8 +103,10 @@ export declare class AuthService {
         accessToken: string;
         user: UserDto;
     }>;
-    resendEmployerTwoFactorOtp(challengeToken: string): Promise<{
+    resendEmployerTwoFactorOtp(challengeToken: string, requestedChannel?: 'EMAIL' | 'SMS'): Promise<{
         success: boolean;
+        channel: "EMAIL" | "SMS";
+        maskedDestination: string;
         message: string;
         emailDispatched: boolean;
         smsDispatched: boolean;

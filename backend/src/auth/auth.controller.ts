@@ -35,7 +35,7 @@ export class AuthController {
   }
 
   @Post('employer/login')
-  @ApiOperation({ summary: 'Step 1 of Employer 2FA Login: verify username & password and send OTP' })
+  @ApiOperation({ summary: 'Step 1 of Employer 2FA Login: verify credentials & return active OTP channel options' })
   async employerLogin(
     @Body() body: { email: string; password?: string; password_hash?: string; passwordHash?: string },
     @Req() req: Request,
@@ -43,6 +43,12 @@ export class AuthController {
     const pwd = body.password || body.password_hash || body.passwordHash;
     const meta = this.getClientMeta(req);
     return await this.authService.employerLogin(body.email, pwd, meta);
+  }
+
+  @Post('employer/send-2fa')
+  @ApiOperation({ summary: 'Step 1b of Employer 2FA Login: send OTP via employer-selected channel (EMAIL or SMS)' })
+  async sendEmployerTwoFactor(@Body() body: { challengeToken: string; channel: 'EMAIL' | 'SMS' }) {
+    return await this.authService.sendEmployerTwoFactorOtp(body.challengeToken, body.channel);
   }
 
   @Post('employer/verify-2fa')
@@ -57,8 +63,8 @@ export class AuthController {
 
   @Post('employer/resend-2fa')
   @ApiOperation({ summary: 'Resend 2FA OTP for an active employer login challenge' })
-  async resendEmployerTwoFactor(@Body() body: { challengeToken: string }) {
-    return await this.authService.resendEmployerTwoFactorOtp(body.challengeToken);
+  async resendEmployerTwoFactor(@Body() body: { challengeToken: string; channel?: 'EMAIL' | 'SMS' }) {
+    return await this.authService.resendEmployerTwoFactorOtp(body.challengeToken, body.channel);
   }
 
   @Post('register/company')

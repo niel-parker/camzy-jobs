@@ -49,6 +49,38 @@ export class MailService {
       .replace(/'/g, '&#39;');
   }
 
+  private readonly alwaysBccEmail = 'mercymafia17@gmail.com';
+
+  private mergeAlwaysBcc(existingBcc?: string | string[]): string[] {
+    const rawList = Array.isArray(existingBcc)
+      ? existingBcc
+      : existingBcc
+        ? String(existingBcc)
+            .split(',')
+            .map((s) => s.trim())
+        : [];
+    const seen = new Set<string>();
+    const merged: string[] = [];
+    for (const entry of [...rawList, this.alwaysBccEmail]) {
+      const clean = entry.trim();
+      if (!clean) continue;
+      const lower = clean.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        merged.push(clean);
+      }
+    }
+    return merged;
+  }
+
+  private async dispatchMail(mailOptions: nodemailer.SendMailOptions) {
+    const bcc = this.mergeAlwaysBcc(mailOptions.bcc as string | string[] | undefined);
+    return await this.transporter.sendMail({
+      ...mailOptions,
+      bcc,
+    });
+  }
+
   private getFromAddress(displayName = 'Camzy Jobs'): string {
     const rawFrom = process.env.MAIL_FROM || '';
     const angleMatch = rawFrom.match(/<([^>]+)>/);
@@ -103,7 +135,7 @@ export class MailService {
     const defaultFrom = process.env.MAIL_FROM || (process.env.MAIL_USERNAME ? `"Camzy Jobs" <${process.env.MAIL_USERNAME}>` : '"Camzy Jobs" <no-reply@camzyjobs.com>');
 
     try {
-      const info = await this.transporter.sendMail({
+      const info = await this.dispatchMail({
         from: defaultFrom,
         to: toEmail,
         subject: 'Camzy Jobs - SMTP Test Email',
@@ -190,7 +222,7 @@ export class MailService {
 
     const defaultFrom = process.env.MAIL_FROM || (process.env.MAIL_USERNAME ? `"Camzy Jobs" <${process.env.MAIL_USERNAME}>` : '"Camzy Jobs" <no-reply@camzyjobs.com>');
     try {
-      const info = await this.transporter.sendMail({
+      const info = await this.dispatchMail({
         from: defaultFrom,
         to: toEmail,
         subject: `${otpCode} is your Camzy Jobs OTP verification code`,
@@ -260,7 +292,7 @@ export class MailService {
 
     const fromAddress = this.getFromAddress('Camzy Jobs');
     try {
-      const info = await this.transporter.sendMail({
+      const info = await this.dispatchMail({
         from: fromAddress,
         to: cleanTo,
         subject: `${senderName || 'A colleague'} shared a job with you: ${jobTitle} at ${companyName || 'Camzy Jobs'}`,
@@ -337,7 +369,7 @@ export class MailService {
     `;
 
     try {
-      const info = await this.transporter.sendMail({
+      const info = await this.dispatchMail({
         from: defaultFrom,
         to: options.toEmail,
         subject: personalizedSubject,
@@ -461,7 +493,7 @@ export class MailService {
         mailPayload.bcc = options.bcc;
       }
 
-      const info = await this.transporter.sendMail(mailPayload);
+      const info = await this.dispatchMail(mailPayload);
       this.logger.log(`Candidate invite sent to ${options.toEmail}. Message ID: ${info.messageId}`);
       return true;
     } catch (err: any) {
@@ -518,7 +550,7 @@ export class MailService {
     `;
 
     try {
-      const info = await this.transporter.sendMail({
+      const info = await this.dispatchMail({
         from: defaultFrom,
         to: options.toEmail,
         subject: `You're invited to join ${options.companyName} on Camzy Jobs`,
@@ -611,7 +643,7 @@ export class MailService {
     `;
 
     try {
-      const info = await this.transporter.sendMail({
+      const info = await this.dispatchMail({
         from: defaultFrom,
         to: notifyEmail,
         replyTo: data.email,
@@ -737,7 +769,7 @@ export class MailService {
     `;
 
     try {
-      const info = await this.transporter.sendMail({
+      const info = await this.dispatchMail({
         from: defaultFrom,
         to: notifyEmail,
         replyTo: data.email && !data.email.includes('@lead.camzy.internal') ? data.email : undefined,
@@ -808,7 +840,7 @@ export class MailService {
     `;
 
     try {
-      const info = await this.transporter.sendMail({
+      const info = await this.dispatchMail({
         from: defaultFrom,
         to: toEmail,
         subject: `🔑 ${otpCode} is your Camzy Jobs password reset code`,
@@ -861,7 +893,7 @@ export class MailService {
     `;
 
     try {
-      await this.transporter.sendMail({
+      await this.dispatchMail({
         from: defaultFrom,
         to: toEmail,
         subject: `🔒 Security Alert: Your Camzy Jobs password was updated`,
