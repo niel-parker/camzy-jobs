@@ -9,7 +9,7 @@ import {
   ShieldCheck, Sparkles, User, ExternalLink, Loader2, Award, ChevronRight, Check, Eye,
   Phone, Mail, MessageSquare, Bookmark, BookmarkCheck, Calendar, Building2,
   GraduationCap, X, ChevronDown, ChevronUp, RotateCcw, SlidersHorizontal, Layers,
-  Send, Printer, Copy, CheckSquare, Square, EyeOff, Tag, HelpCircle, ArrowUpRight, Globe,
+  Send, Copy, CheckSquare, Square, EyeOff, Tag, HelpCircle, ArrowUpRight, Globe,
   CheckCircle2, RefreshCw, Edit3, AtSign, Users
 } from 'lucide-react';
 import { ProfileResumeModal } from '../../../../components/ProfileResumeModal';
@@ -1697,15 +1697,6 @@ Hiring Team | ${comp}`,
                 </div>
 
                 <div className="flex items-center space-x-2">
-                  <button
-                    type="button"
-                    onClick={() => setResumePreviewCand(selectedCand)}
-                    className="px-3 py-1.5 rounded-xl border theme-border font-bold text-xs theme-text hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 transition-all cursor-pointer"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    <span>Print Format</span>
-                  </button>
-
                   <button
                     type="button"
                     onClick={() => handleOpenInviteModal([selectedCand])}

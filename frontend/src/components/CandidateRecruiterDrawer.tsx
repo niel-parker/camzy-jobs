@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import { downloadResumeDirect } from '../utils/media';
 import {
   X,
-  Printer,
   Download,
   User,
   Mail,
@@ -159,7 +158,7 @@ export const CandidateRecruiterDrawer: React.FC<CandidateRecruiterDrawerProps> =
                 type="button"
                 onClick={onOpenResumePreview}
                 className="px-3 py-1.5 rounded-xl border theme-border font-bold text-xs theme-text hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 transition-all cursor-pointer"
-                title="Open formatted Camzy Resume PDF/Print preview"
+                title="Preview formatted Camzy Resume"
               >
                 <FileText className="w-3.5 h-3.5 text-indigo-500" />
                 <span>Resume (By Camzy)</span>

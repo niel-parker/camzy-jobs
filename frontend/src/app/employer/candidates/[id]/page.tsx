@@ -17,7 +17,6 @@ import {
   GraduationCap,
   Award,
   Download,
-  Printer,
   Send,
   Globe,
   MessageSquare,
@@ -402,15 +401,6 @@ function EmployerCandidateProfileContent() {
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download Resume (-1)</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowResumeModal(true)}
-                    className="px-3.5 py-2 rounded-xl border theme-border theme-text hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    <span>Print View</span>
                   </button>
                 </div>
               </div>

@@ -1,10 +1,9 @@
 'use client';
 
-import React, { useRef } from 'react';
-import { useTheme } from '../context/ThemeContext';
+import React from 'react';
 import { downloadResumeDirect } from '../utils/media';
 import { 
-  Download, Printer, X, Mail, Phone, MapPin, Globe, 
+  Download, FileText, X, Mail, Phone, MapPin, Globe, 
   Linkedin, Github, Briefcase, GraduationCap, Award, FolderGit2, Languages, Sparkles, User 
 } from 'lucide-react';
 
@@ -51,9 +50,6 @@ interface ProfileResumeModalProps {
 }
 
 export const ProfileResumeModal: React.FC<ProfileResumeModalProps> = ({ isOpen, onClose, candidate }) => {
-  const { user, sdk } = useTheme();
-  const resumeRef = useRef<HTMLDivElement>(null);
-
   if (!isOpen || !candidate) return null;
 
   const resolveResumeUrl = (rawUrl?: string) => {
@@ -134,187 +130,6 @@ export const ProfileResumeModal: React.FC<ProfileResumeModalProps> = ({ isOpen, 
   const rawResumeUrl = candidate.resumeUrl || (candidate.resumes && candidate.resumes[0] ? (candidate.resumes[0].resumeUrl || candidate.resumes[0].url) : '');
   const downloadOriginalUrl = rawResumeUrl ? resolveResumeUrl(rawResumeUrl) : null;
 
-  const handlePrint = () => {
-    // Record download against employer monthly quota
-    if (user?.role && user.role !== 'CANDIDATE') {
-      sdk.trackResumeDownload(candidate.id, user.tenantId).catch(() => {});
-    }
-
-    const printContent = document.getElementById('profile-resume-printable');
-    if (!printContent) {
-      window.print();
-      return;
-    }
-
-    // Filter stylesheets from current page, excluding any that contain visibility: hidden
-    const safeStyles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
-      .map((el) => el.outerHTML)
-      .filter((html) => !html.includes('visibility: hidden') && !html.includes('visibility:hidden'))
-      .join('\n');
-
-    const printWin = window.open('', '_blank', 'width=950,height=1100');
-    if (!printWin) {
-      window.print();
-      return;
-    }
-
-    const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>${fullName} - Executive Resume</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  ${safeStyles}
-  <script src="https://cdn.tailwindcss.com"></script>
-  <style>
-    * {
-      box-sizing: border-box;
-      visibility: visible !important;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
-    html, body {
-      background: #f8fafc;
-      color: #0f172a;
-      margin: 0;
-      padding: 0;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      visibility: visible !important;
-    }
-    .print-actions-bar {
-      position: sticky;
-      top: 0;
-      z-index: 50;
-      background: #1e1b4b;
-      color: white;
-      padding: 14px 24px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-    }
-    .resume-page-container {
-      max-width: 820px;
-      margin: 24px auto;
-      background: #ffffff;
-      padding: 36px 44px;
-      border-radius: 12px;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.08);
-      visibility: visible !important;
-    }
-    .resume-page-container * {
-      visibility: visible !important;
-    }
-    /* Essential fallback layout styles */
-    .flex { display: flex; }
-    .flex-col { flex-direction: column; }
-    .flex-wrap { flex-wrap: wrap; }
-    .items-center { align-items: center; }
-    .justify-between { justify-content: space-between; }
-    .space-y-6 > * + * { margin-top: 1.5rem; }
-    .space-y-4 > * + * { margin-top: 1rem; }
-    .space-y-2 > * + * { margin-top: 0.5rem; }
-    .gap-1 { gap: 0.25rem; }
-    .gap-2 { gap: 0.5rem; }
-    .gap-3 { gap: 0.75rem; }
-    .gap-4 { gap: 1rem; }
-    .gap-6 { gap: 1.5rem; }
-    .grid { display: grid; }
-    .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .font-black { font-weight: 900; }
-    .font-bold { font-weight: 700; }
-    .font-semibold { font-weight: 600; }
-    .text-xs { font-size: 0.75rem; line-height: 1rem; }
-    .text-sm { font-size: 0.875rem; line-height: 1.25rem; }
-    .text-lg { font-size: 1.125rem; line-height: 1.75rem; }
-    .text-xl { font-size: 1.25rem; line-height: 1.75rem; }
-    .text-3xl { font-size: 1.875rem; line-height: 2.25rem; }
-    .rounded-xl { border-radius: 0.75rem; }
-    .rounded-lg { border-radius: 0.5rem; }
-    .rounded-full { border-radius: 9999px; }
-    .border { border: 1px solid #e2e8f0; }
-    .border-b-2 { border-bottom: 2px solid #4f46e5; }
-    .bg-white { background-color: #ffffff; }
-    .bg-slate-50 { background-color: #f8fafc; }
-    .text-indigo-600 { color: #4f46e5; }
-    .text-indigo-700 { color: #4338ca; }
-    .text-slate-900 { color: #0f172a; }
-    .text-slate-700 { color: #334155; }
-    .text-slate-600 { color: #475569; }
-
-    @media print {
-      @page {
-        size: A4 portrait;
-        margin: 10mm;
-      }
-      .print-actions-bar, .no-print {
-        display: none !important;
-      }
-      html, body {
-        background: #ffffff !important;
-        padding: 0 !important;
-        margin: 0 !important;
-        visibility: visible !important;
-      }
-      * {
-        visibility: visible !important;
-      }
-      .resume-page-container {
-        max-width: 100% !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        box-shadow: none !important;
-        border: none !important;
-        border-radius: 0 !important;
-        visibility: visible !important;
-      }
-      .resume-page-container * {
-        visibility: visible !important;
-      }
-    }
-  </style>
-</head>
-<body>
-  <div class="print-actions-bar">
-    <div style="display:flex; align-items:center; gap:12px;">
-      <img src="/logo.png" alt="Camzy Jobs" style="height:32px; width:auto; object-fit:contain;" />
-      <div>
-        <div style="font-weight:800; font-size:15px; letter-spacing: -0.01em;">${fullName} • Executive Resume</div>
-        <div style="font-size:11px; opacity:0.85;">Camzy Jobs Talent Profile • Ready to Save as PDF</div>
-      </div>
-    </div>
-    <div style="display:flex; gap:10px;">
-      <button onclick="window.print()" style="background:#4f46e5; color:white; border:none; padding:9px 20px; border-radius:8px; font-weight:800; font-size:13px; cursor:pointer; display:flex; align-items:center; gap:6px; box-shadow: 0 2px 8px rgba(79,70,229,0.4);">
-        🖨️ Save as PDF / Print
-      </button>
-      <button onclick="window.close()" style="background:rgba(255,255,255,0.15); color:white; border:none; padding:9px 16px; border-radius:8px; font-size:12px; cursor:pointer; font-weight:600;">
-        Close
-      </button>
-    </div>
-  </div>
-  <div class="resume-page-container">
-    ${printContent.innerHTML}
-  </div>
-  <script>
-    setTimeout(function() {
-      try {
-        window.focus();
-        window.print();
-      } catch(e) {}
-    }, 400);
-  </script>
-</body>
-</html>`;
-
-    printWin.document.open();
-    printWin.document.write(html);
-    printWin.document.close();
-  };
-
   const getAvatarUrl = (url?: string) => {
     if (!url) return null;
     if (url.startsWith('http')) return url;
@@ -323,80 +138,24 @@ export const ProfileResumeModal: React.FC<ProfileResumeModalProps> = ({ isOpen, 
 
   return (
     <>
-      {/* Global Print Stylesheet for Pure Clean Resume Printing */}
-      <style jsx global>{`
-        @media print {
-          aside, header, nav, footer, .no-print {
-            display: none !important;
-          }
-          html, body, #__next, .h-screen, .overflow-hidden {
-            height: auto !important;
-            min-height: 100% !important;
-            overflow: visible !important;
-            background: #ffffff !important;
-          }
-          .resume-modal-backdrop {
-            position: static !important;
-            display: block !important;
-            background: #ffffff !important;
-            padding: 0 !important;
-            margin: 0 !important;
-            overflow: visible !important;
-            z-index: 1 !important;
-          }
-          .resume-modal-container {
-            max-width: 100% !important;
-            width: 100% !important;
-            box-shadow: none !important;
-            border: none !important;
-            overflow: visible !important;
-            max-height: none !important;
-            height: auto !important;
-            background: #ffffff !important;
-          }
-          .resume-scroll-viewport {
-            overflow: visible !important;
-            max-height: none !important;
-            height: auto !important;
-            padding: 0 !important;
-            background: #ffffff !important;
-          }
-          #profile-resume-printable {
-            box-shadow: none !important;
-            border: none !important;
-            margin: 0 !important;
-            padding: 24px !important;
-            width: 100% !important;
-            background: #ffffff !important;
-            color: #0f172a !important;
-          }
-          #profile-resume-printable * {
-            visibility: visible !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-        }
-      `}</style>
-
-      {/* MODAL BACKDROP (no-print removed so printable content is never hidden) */}
       <div className="resume-modal-backdrop fixed inset-0 z-50 overflow-y-auto bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 md:p-6 animate-in fade-in duration-200">
         <div className="resume-modal-container relative w-full max-w-4xl my-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[92vh] overflow-hidden">
           
-          {/* TOP ACTION BAR (No Print) */}
-          <div className="flex-shrink-0 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
+          {/* TOP ACTION BAR */}
+          <div className="flex-shrink-0 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <span className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-bold flex-shrink-0">
-                <Printer className="w-5 h-5" />
+                <FileText className="w-5 h-5" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-black text-slate-900 dark:text-white truncate">Recruiter View & Executive Resume</h3>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white truncate">Recruiter View & Executive Profile</h3>
                   <span className="px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[10px] font-black border border-indigo-500/20 flex-shrink-0">
                     Recruiter View
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  Preview how recruiters view your profile, then download or print your PDF resume
+                  Preview how recruiters view this candidate&apos;s formatted profile
                 </p>
               </div>
             </div>
@@ -410,18 +169,9 @@ export const ProfileResumeModal: React.FC<ProfileResumeModalProps> = ({ isOpen, 
                   title="Download original uploaded resume document"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Original File</span>
+                  <span>Download Resume</span>
                 </button>
               )}
-
-              <button
-                type="button"
-                onClick={handlePrint}
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs flex items-center gap-1.5 shadow-md transition-all cursor-pointer hover:scale-105 active:scale-95"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Print / Save PDF</span>
-              </button>
 
               <button
                 type="button"
@@ -436,10 +186,8 @@ export const ProfileResumeModal: React.FC<ProfileResumeModalProps> = ({ isOpen, 
 
           {/* SCROLLABLE RESUME VIEWPORT */}
           <div className="resume-scroll-viewport flex-1 overflow-y-auto p-4 sm:p-8 bg-slate-100 dark:bg-slate-950/60">
-            {/* THE PRINTABLE RESUME SHEET */}
             <div 
-              id="profile-resume-printable" 
-              ref={resumeRef}
+              id="profile-resume-preview" 
               className="max-w-3xl mx-auto bg-white text-slate-900 shadow-xl rounded-xl border border-slate-200 p-8 sm:p-12 space-y-6 text-sm"
               style={{ minHeight: '1000px', fontFamily: "'Inter', -apple-system, sans-serif" }}
             >
