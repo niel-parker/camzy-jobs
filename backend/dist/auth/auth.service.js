@@ -31,6 +31,7 @@ const demo_request_entity_1 = require("../admin/entities/demo-request.entity");
 const mail_service_1 = require("../mail/mail.service");
 const sms_service_1 = require("../sms/sms.service");
 const app_config_service_1 = require("../admin/app-config.service");
+const domain_check_helper_1 = require("./domain-check.helper");
 let AuthService = AuthService_1 = class AuthService {
     constructor(userRepo, tenantRepo, candidateRepo, subRepo, planRepo, domainRepo, activityRepo, demoRepo, mailService, smsService, appConfigService) {
         this.userRepo = userRepo;
@@ -458,8 +459,7 @@ let AuthService = AuthService_1 = class AuthService {
     async checkDomainRestriction(emailOrDomain) {
         if (!emailOrDomain)
             return { restricted: false, domain: '' };
-        const trimmed = emailOrDomain.toLowerCase().trim();
-        const domain = trimmed.includes('@') ? trimmed.split('@').pop()?.trim() || '' : trimmed.replace(/^@+/, '');
+        const domain = (0, domain_check_helper_1.extractEmailDomain)(emailOrDomain);
         if (!domain)
             return { restricted: false, domain: '' };
         const matched = await this.domainRepo.findOne({
@@ -481,7 +481,17 @@ let AuthService = AuthService_1 = class AuthService {
                 message: `Registration with email domain "@${domain}" is restricted for employers. Please use your corporate or company work email (e.g. name@yourcompany.com).`,
             };
         }
-        return { restricted: false, domain };
+        const existingCompany = await (0, domain_check_helper_1.findRegisteredCompanyByDomain)(this.userRepo, this.tenantRepo, domain);
+        if (existingCompany) {
+            return {
+                restricted: true,
+                alreadyRegistered: true,
+                companyName: existingCompany.companyName,
+                domain,
+                message: `A company (${existingCompany.companyName}) is already registered from the "@${domain}" domain. Only one company can register per domain. Please ask your company admin to invite you as a team member.`,
+            };
+        }
+        return { restricted: false, alreadyRegistered: false, domain };
     }
     async registerCompany(body) {
         if (!body.adminEmail) {
@@ -491,6 +501,15 @@ let AuthService = AuthService_1 = class AuthService {
         const domainCheck = await this.checkDomainRestriction(cleanEmail);
         if (domainCheck.restricted) {
             throw new common_1.BadRequestException(domainCheck.message);
+        }
+        if (body.website) {
+            const websiteHost = (0, domain_check_helper_1.extractWebsiteHostname)(body.website);
+            if (websiteHost) {
+                const websiteCompany = await (0, domain_check_helper_1.findRegisteredCompanyByDomain)(this.userRepo, this.tenantRepo, websiteHost);
+                if (websiteCompany) {
+                    throw new common_1.BadRequestException(`A company (${websiteCompany.companyName}) is already registered for domain "${websiteHost}". Only one company can register per domain.`);
+                }
+            }
         }
         const existingUser = await this.userRepo.findOne({
             where: { email: cleanEmail },

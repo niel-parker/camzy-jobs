@@ -19,6 +19,7 @@ const typeorm_1 = require("@nestjs/typeorm");
 const typeorm_2 = require("typeorm");
 const bcrypt = require("bcryptjs");
 const app_config_service_1 = require("./app-config.service");
+const domain_check_helper_1 = require("../auth/domain-check.helper");
 const job_posting_entity_1 = require("../jobs/entities/job-posting.entity");
 const jobs_service_1 = require("../jobs/jobs.service");
 const tenant_entity_1 = require("../tenants/entities/tenant.entity");
@@ -544,6 +545,14 @@ let AdminController = class AdminController {
         if (!resolvedTenantId &&
             ['COMPANY_ADMIN', 'RECRUITER', 'CONSULTANCY_ADMIN', 'AGENCY_AGENT'].includes(assignedRole) &&
             body.newCompany?.name?.trim()) {
+            const emailDomain = (0, domain_check_helper_1.extractEmailDomain)(cleanEmail);
+            const domainToCheck = emailDomain || (0, domain_check_helper_1.extractWebsiteHostname)(body.newCompany.website);
+            if (domainToCheck) {
+                const dupCompany = await (0, domain_check_helper_1.findRegisteredCompanyByDomain)(this.userRepo, this.tenantRepo, domainToCheck);
+                if (dupCompany) {
+                    throw new common_1.BadRequestException(`A company (${dupCompany.companyName}) is already registered from the "@${domainToCheck}" domain. Only one company can register per domain.`);
+                }
+            }
             const compName = body.newCompany.name.trim();
             const slugBase = compName.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-');
             const newTenant = this.tenantRepo.create({
@@ -1203,6 +1212,10 @@ let AdminController = class AdminController {
                 const restricted = await this.domainRepo.findOne({ where: { domain, isActive: true } });
                 if (restricted) {
                     throw new common_1.BadRequestException(`Email domain "@${domain}" is restricted for employer registration. Please use a corporate/business email address.`);
+                }
+                const existingByDomain = await (0, domain_check_helper_1.findRegisteredCompanyByDomain)(this.userRepo, this.tenantRepo, domain);
+                if (existingByDomain) {
+                    throw new common_1.BadRequestException(`A company (${existingByDomain.companyName}) is already registered from the "@${domain}" domain. Only one company can register per domain.`);
                 }
             }
         }

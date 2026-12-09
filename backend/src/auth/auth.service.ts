@@ -15,6 +15,11 @@ import { DemoRequest, DemoRequestStatus } from '../admin/entities/demo-request.e
 import { MailService } from '../mail/mail.service';
 import { SmsService } from '../sms/sms.service';
 import { AppConfigService } from '../admin/app-config.service';
+import {
+  extractEmailDomain,
+  extractWebsiteHostname,
+  findRegisteredCompanyByDomain,
+} from './domain-check.helper';
 
 export interface UserDto {
   id: string;
@@ -550,14 +555,15 @@ export class AuthService {
     };
   }
 
-  async checkDomainRestriction(emailOrDomain: string): Promise<{ restricted: boolean; domain: string; message?: string }> {
+  async checkDomainRestriction(
+    emailOrDomain: string,
+  ): Promise<{ restricted: boolean; alreadyRegistered?: boolean; companyName?: string; domain: string; message?: string }> {
     if (!emailOrDomain) return { restricted: false, domain: '' };
-    const trimmed = emailOrDomain.toLowerCase().trim();
-    const domain = trimmed.includes('@') ? trimmed.split('@').pop()?.trim() || '' : trimmed.replace(/^@+/, '');
+    const domain = extractEmailDomain(emailOrDomain);
 
     if (!domain) return { restricted: false, domain: '' };
 
-    // Check exact active domain match
+    // 1. Check restricted free/personal domains configured by Super Admin
     const matched = await this.domainRepo.findOne({
       where: { domain, isActive: true },
     });
@@ -570,7 +576,7 @@ export class AuthService {
       };
     }
 
-    // Check subdomain (e.g. mail.gmail.com)
+    // Check subdomain of restricted domain (e.g. mail.gmail.com)
     const allActive = await this.domainRepo.find({ where: { isActive: true } });
     const parentMatch = allActive.find((d) => domain.endsWith(`.${d.domain}`));
     if (parentMatch) {
@@ -581,7 +587,23 @@ export class AuthService {
       };
     }
 
-    return { restricted: false, domain };
+    // 2. Enforce "From one domain only one company can register"
+    const existingCompany = await findRegisteredCompanyByDomain(
+      this.userRepo,
+      this.tenantRepo,
+      domain,
+    );
+    if (existingCompany) {
+      return {
+        restricted: true,
+        alreadyRegistered: true,
+        companyName: existingCompany.companyName,
+        domain,
+        message: `A company (${existingCompany.companyName}) is already registered from the "@${domain}" domain. Only one company can register per domain. Please ask your company admin to invite you as a team member.`,
+      };
+    }
+
+    return { restricted: false, alreadyRegistered: false, domain };
   }
 
   async registerCompany(body: {
@@ -613,6 +635,22 @@ export class AuthService {
     const domainCheck = await this.checkDomainRestriction(cleanEmail);
     if (domainCheck.restricted) {
       throw new BadRequestException(domainCheck.message);
+    }
+
+    if (body.website) {
+      const websiteHost = extractWebsiteHostname(body.website);
+      if (websiteHost) {
+        const websiteCompany = await findRegisteredCompanyByDomain(
+          this.userRepo,
+          this.tenantRepo,
+          websiteHost,
+        );
+        if (websiteCompany) {
+          throw new BadRequestException(
+            `A company (${websiteCompany.companyName}) is already registered for domain "${websiteHost}". Only one company can register per domain.`,
+          );
+        }
+      }
     }
 
     const existingUser = await this.userRepo.findOne({

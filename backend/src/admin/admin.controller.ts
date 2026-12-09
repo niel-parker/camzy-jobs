@@ -4,6 +4,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
 import { AppConfigDto, AppConfigService } from './app-config.service';
+import {
+  extractEmailDomain,
+  extractWebsiteHostname,
+  findRegisteredCompanyByDomain,
+} from '../auth/domain-check.helper';
 import { JobPosting, JobStatus } from '../jobs/entities/job-posting.entity';
 import { normalizeEmploymentType, normalizeExperienceLevel } from '../jobs/jobs.service';
 import { Tenant, TenantType, TenantStatus } from '../tenants/entities/tenant.entity';
@@ -666,6 +671,21 @@ export class AdminController {
       ['COMPANY_ADMIN', 'RECRUITER', 'CONSULTANCY_ADMIN', 'AGENCY_AGENT'].includes(assignedRole) &&
       body.newCompany?.name?.trim()
     ) {
+      const emailDomain = extractEmailDomain(cleanEmail);
+      const domainToCheck = emailDomain || extractWebsiteHostname(body.newCompany.website);
+      if (domainToCheck) {
+        const dupCompany = await findRegisteredCompanyByDomain(
+          this.userRepo,
+          this.tenantRepo,
+          domainToCheck,
+        );
+        if (dupCompany) {
+          throw new BadRequestException(
+            `A company (${dupCompany.companyName}) is already registered from the "@${domainToCheck}" domain. Only one company can register per domain.`,
+          );
+        }
+      }
+
       const compName = body.newCompany.name.trim();
       const slugBase = compName.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-');
       const newTenant = this.tenantRepo.create({
@@ -1378,6 +1398,17 @@ export class AdminController {
         if (restricted) {
           throw new BadRequestException(
             `Email domain "@${domain}" is restricted for employer registration. Please use a corporate/business email address.`,
+          );
+        }
+
+        const existingByDomain = await findRegisteredCompanyByDomain(
+          this.userRepo,
+          this.tenantRepo,
+          domain,
+        );
+        if (existingByDomain) {
+          throw new BadRequestException(
+            `A company (${existingByDomain.companyName}) is already registered from the "@${domain}" domain. Only one company can register per domain.`,
           );
         }
       }

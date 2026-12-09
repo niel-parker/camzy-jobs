@@ -1133,8 +1133,10 @@ export class JobPortalSdk {
     });
   }
 
-  async checkEmailDomain(emailOrDomain: string): Promise<{ domain: string; restricted: boolean; message?: string }> {
-    return this.request<{ domain: string; restricted: boolean; message?: string }>(
+  async checkEmailDomain(
+    emailOrDomain: string,
+  ): Promise<{ domain: string; restricted: boolean; alreadyRegistered?: boolean; companyName?: string; message?: string }> {
+    return this.request<{ domain: string; restricted: boolean; alreadyRegistered?: boolean; companyName?: string; message?: string }>(
       `/auth/check-domain?email=${encodeURIComponent(emailOrDomain)}`,
     );
   }

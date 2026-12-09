@@ -411,6 +411,8 @@ export declare class JobPortalSdk {
     checkEmailDomain(emailOrDomain: string): Promise<{
         domain: string;
         restricted: boolean;
+        alreadyRegistered?: boolean;
+        companyName?: string;
         message?: string;
     }>;
     requestDemo(data: {

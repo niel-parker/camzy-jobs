@@ -364,13 +364,19 @@ function EmployerLoginContent() {
       return;
     }
 
-    // Verify corporate domain restriction
-    const domainCheck = await sdk.checkEmailDomain(workEmail);
-    if (domainCheck?.restricted) {
-      const msg =
-        domainCheck.message ||
-        `Registration with email domain "@${domainCheck.domain}" is prohibited. Please use an official company work email.`;
-      setEmailDomainWarning(msg);
+    // Verify corporate domain restriction & one-company-per-domain uniqueness
+    try {
+      const domainCheck = await sdk.checkEmailDomain(workEmail);
+      if (domainCheck?.restricted) {
+        const msg =
+          domainCheck.message ||
+          `Registration with email domain "@${domainCheck.domain}" is prohibited. Please use an official company work email.`;
+        setEmailDomainWarning(msg);
+        setSignupError(msg);
+        return;
+      }
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to verify company email domain.';
       setSignupError(msg);
       return;
     }

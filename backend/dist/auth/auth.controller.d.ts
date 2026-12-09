@@ -6,6 +6,8 @@ export declare class AuthController {
     private getClientMeta;
     checkDomain(email?: string, domain?: string): Promise<{
         restricted: boolean;
+        alreadyRegistered?: boolean;
+        companyName?: string;
         domain: string;
         message?: string;
     }>;

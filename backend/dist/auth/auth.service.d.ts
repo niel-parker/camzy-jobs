@@ -114,6 +114,8 @@ export declare class AuthService {
     }>;
     checkDomainRestriction(emailOrDomain: string): Promise<{
         restricted: boolean;
+        alreadyRegistered?: boolean;
+        companyName?: string;
         domain: string;
         message?: string;
     }>;
