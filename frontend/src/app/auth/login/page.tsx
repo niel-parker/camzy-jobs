@@ -300,10 +300,10 @@ export default function LoginPage() {
               </form>
             ) : (
               <form onSubmit={handleVerifyOtp} className="space-y-4">
-                <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-indigo-700 dark:text-indigo-300">
+                {/* <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-indigo-700 dark:text-indigo-300">
                   OTP sent to <strong>{identifier}</strong>.{' '}
                   {identifier.includes('@') ? 'Check your email inbox!' : 'Check your mobile SMS messages!'}
-                </div>
+                </div> */}
 
                 <div>
                   <label className="block text-xs font-semibold theme-text uppercase tracking-wider mb-1.5">
