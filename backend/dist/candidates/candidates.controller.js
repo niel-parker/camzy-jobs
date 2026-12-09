@@ -20,11 +20,13 @@ const multer_1 = require("multer");
 const path = require("path");
 const candidates_service_1 = require("./candidates.service");
 const storage_service_1 = require("../storage/storage.service");
+const resume_compression_service_1 = require("../storage/resume-compression.service");
 const auth_service_1 = require("../auth/auth.service");
 let CandidatesController = class CandidatesController {
-    constructor(candidatesService, storageService, authService) {
+    constructor(candidatesService, storageService, compressionService, authService) {
         this.candidatesService = candidatesService;
         this.storageService = storageService;
+        this.compressionService = compressionService;
         this.authService = authService;
     }
     async uploadResume(file, req) {
@@ -34,11 +36,16 @@ let CandidatesController = class CandidatesController {
         if (!file) {
             throw new common_1.BadRequestException('No file uploaded or invalid file format.');
         }
+        const compressed = await this.compressionService.compressResume({
+            buffer: file.buffer,
+            originalName: file.originalname,
+            mimeType: file.mimetype,
+        });
         const stored = await this.storageService.uploadFile({
             folder: 'resumes',
             originalName: file.originalname,
             defaultExt: '.pdf',
-            buffer: file.buffer,
+            buffer: compressed.buffer,
             mimeType: file.mimetype,
         });
         const host = req.get('host') || 'localhost:4000';
@@ -50,7 +57,12 @@ let CandidatesController = class CandidatesController {
             storage: stored.storage,
             filename: stored.filename,
             originalName: file.originalname,
-            size: file.size,
+            originalSize: compressed.originalSize,
+            size: compressed.compressedSize,
+            savedBytes: compressed.savedBytes,
+            compressionPercent: compressed.compressionPercent,
+            compressed: compressed.compressed,
+            compressionMethod: compressed.method,
             mimeType: file.mimetype,
             url: protectedPath,
             fullUrl,
@@ -165,7 +177,7 @@ __decorate([
                 cb(new common_1.BadRequestException('Unsupported file format. Please upload a PDF, Document (.doc, .docx), or Image (.jpg, .png).'), false);
             }
         },
-        limits: { fileSize: 5 * 1024 * 1024 },
+        limits: { fileSize: 15 * 1024 * 1024 },
     })),
     __param(0, (0, common_1.UploadedFile)()),
     __param(1, (0, common_1.Req)()),
@@ -326,6 +338,7 @@ exports.CandidatesController = CandidatesController = __decorate([
     (0, common_1.Controller)('api/v1/candidates'),
     __metadata("design:paramtypes", [candidates_service_1.CandidatesService,
         storage_service_1.StorageService,
+        resume_compression_service_1.ResumeCompressionService,
         auth_service_1.AuthService])
 ], CandidatesController);
 //# sourceMappingURL=candidates.controller.js.map

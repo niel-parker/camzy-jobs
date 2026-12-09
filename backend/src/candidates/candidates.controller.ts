@@ -9,6 +9,7 @@ import * as path from 'path';
 import { Response } from 'express';
 import { CandidatesService, CandidateProfileDto } from './candidates.service';
 import { StorageService } from '../storage/storage.service';
+import { ResumeCompressionService } from '../storage/resume-compression.service';
 import { AuthService } from '../auth/auth.service';
 
 @ApiTags('Candidate Profiles & Talent Database Sourcing')
@@ -17,6 +18,7 @@ export class CandidatesController {
   constructor(
     private readonly candidatesService: CandidatesService,
     private readonly storageService: StorageService,
+    private readonly compressionService: ResumeCompressionService,
     private readonly authService: AuthService,
   ) {}
 
@@ -51,7 +53,7 @@ export class CandidatesController {
           );
         }
       },
-      limits: { fileSize: 5 * 1024 * 1024 }, // Max 5MB file size
+      limits: { fileSize: 15 * 1024 * 1024 }, // Max 15MB input; automatically compressed before storage
     }),
   )
   async uploadResume(@UploadedFile() file: Express.Multer.File, @Req() req: any) {
@@ -63,11 +65,17 @@ export class CandidatesController {
       throw new BadRequestException('No file uploaded or invalid file format.');
     }
 
+    const compressed = await this.compressionService.compressResume({
+      buffer: file.buffer,
+      originalName: file.originalname,
+      mimeType: file.mimetype,
+    });
+
     const stored = await this.storageService.uploadFile({
       folder: 'resumes',
       originalName: file.originalname,
       defaultExt: '.pdf',
-      buffer: file.buffer,
+      buffer: compressed.buffer,
       mimeType: file.mimetype,
     });
 
@@ -81,7 +89,12 @@ export class CandidatesController {
       storage: stored.storage,
       filename: stored.filename,
       originalName: file.originalname,
-      size: file.size,
+      originalSize: compressed.originalSize,
+      size: compressed.compressedSize,
+      savedBytes: compressed.savedBytes,
+      compressionPercent: compressed.compressionPercent,
+      compressed: compressed.compressed,
+      compressionMethod: compressed.method,
       mimeType: file.mimetype,
       url: protectedPath,
       fullUrl,

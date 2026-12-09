@@ -2961,7 +2961,7 @@ export default function CandidateProfilePage() {
                   </div>
 
                   <div>
-                    <label className="block font-bold theme-text mb-1">Select File (PDF, DOC, DOCX, or Image up to 5MB)</label>
+                    <label className="block font-bold theme-text mb-1">Select File (PDF, DOC, DOCX, or Image up to 15MB &mdash; Auto-Compressed)</label>
                     <div className="p-4 border-2 border-dashed theme-border rounded-2xl text-center space-y-2 hover:border-indigo-500 transition-all bg-slate-50/50 dark:bg-slate-900/50">
                       <Upload className="w-6 h-6 text-indigo-500 mx-auto" />
                       <input
@@ -2971,8 +2971,8 @@ export default function CandidateProfilePage() {
                         onChange={(e) => {
                           if (e.target.files && e.target.files[0]) {
                             const file = e.target.files[0];
-                            if (file.size > 5 * 1024 * 1024) {
-                              setUploadError('Resume file size exceeds the 5MB maximum limit. Please upload a smaller file.');
+                            if (file.size > 15 * 1024 * 1024) {
+                              setUploadError('Resume file size exceeds the 15MB maximum limit. Please upload a smaller file.');
                               setResumeUploadFile(null);
                               return;
                             }
@@ -2996,7 +2996,7 @@ export default function CandidateProfilePage() {
                           Selected: {resumeUploadFile.name} ({(resumeUploadFile.size / 1024).toFixed(1)} KB)
                         </p>
                       ) : (
-                        <p className="text-[11px] theme-muted">Supported formats: PDF, DOC, DOCX, Images (Max 5MB)</p>
+                        <p className="text-[11px] theme-muted">Supported formats: PDF, DOC, DOCX, Images (Max 15MB, auto-compressed)</p>
                       )}
                     </div>
                   </div>

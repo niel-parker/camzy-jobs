@@ -76,7 +76,12 @@ export interface UploadResumeResponse {
   success: boolean;
   filename: string;
   originalName: string;
+  originalSize?: number;
   size: number;
+  savedBytes?: number;
+  compressionPercent?: number;
+  compressed?: boolean;
+  compressionMethod?: string;
   mimeType: string;
   url: string;
   fullUrl: string;

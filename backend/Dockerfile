@@ -14,6 +14,8 @@ RUN npm run build
 # Production image
 FROM node:20-alpine AS runner
 
+RUN apk add --no-cache ghostscript
+
 WORKDIR /app/backend
 
 ENV NODE_ENV=production
