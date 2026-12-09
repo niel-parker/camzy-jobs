@@ -1,10 +1,10 @@
-import { Injectable, NotFoundException, ForbiddenException, OnModuleInit } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JobPosting, JobStatus, EmploymentType, ExperienceLevel } from './entities/job-posting.entity';
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { User } from '../users/entities/user.entity';
-import { TenantSubscription } from '../subscriptions/entities/tenant-subscription.entity';
+import { TenantSubscription, SubscriptionStatus } from '../subscriptions/entities/tenant-subscription.entity';
 
 export interface JobListingDto {
   id: string;
@@ -282,6 +282,77 @@ export class JobsService implements OnModuleInit {
   }
 
   /**
+   * Enforce BOTH rules before allowing a job to become Featured:
+   * 1. Maximum 1 active featured job at a time per company ("one at a time")
+   * 2. Subscription plan Featured Job quota (maxFeaturedJobs + extraFeaturedJobs)
+   */
+  private async assertAndConsumeFeaturedJobQuota(
+    tenantId: string,
+    excludeJobId?: string,
+    isSuperAdmin = false,
+  ): Promise<void> {
+    if (isSuperAdmin || !tenantId) return;
+
+    await this.expireOverdueJobs();
+
+    // Rule 1: Only 1 live active featured job per company at a time
+    const activeFeaturedQb = this.jobRepo
+      .createQueryBuilder('job')
+      .where('job.tenantId = :tenantId', { tenantId })
+      .andWhere('job.status = :status', { status: JobStatus.PUBLISHED })
+      .andWhere('job.isFeatured = :isFeatured', { isFeatured: true })
+      .andWhere('(job.expiresAt IS NULL OR job.expiresAt > :now)', { now: new Date() });
+
+    if (excludeJobId) {
+      activeFeaturedQb.andWhere('job.id != :excludeJobId', { excludeJobId });
+    }
+
+    const existingFeatured = await activeFeaturedQb.getOne();
+    if (existingFeatured) {
+      throw new ForbiddenException(
+        `Only 1 featured job can be active at a time per company. "${existingFeatured.title}" is currently featured — please unfeature it or wait for it to close/expire first.`,
+      );
+    }
+
+    // Rule 2: Consume 1 featured job credit from active Subscription Plan
+    const sub = await this.subRepo.findOne({
+      where: { tenantId },
+      relations: { plan: true },
+      order: { createdAt: 'DESC' },
+    });
+
+    if (!sub || sub.status !== SubscriptionStatus.ACTIVE) {
+      throw new ForbiddenException(
+        'An active subscription plan is required to feature a job. Please check your plan in Billing.',
+      );
+    }
+
+    if (sub.currentPeriodEnd && new Date(sub.currentPeriodEnd).getTime() <= Date.now()) {
+      throw new ForbiddenException(
+        'Your subscription period has expired. Renew your plan in Billing to feature jobs.',
+      );
+    }
+
+    const limit = (sub.plan?.maxFeaturedJobs ?? 0) + (sub.extraFeaturedJobs ?? 0);
+    const used = sub.featuredJobsUsed || 0;
+
+    if (limit === 0) {
+      throw new ForbiddenException(
+        'Featured Jobs are not included in your current subscription plan. Upgrade your plan in Billing to unlock Featured Job boosts.',
+      );
+    }
+
+    if (limit !== -1 && used >= limit) {
+      throw new ForbiddenException(
+        `Featured Job quota reached (${used}/${limit} used this billing cycle). Upgrade your plan or buy a Featured Job add-on pack in Billing.`,
+      );
+    }
+
+    sub.featuredJobsUsed = used + 1;
+    await this.subRepo.save(sub);
+  }
+
+  /**
    * Create new job posting:
    * 1. Auto expires after 30 days.
    * 3. Only superadmin can override expiry date.
@@ -339,6 +410,11 @@ export class JobsService implements OnModuleInit {
       expiresAt = isNaN(parsed.getTime()) ? new Date(Date.now() + THIRTY_DAYS_MS) : parsed;
     } else {
       expiresAt = new Date(Date.now() + THIRTY_DAYS_MS);
+    }
+
+    const wantFeatured = Boolean(jobData.isFeatured);
+    if (wantFeatured) {
+      await this.assertAndConsumeFeaturedJobQuota(tenantId || '', undefined, isSuperAdmin);
     }
 
     const slugBase = (jobData.title || 'job').toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -420,6 +496,15 @@ export class JobsService implements OnModuleInit {
           `Job posting quota exceeded! Your plan limit is ${planMaxJobs} active jobs. Upgrade your company subscription to repost.`
         );
       }
+    }
+
+    const wantFeatured = editedData.isFeatured !== undefined ? Boolean(editedData.isFeatured) : false;
+    if (wantFeatured) {
+      await this.assertAndConsumeFeaturedJobQuota(
+        tenantId,
+        originalJob.status === JobStatus.PUBLISHED ? originalJob.id : undefined,
+        user?.role === 'SUPER_ADMIN',
+      );
     }
 
     // If original job was still PUBLISHED, archive it so there are no duplicate active jobs
@@ -509,7 +594,16 @@ export class JobsService implements OnModuleInit {
     if ((updateData as any).maxExperience !== undefined) job.maxExperience = (updateData as any).maxExperience;
     if ((updateData as any).skills !== undefined) job.skills = (updateData as any).skills;
     if (updateData.isRemote !== undefined) job.isRemote = updateData.isRemote;
-    if (updateData.isFeatured !== undefined) job.isFeatured = updateData.isFeatured;
+    if (updateData.isFeatured !== undefined) {
+      const nextFeatured = Boolean(updateData.isFeatured);
+      if (nextFeatured && !job.isFeatured) {
+        if (job.status !== JobStatus.PUBLISHED) {
+          throw new BadRequestException('Only active published jobs can be marked as Featured.');
+        }
+        await this.assertAndConsumeFeaturedJobQuota(job.tenantId, job.id, isSuperAdmin);
+      }
+      job.isFeatured = nextFeatured;
+    }
     if (updateData.applyType !== undefined) job.applyType = updateData.applyType;
     if (updateData.applyUrl !== undefined) job.applyUrl = updateData.applyUrl;
     if (updateData.screeningQuestions !== undefined) job.screeningQuestions = updateData.screeningQuestions;
@@ -543,14 +637,34 @@ export class JobsService implements OnModuleInit {
     return { success: true };
   }
 
-  async featureJob(id: string): Promise<JobListingDto> {
+  async featureJob(id: string, authUser?: User | null): Promise<JobListingDto> {
     const job = await this.jobRepo.findOne({ where: { id } });
     if (!job) {
       throw new NotFoundException(`Job ${id} not found`);
     }
+    if (job.isFeatured) {
+      return this.findOne(id);
+    }
+    if (job.status !== JobStatus.PUBLISHED || (job.expiresAt && new Date(job.expiresAt) <= new Date())) {
+      throw new BadRequestException('Only active published jobs can be promoted to Featured.');
+    }
+
+    const isSuperAdmin = authUser?.role === 'SUPER_ADMIN';
+    await this.assertAndConsumeFeaturedJobQuota(job.tenantId, job.id, isSuperAdmin);
+
     job.isFeatured = true;
     await this.jobRepo.save(job);
     await this.syncSubscriptionActiveJobs(job.tenantId);
+    return this.findOne(id);
+  }
+
+  async unfeatureJob(id: string): Promise<JobListingDto> {
+    const job = await this.jobRepo.findOne({ where: { id } });
+    if (!job) {
+      throw new NotFoundException(`Job ${id} not found`);
+    }
+    job.isFeatured = false;
+    await this.jobRepo.save(job);
     return this.findOne(id);
   }
 

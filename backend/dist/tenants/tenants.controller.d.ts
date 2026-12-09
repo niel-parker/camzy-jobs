@@ -11,7 +11,7 @@ export declare class TenantsController {
     update(id: string, updateData: any): Promise<import("./entities/tenant.entity").Tenant>;
     uploadLogo(id: string, file: Express.Multer.File, req: any): Promise<{
         success: boolean;
-        storage: "s3" | "local";
+        storage: "local" | "s3";
         s3Key: string;
         s3Url: string;
         filename: string;
@@ -23,7 +23,7 @@ export declare class TenantsController {
     }>;
     uploadGstCertificate(id: string, file: Express.Multer.File, req: any): Promise<{
         success: boolean;
-        storage: "s3" | "local";
+        storage: "local" | "s3";
         s3Key: string;
         s3Url: string;
         filename: string;

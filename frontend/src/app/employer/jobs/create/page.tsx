@@ -60,6 +60,42 @@ export default function CreateJobPage() {
   const [screeningQuestions, setScreeningQuestions] = useState<ScreeningQItem[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [featuredQuota, setFeaturedQuota] = useState<{
+    used: number;
+    limit: number;
+    remaining: number;
+  } | null>(null);
+  const [activeFeaturedJobTitle, setActiveFeaturedJobTitle] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!user?.tenantId) return;
+    let active = true;
+    Promise.all([
+      sdk.getCurrentSubscription(user.tenantId).catch(() => null),
+      sdk.getJobListings({ tenantId: user.tenantId }).catch(() => []),
+    ]).then(([subData, jobList]: [any, any]) => {
+      if (!active) return;
+      if (subData?.quotas?.featuredJobs) {
+        setFeaturedQuota(subData.quotas.featuredJobs);
+      }
+      if (Array.isArray(jobList)) {
+        const now = Date.now();
+        const rf = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('repostFrom') : null;
+        const liveFeat = jobList.find(
+          (j: any) =>
+            j.tenantId === user.tenantId &&
+            Boolean(j.isFeatured) &&
+            j.status === 'PUBLISHED' &&
+            j.id !== rf &&
+            (!j.expiresAt || new Date(j.expiresAt).getTime() > now),
+        );
+        setActiveFeaturedJobTitle(liveFeat ? liveFeat.title : null);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [sdk, user?.tenantId]);
 
   // Check if opened in repost mode (?repostFrom=<jobId>)
   React.useEffect(() => {
@@ -591,18 +627,56 @@ export default function CreateJobPage() {
             )}
 
             {/* Featured Boost Checkbox */}
-            <div className="flex items-center gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-              <input
-                type="checkbox"
-                id="isFeatured"
-                checked={formData.isFeatured}
-                onChange={(e) => setFormData({ ...formData, isFeatured: e.target.checked })}
-                className="w-4 h-4 text-indigo-600 rounded cursor-pointer"
-              />
-              <label htmlFor="isFeatured" className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5 cursor-pointer">
-                <Sparkles className="w-4 h-4 text-amber-500" /> Promote Job as Featured Listing
-              </label>
-            </div>
+            {(() => {
+              const noFeaturedPlanQuota =
+                featuredQuota !== null && (featuredQuota.limit === 0 || (featuredQuota.limit !== -1 && featuredQuota.remaining <= 0));
+              const hasActiveFeatured = Boolean(activeFeaturedJobTitle);
+              const disabledFeatured = noFeaturedPlanQuota || hasActiveFeatured;
+
+              return (
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        id="isFeatured"
+                        checked={disabledFeatured ? false : formData.isFeatured}
+                        disabled={disabledFeatured}
+                        onChange={(e) => setFormData({ ...formData, isFeatured: e.target.checked })}
+                        className="w-4 h-4 text-indigo-600 rounded cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      />
+                      <label
+                        htmlFor="isFeatured"
+                        className={`text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5 ${
+                          disabledFeatured ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                        }`}
+                      >
+                        <Sparkles className="w-4 h-4 text-amber-500" /> Promote Job as Featured Listing
+                      </label>
+                    </div>
+                    {featuredQuota && (
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                        {featuredQuota.used} / {featuredQuota.limit === -1 ? 'Unlimited' : featuredQuota.limit} Plan Featured Credits Used &bull; Max 1 Active
+                      </span>
+                    )}
+                  </div>
+                  {hasActiveFeatured && (
+                    <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium pl-7">
+                      Only 1 featured job can be active at a time. Currently featuring <strong>&ldquo;{activeFeaturedJobTitle}&rdquo;</strong> &mdash; unfeature it in{' '}
+                      <Link href="/employer/jobs" className="underline font-bold">Manage Jobs</Link> first.
+                    </p>
+                  )}
+                  {!hasActiveFeatured && noFeaturedPlanQuota && (
+                    <p className="text-[11px] text-rose-500 font-medium pl-7">
+                      {featuredQuota?.limit === 0
+                        ? 'Your current subscription plan does not include Featured Job boosts.'
+                        : 'Your Featured Job quota is exhausted for this billing cycle.'}{' '}
+                      <Link href="/employer/billing" className="underline font-bold">Upgrade in Billing</Link>
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Submit */}
             <button

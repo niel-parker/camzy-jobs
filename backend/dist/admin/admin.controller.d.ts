@@ -94,6 +94,8 @@ export declare class AdminController {
         maxTeamSeats: number;
         maxCandidateInvites: number;
         candidateInvitesUsed: number;
+        maxFeaturedJobs: number;
+        featuredJobsUsed: number;
         activeJobsCount: number;
         usersCount: number;
         createdAt: string;
@@ -108,6 +110,7 @@ export declare class AdminController {
         maxResumeDownloads: number;
         maxTeamSeats: number;
         maxCandidateInvites: number;
+        maxFeaturedJobs: number;
     }>;
     updateTenantStatus(id: string, body: {
         status?: TenantStatus | string;
@@ -350,6 +353,9 @@ export declare class AdminController {
         candidateInvitesUsed: number;
         candidateInvitesLimit: number;
         maxCandidateInvites: number;
+        featuredJobsUsed: number;
+        featuredJobsLimit: number;
+        maxFeaturedJobs: number;
         maxTeamSeats: number;
         usersCount: number;
         createdAt: Date;
@@ -381,6 +387,8 @@ export declare class AdminController {
             resumeDownloadsLimit: number;
             candidateInvitesUsed: number;
             candidateInvitesLimit: number;
+            featuredJobsUsed: number;
+            featuredJobsLimit: number;
             teamSeatsLimit: number;
         };
         users: {

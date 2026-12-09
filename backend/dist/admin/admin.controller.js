@@ -130,6 +130,7 @@ let AdminController = class AdminController {
             const maxResumes = (sub?.plan?.maxResumeDownloads ?? 0) + (sub?.extraResumeDownloads || 0);
             const maxSeats = (sub?.plan?.maxTeamSeats ?? 1) + (sub?.extraTeamSeats || 0);
             const maxInvites = (sub?.plan?.maxCandidateInvites ?? 0) + (sub?.extraCandidateInvites || 0);
+            const maxFeatured = (sub?.plan?.maxFeaturedJobs ?? 0) + (sub?.extraFeaturedJobs || 0);
             const usersCount = await this.userRepo.count({ where: { tenantId: tenant.id } });
             const periodEnd = sub?.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null;
             const daysRemaining = periodEnd ? Math.max(0, Math.ceil((periodEnd.getTime() - Date.now()) / 86400000)) : null;
@@ -160,6 +161,8 @@ let AdminController = class AdminController {
                 maxTeamSeats: maxSeats,
                 maxCandidateInvites: maxInvites,
                 candidateInvitesUsed: sub?.candidateInvitesUsed || 0,
+                maxFeaturedJobs: maxFeatured,
+                featuredJobsUsed: sub?.featuredJobsUsed || 0,
                 activeJobsCount,
                 usersCount,
                 createdAt: tenant.createdAt ? tenant.createdAt.toISOString() : new Date().toISOString(),
@@ -200,6 +203,7 @@ let AdminController = class AdminController {
             maxResumeDownloads: plan.maxResumeDownloads,
             maxTeamSeats: plan.maxTeamSeats,
             maxCandidateInvites: plan.maxCandidateInvites || 0,
+            maxFeaturedJobs: plan.maxFeaturedJobs || 0,
         };
     }
     async updateTenantStatus(id, body) {
@@ -1079,6 +1083,7 @@ let AdminController = class AdminController {
             const maxJobs = (sub?.plan?.maxActiveJobs ?? 2) + (sub?.extraActiveJobs || 0);
             const maxResumes = (sub?.plan?.maxResumeDownloads ?? 0) + (sub?.extraResumeDownloads || 0);
             const maxInvites = (sub?.plan?.maxCandidateInvites ?? 0) + (sub?.extraCandidateInvites || 0);
+            const maxFeatured = (sub?.plan?.maxFeaturedJobs ?? 0) + (sub?.extraFeaturedJobs || 0);
             const maxSeats = (sub?.plan?.maxTeamSeats ?? 1) + (sub?.extraTeamSeats || 0);
             const periodEnd = sub?.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null;
             const daysRemaining = periodEnd ? Math.max(0, Math.ceil((periodEnd.getTime() - Date.now()) / 86400000)) : null;
@@ -1114,6 +1119,9 @@ let AdminController = class AdminController {
                 candidateInvitesUsed: sub?.candidateInvitesUsed || 0,
                 candidateInvitesLimit: maxInvites,
                 maxCandidateInvites: maxInvites,
+                featuredJobsUsed: sub?.featuredJobsUsed || 0,
+                featuredJobsLimit: maxFeatured,
+                maxFeaturedJobs: maxFeatured,
                 maxTeamSeats: maxSeats,
                 usersCount,
                 createdAt: t.createdAt,
@@ -1165,6 +1173,8 @@ let AdminController = class AdminController {
                     resumeDownloadsLimit: (sub.plan?.maxResumeDownloads ?? 0) + (sub.extraResumeDownloads || 0),
                     candidateInvitesUsed: sub.candidateInvitesUsed || 0,
                     candidateInvitesLimit: (sub.plan?.maxCandidateInvites ?? 0) + (sub.extraCandidateInvites || 0),
+                    featuredJobsUsed: sub.featuredJobsUsed || 0,
+                    featuredJobsLimit: (sub.plan?.maxFeaturedJobs ?? 0) + (sub.extraFeaturedJobs || 0),
                     teamSeatsLimit: (sub.plan?.maxTeamSeats ?? 1) + (sub.extraTeamSeats || 0),
                 }
                 : null,
@@ -1940,6 +1950,9 @@ let AdminController = class AdminController {
                 if (body.maxCandidateInvites !== undefined) {
                     existing.maxCandidateInvites = Number(body.maxCandidateInvites);
                 }
+                if (body.maxFeaturedJobs !== undefined) {
+                    existing.maxFeaturedJobs = Number(body.maxFeaturedJobs);
+                }
                 if (body.isActive !== undefined)
                     existing.isActive = Boolean(body.isActive);
                 if (body.features !== undefined)
@@ -1969,6 +1982,9 @@ let AdminController = class AdminController {
             if (body.maxCandidateInvites !== undefined) {
                 byCode.maxCandidateInvites = Number(body.maxCandidateInvites);
             }
+            if (body.maxFeaturedJobs !== undefined) {
+                byCode.maxFeaturedJobs = Number(body.maxFeaturedJobs);
+            }
             if (body.isActive !== undefined)
                 byCode.isActive = Boolean(body.isActive);
             if (body.features !== undefined)
@@ -1985,6 +2001,7 @@ let AdminController = class AdminController {
             maxResumeDownloads: Number(body.maxResumeDownloads ?? (targetType === 'ADDON' ? 0 : 50)),
             maxTeamSeats: Number(body.maxTeamSeats ?? body.maxRecruiterSeats ?? (targetType === 'ADDON' ? 0 : 3)),
             maxCandidateInvites: Number(body.maxCandidateInvites ?? (targetType === 'ADDON' ? 0 : 50)),
+            maxFeaturedJobs: Number(body.maxFeaturedJobs ?? 0),
             isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
             features: body.features || (targetType === 'ADDON' ? ['Instant Quota Credit', 'Valid for Active Billing Cycle'] : ['Active Job Postings', 'Standard ATS', 'Candidate Search']),
         });
@@ -2013,6 +2030,9 @@ let AdminController = class AdminController {
         }
         if (body.maxCandidateInvites !== undefined) {
             plan.maxCandidateInvites = Number(body.maxCandidateInvites);
+        }
+        if (body.maxFeaturedJobs !== undefined) {
+            plan.maxFeaturedJobs = Number(body.maxFeaturedJobs);
         }
         if (body.isActive !== undefined)
             plan.isActive = Boolean(body.isActive);

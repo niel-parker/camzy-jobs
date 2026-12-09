@@ -72,14 +72,16 @@ export default function EmployerJobListingsPage() {
         setLoading(false);
         return;
       }
-      const [data, applicationsData]: [any, any] = await Promise.all([
+      const [data, applicationsData, subData]: [any, any, any] = await Promise.all([
         sdk.getJobListings({ tenantId: effectiveTenantId }),
         sdk.getAtsApplications({ tenantId: effectiveTenantId }).catch(() => []),
+        sdk.getCurrentSubscription(effectiveTenantId).catch(() => null),
       ]);
       const companyOnly = Array.isArray(data)
         ? data.filter((j: any) => j.tenantId === effectiveTenantId)
         : [];
       setJobs(companyOnly);
+      setFeaturedQuota(subData?.quotas?.featuredJobs || null);
 
       // Calculate applicant count per job
       const counts: Record<string, number> = {};
@@ -99,16 +101,42 @@ export default function EmployerJobListingsPage() {
     }
   };
 
+  const [featuredQuota, setFeaturedQuota] = useState<{
+    used: number;
+    limit: number;
+    remaining: number;
+    activeConcurrentCount?: number;
+    maxConcurrentAllowed?: number;
+  } | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
+
   useEffect(() => {
     fetchJobs();
   }, [sdk, user?.tenantId]);
 
   const featureJob = async (id: string) => {
+    setPageError(null);
+    setSuccessToast(null);
     try {
       await sdk.featureJob(id);
+      setSuccessToast('Job promoted to Featured! (Only 1 active featured job allowed at a time)');
       fetchJobs();
-    } catch (err) {
-      console.error('Error featuring job:', err);
+      setTimeout(() => setSuccessToast(null), 5000);
+    } catch (err: any) {
+      setPageError(err?.message || 'Unable to feature job. Check your plan quota and 1-active-featured-job rule.');
+    }
+  };
+
+  const unfeatureJob = async (id: string) => {
+    setPageError(null);
+    setSuccessToast(null);
+    try {
+      await sdk.unfeatureJob(id);
+      setSuccessToast('Featured boost removed. You can now feature another job within your plan quota.');
+      fetchJobs();
+      setTimeout(() => setSuccessToast(null), 5000);
+    } catch (err: any) {
+      setPageError(err?.message || 'Failed to remove Featured status.');
     }
   };
 
@@ -213,6 +241,19 @@ export default function EmployerJobListingsPage() {
   return (
     <DashboardLayout role="EMPLOYER">
       <div className="space-y-6">
+        {/* Error Alert Banner */}
+        {pageError && (
+          <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center justify-between shadow-sm animate-in fade-in duration-200">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-500 flex-shrink-0" />
+              <span>{pageError}</span>
+            </div>
+            <button onClick={() => setPageError(null)} className="text-rose-500 hover:text-rose-700 cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Success Alert Banner */}
         {successToast && (
           <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-between shadow-sm animate-in fade-in duration-200">
@@ -242,6 +283,23 @@ export default function EmployerJobListingsPage() {
             <p className="mt-1 text-xs theme-muted max-w-2xl">
               Postings remain live for 30 days. Expired jobs can be reposted with edits anytime to consume 1 active job slot from your plan quota.
             </p>
+            {featuredQuota && (
+              <div className="mt-2 inline-flex flex-wrap items-center gap-2 px-3 py-1 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                <span>
+                  Featured Jobs Quota: {featuredQuota.used} /{' '}
+                  {featuredQuota.limit === -1 ? 'Unlimited' : featuredQuota.limit} Used
+                </span>
+                <span className="opacity-70">&bull;</span>
+                <span>
+                  Max 1 live featured job at a time (
+                  {jobs.some((j) => j.isFeatured && j.status === 'PUBLISHED' && (!j.expiresAt || new Date(j.expiresAt) > new Date()))
+                    ? '1 active now'
+                    : '0 active now'}
+                  )
+                </span>
+              </div>
+            )}
           </div>
 
           <a
@@ -501,14 +559,23 @@ export default function EmployerJobListingsPage() {
                               <Pencil className="w-3.5 h-3.5" /> Edit
                             </button>
 
-                            {/* Boost to Featured */}
-                            {!job.isFeatured && (
+                            {/* Boost / Unfeature Toggle */}
+                            {!isExpired && job.status === 'PUBLISHED' && !job.isFeatured && (
                               <button
                                 onClick={() => featureJob(job.id)}
                                 className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 transition-all cursor-pointer"
-                                title="Promote Job to Featured"
+                                title="Promote Job to Featured (Consumes 1 Featured Job credit; max 1 active at a time)"
                               >
                                 Boost
+                              </button>
+                            )}
+                            {job.isFeatured && (
+                              <button
+                                onClick={() => unfeatureJob(job.id)}
+                                className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/20 text-amber-700 dark:text-amber-300 hover:bg-amber-500/30 transition-all cursor-pointer"
+                                title="Remove Featured Boost (frees your 1-at-a-time active slot)"
+                              >
+                                Unfeature
                               </button>
                             )}
 

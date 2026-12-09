@@ -77,6 +77,7 @@ export class SeedService implements OnModuleInit {
           priceYearly: 0,
           maxActiveJobs: 2,
           maxResumeDownloads: 0,
+          maxFeaturedJobs: 0,
           maxTeamSeats: 1,
           maxCandidateInvites: 5,
           isActive: true,
@@ -91,6 +92,7 @@ export class SeedService implements OnModuleInit {
           priceYearly: 79,
           maxActiveJobs: 5,
           maxResumeDownloads: 50,
+          maxFeaturedJobs: 2,
           maxTeamSeats: 3,
           maxCandidateInvites: 100,
           isActive: true,
@@ -105,6 +107,7 @@ export class SeedService implements OnModuleInit {
           priceYearly: 159,
           maxActiveJobs: 15,
           maxResumeDownloads: 150,
+          maxFeaturedJobs: 5,
           maxTeamSeats: 5,
           maxCandidateInvites: 300,
           isActive: true,
@@ -119,6 +122,7 @@ export class SeedService implements OnModuleInit {
           priceYearly: 399,
           maxActiveJobs: 50,
           maxResumeDownloads: 500,
+          maxFeaturedJobs: 15,
           maxTeamSeats: 15,
           maxCandidateInvites: 1000,
           isActive: true,
@@ -130,18 +134,32 @@ export class SeedService implements OnModuleInit {
       proPlan = await this.planRepo.findOne({ where: { code: PlanCode.PRO } });
       enterprisePlan = await this.planRepo.findOne({ where: { code: PlanCode.ENTERPRISE } });
 
-      // One-time initialization for existing installations adding maxCandidateInvites
+      // One-time initialization for existing installations adding maxCandidateInvites & maxFeaturedJobs
       const allPlans = await this.planRepo.find();
-      const anyConfigured = allPlans.some((p) => Number(p.maxCandidateInvites || 0) > 0);
-      if (!anyConfigured && allPlans.length > 0) {
+      const anyInvitesConfigured = allPlans.some((p) => Number(p.maxCandidateInvites || 0) > 0);
+      const anyFeaturedConfigured = allPlans.some((p) => Number(p.maxFeaturedJobs || 0) > 0);
+      if ((!anyInvitesConfigured || !anyFeaturedConfigured) && allPlans.length > 0) {
         for (const p of allPlans) {
           if (p.planType === 'ADDON') continue;
           const code = (p.code || '').toUpperCase().trim();
-          if (code === 'ENTERPRISE') p.maxCandidateInvites = 1000;
-          else if (code === 'PRO' || code === 'PROFESSIONAL') p.maxCandidateInvites = 300;
-          else if (code === 'GROWTH') p.maxCandidateInvites = 100;
-          else p.maxCandidateInvites = 10;
-          await this.planRepo.save(p);
+          let changed = false;
+          if (!anyInvitesConfigured) {
+            if (code === 'ENTERPRISE') p.maxCandidateInvites = 1000;
+            else if (code === 'PRO' || code === 'PROFESSIONAL') p.maxCandidateInvites = 300;
+            else if (code === 'GROWTH') p.maxCandidateInvites = 100;
+            else p.maxCandidateInvites = 10;
+            changed = true;
+          }
+          if (!anyFeaturedConfigured) {
+            if (code === 'ENTERPRISE') p.maxFeaturedJobs = 15;
+            else if (code === 'PRO' || code === 'PROFESSIONAL') p.maxFeaturedJobs = 5;
+            else if (code === 'GROWTH') p.maxFeaturedJobs = 2;
+            else p.maxFeaturedJobs = 0;
+            changed = true;
+          }
+          if (changed) {
+            await this.planRepo.save(p);
+          }
         }
       }
     }

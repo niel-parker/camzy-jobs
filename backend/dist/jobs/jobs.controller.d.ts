@@ -10,5 +10,6 @@ export declare class JobsController {
     deleteJob(id: string): Promise<{
         success: boolean;
     }>;
-    featureJob(id: string): Promise<JobListingDto>;
+    featureJob(id: string, req: any): Promise<JobListingDto>;
+    unfeatureJob(id: string): Promise<JobListingDto>;
 }

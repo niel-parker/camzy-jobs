@@ -19,7 +19,7 @@ interface CheckoutState {
   priceYearly: number;
   billingCycle: 'monthly' | 'yearly';
   features?: string[];
-  quotaSummary?: { activeJobs?: number; resumeDownloads?: number; teamSeats?: number; candidateInvites?: number };
+  quotaSummary?: { activeJobs?: number; resumeDownloads?: number; teamSeats?: number; candidateInvites?: number; featuredJobs?: number };
 }
 
 export default function EmployerBillingPage() {
@@ -253,6 +253,7 @@ export default function EmployerBillingPage() {
         resumeDownloads: p.maxResumeDownloads,
         teamSeats: p.maxTeamSeats,
         candidateInvites: p.maxCandidateInvites ?? 0,
+        featuredJobs: p.maxFeaturedJobs ?? 0,
       },
     });
   };
@@ -455,7 +456,7 @@ export default function EmployerBillingPage() {
           </div>
 
           {/* Quotas Progress Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {/* Active Job Quota */}
             <div className="p-4 rounded-xl border theme-border bg-slate-50/50 dark:bg-slate-900/50 space-y-2">
               <div className="flex items-center justify-between text-xs font-bold theme-muted">
@@ -523,6 +524,25 @@ export default function EmployerBillingPage() {
                 {quotas?.candidateInvites?.remaining ?? 0} candidate email invites left
               </p>
             </div>
+
+            {/* Featured Jobs Quota */}
+            <div className="p-4 rounded-xl border theme-border bg-slate-50/50 dark:bg-slate-900/50 space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold theme-muted">
+                <span className="flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-amber-500" /> Featured Jobs</span>
+                <span className="theme-text">
+                  {quotas?.featuredJobs?.used ?? 0} / {quotas?.featuredJobs?.limit === -1 ? 'Unlimited' : quotas?.featuredJobs?.limit ?? 0} Used
+                </span>
+              </div>
+              <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                <div
+                  className="bg-amber-500 h-full rounded-full transition-all duration-500"
+                  style={{ width: `${quotas?.featuredJobs?.percentUsed ?? 0}%` }}
+                />
+              </div>
+              <p className="text-[11px] theme-muted font-medium">
+                {quotas?.featuredJobs?.limit === -1 ? 'Unlimited' : quotas?.featuredJobs?.remaining ?? 0} boosts left &bull; Max 1 active at a time
+              </p>
+            </div>
           </div>
         </div>
 
@@ -556,6 +576,8 @@ export default function EmployerBillingPage() {
                 const addonBadge =
                   addon.maxActiveJobs > 0
                     ? `+${addon.maxActiveJobs} Job Slots`
+                    : addon.maxFeaturedJobs > 0
+                    ? `+${addon.maxFeaturedJobs} Featured Jobs`
                     : addon.maxCandidateInvites > 0
                     ? `+${addon.maxCandidateInvites} Email Invites`
                     : addon.maxTeamSeats > 0
@@ -677,6 +699,7 @@ export default function EmployerBillingPage() {
                 ? p.features
                 : [
                     `${p.maxActiveJobs} Active Job Openings`,
+                    `${p.maxFeaturedJobs === -1 ? 'Unlimited' : p.maxFeaturedJobs ?? 0} Featured Job Boosts (1 active at a time)`,
                     `${p.maxResumeDownloads} Candidate Resume Downloads`,
                     `${p.maxCandidateInvites ?? 0} Candidate Email Invites`,
                     `${p.maxTeamSeats} Recruiter Team Seats`,

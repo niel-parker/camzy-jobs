@@ -27,6 +27,7 @@ export declare class SubscriptionsController {
             maxResumeDownloads: number;
             maxTeamSeats: number;
             maxCandidateInvites: number;
+            maxFeaturedJobs: number;
             features: string[];
         };
         quotas: {
@@ -52,6 +53,14 @@ export declare class SubscriptionsController {
                 used: number;
                 limit: number;
                 remaining: number;
+                percentUsed: number;
+            };
+            featuredJobs: {
+                used: number;
+                limit: number;
+                remaining: number;
+                activeConcurrentCount: number;
+                maxConcurrentAllowed: number;
                 percentUsed: number;
             };
         };
@@ -86,6 +95,7 @@ export declare class SubscriptionsController {
                 maxResumeDownloads: number;
                 maxTeamSeats: number;
                 maxCandidateInvites: number;
+                maxFeaturedJobs: number;
                 features: string[];
             };
             quotas: {
@@ -113,6 +123,14 @@ export declare class SubscriptionsController {
                     remaining: number;
                     percentUsed: number;
                 };
+                featuredJobs: {
+                    used: number;
+                    limit: number;
+                    remaining: number;
+                    activeConcurrentCount: number;
+                    maxConcurrentAllowed: number;
+                    percentUsed: number;
+                };
             };
         };
         transaction: {
@@ -131,6 +149,7 @@ export declare class SubscriptionsController {
                 resumeDownloads: number;
                 teamSeats: number;
                 candidateInvites: number;
+                featuredJobs: number;
             };
             periodStart: Date;
             periodEnd: Date;
@@ -159,6 +178,7 @@ export declare class SubscriptionsController {
                 resumeDownloads: number;
                 teamSeats: number;
                 candidateInvites: number;
+                featuredJobs: number;
             };
             periodStart: Date;
             periodEnd: Date;
@@ -184,6 +204,7 @@ export declare class SubscriptionsController {
                 maxResumeDownloads: number;
                 maxTeamSeats: number;
                 maxCandidateInvites: number;
+                maxFeaturedJobs: number;
                 features: string[];
             };
             quotas: {
@@ -209,6 +230,14 @@ export declare class SubscriptionsController {
                     used: number;
                     limit: number;
                     remaining: number;
+                    percentUsed: number;
+                };
+                featuredJobs: {
+                    used: number;
+                    limit: number;
+                    remaining: number;
+                    activeConcurrentCount: number;
+                    maxConcurrentAllowed: number;
                     percentUsed: number;
                 };
             };

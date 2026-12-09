@@ -88,8 +88,15 @@ export class JobsController {
   }
 
   @Post(':id/feature')
-  @ApiOperation({ summary: 'Promote job posting to Featured status (Consumes Featured Job Credit)' })
-  async featureJob(@Param('id') id: string): Promise<JobListingDto> {
-    return await this.jobsService.featureJob(id);
+  @ApiOperation({ summary: 'Promote job posting to Featured status (Consumes Featured Job Credit, max 1 live at a time)' })
+  async featureJob(@Param('id') id: string, @Req() req: any): Promise<JobListingDto> {
+    const authUser = await this.jobsService.resolveUserFromAuthHeader(req?.headers?.authorization);
+    return await this.jobsService.featureJob(id, authUser);
+  }
+
+  @Post(':id/unfeature')
+  @ApiOperation({ summary: 'Remove Featured boost from an active job posting' })
+  async unfeatureJob(@Param('id') id: string): Promise<JobListingDto> {
+    return await this.jobsService.unfeatureJob(id);
   }
 }

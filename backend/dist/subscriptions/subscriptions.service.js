@@ -32,6 +32,7 @@ exports.DEFAULT_ADDON_PACKS = [
         maxResumeDownloads: 50,
         maxTeamSeats: 0,
         maxCandidateInvites: 0,
+        maxFeaturedJobs: 0,
         features: ['+50 Candidate Resume Downloads', 'Instant Quota Credit'],
         planType: 'ADDON',
     },
@@ -43,6 +44,7 @@ exports.DEFAULT_ADDON_PACKS = [
         maxResumeDownloads: 150,
         maxTeamSeats: 0,
         maxCandidateInvites: 0,
+        maxFeaturedJobs: 0,
         features: ['+150 Candidate Resume Downloads', 'Save 20% Bulk Pack'],
         planType: 'ADDON',
     },
@@ -54,6 +56,7 @@ exports.DEFAULT_ADDON_PACKS = [
         maxResumeDownloads: 0,
         maxTeamSeats: 0,
         maxCandidateInvites: 0,
+        maxFeaturedJobs: 0,
         features: ['+5 Active Job Postings', 'Valid for Active Billing Cycle'],
         planType: 'ADDON',
     },
@@ -65,6 +68,7 @@ exports.DEFAULT_ADDON_PACKS = [
         maxResumeDownloads: 0,
         maxTeamSeats: 2,
         maxCandidateInvites: 0,
+        maxFeaturedJobs: 0,
         features: ['+2 Recruiter Team Seats', 'Role-Based Team Access'],
         planType: 'ADDON',
     },
@@ -76,7 +80,20 @@ exports.DEFAULT_ADDON_PACKS = [
         maxResumeDownloads: 0,
         maxTeamSeats: 0,
         maxCandidateInvites: 100,
+        maxFeaturedJobs: 0,
         features: ['+100 Candidate Email Invites', 'Instant Quota Credit'],
+        planType: 'ADDON',
+    },
+    {
+        code: 'FEATURED_2',
+        name: '+2 Featured Job Boosts',
+        priceMonthly: 49,
+        maxActiveJobs: 0,
+        maxResumeDownloads: 0,
+        maxTeamSeats: 0,
+        maxCandidateInvites: 0,
+        maxFeaturedJobs: 2,
+        features: ['+2 Featured Job Boost Credits', 'Max 1 Featured Job Live at a Time'],
         planType: 'ADDON',
     },
 ];
@@ -118,7 +135,7 @@ let SubscriptionsService = class SubscriptionsService {
                     maxResumeDownloads: def.maxResumeDownloads,
                     maxTeamSeats: def.maxTeamSeats,
                     maxCandidateInvites: def.maxCandidateInvites || 0,
-                    maxFeaturedJobs: 0,
+                    maxFeaturedJobs: def.maxFeaturedJobs || 0,
                     isActive: true,
                     features: def.features,
                 });
@@ -145,6 +162,7 @@ let SubscriptionsService = class SubscriptionsService {
                 maxResumeDownloads: Number(match.maxResumeDownloads || 0),
                 maxTeamSeats: Number(match.maxTeamSeats || 0),
                 maxCandidateInvites: Number(match.maxCandidateInvites || 0),
+                maxFeaturedJobs: Number(match.maxFeaturedJobs || 0),
                 features: match.features || [],
                 planType: 'ADDON',
             };
@@ -228,6 +246,7 @@ let SubscriptionsService = class SubscriptionsService {
                 extraResumeDownloads: 0,
                 extraTeamSeats: 0,
                 extraCandidateInvites: 0,
+                extraFeaturedJobs: 0,
                 currentPeriodStart: now,
                 currentPeriodEnd: monthLater,
             });
@@ -253,12 +272,17 @@ let SubscriptionsService = class SubscriptionsService {
         const daysRemaining = sub.currentPeriodEnd
             ? Math.ceil((new Date(sub.currentPeriodEnd).getTime() - now.getTime()) / 86400000)
             : 30;
+        const liveActiveFeaturedJobs = await this.jobRepo.count({
+            where: { tenantId: tenant.id, status: job_posting_entity_1.JobStatus.PUBLISHED, isFeatured: true },
+        });
         const plan = sub.plan;
         const totalJobsLimit = (plan.maxActiveJobs || 0) + (sub.extraActiveJobs || 0);
         const totalResumesLimit = (plan.maxResumeDownloads || 0) + (sub.extraResumeDownloads || 0);
         const totalSeatsLimit = (plan.maxTeamSeats || 0) + (sub.extraTeamSeats || 0);
         const totalInvitesLimit = (plan.maxCandidateInvites || 0) + (sub.extraCandidateInvites || 0);
+        const totalFeaturedLimit = (plan.maxFeaturedJobs || 0) + (sub.extraFeaturedJobs || 0);
         const invitesUsed = sub.candidateInvitesUsed || 0;
+        const featuredUsed = sub.featuredJobsUsed || 0;
         return {
             id: sub.id,
             tenantId: tenant.id,
@@ -280,6 +304,7 @@ let SubscriptionsService = class SubscriptionsService {
                 maxResumeDownloads: totalResumesLimit,
                 maxTeamSeats: totalSeatsLimit,
                 maxCandidateInvites: totalInvitesLimit,
+                maxFeaturedJobs: totalFeaturedLimit,
                 features: plan.features,
             },
             quotas: {
@@ -306,6 +331,14 @@ let SubscriptionsService = class SubscriptionsService {
                     limit: totalInvitesLimit,
                     remaining: Math.max(0, totalInvitesLimit - invitesUsed),
                     percentUsed: totalInvitesLimit > 0 ? Math.min(100, Math.round((invitesUsed / totalInvitesLimit) * 100)) : 0,
+                },
+                featuredJobs: {
+                    used: featuredUsed,
+                    limit: totalFeaturedLimit,
+                    remaining: totalFeaturedLimit === -1 ? 999 : Math.max(0, totalFeaturedLimit - featuredUsed),
+                    activeConcurrentCount: liveActiveFeaturedJobs,
+                    maxConcurrentAllowed: 1,
+                    percentUsed: totalFeaturedLimit > 0 ? Math.min(100, Math.round((featuredUsed / totalFeaturedLimit) * 100)) : 0,
                 },
             },
         };
@@ -425,11 +458,13 @@ let SubscriptionsService = class SubscriptionsService {
             sub.currentPeriodStart = now;
             sub.currentPeriodEnd = periodEnd;
             sub.resumeDownloadsUsed = 0;
+            sub.featuredJobsUsed = 0;
             sub.candidateInvitesUsed = 0;
             sub.extraActiveJobs = 0;
             sub.extraResumeDownloads = 0;
             sub.extraTeamSeats = 0;
             sub.extraCandidateInvites = 0;
+            sub.extraFeaturedJobs = 0;
             await this.subRepo.save(sub);
         }
         else {
@@ -445,6 +480,7 @@ let SubscriptionsService = class SubscriptionsService {
                 extraResumeDownloads: 0,
                 extraTeamSeats: 0,
                 extraCandidateInvites: 0,
+                extraFeaturedJobs: 0,
                 currentPeriodStart: now,
                 currentPeriodEnd: periodEnd,
             });
@@ -467,6 +503,7 @@ let SubscriptionsService = class SubscriptionsService {
                 resumeDownloads: plan.maxResumeDownloads,
                 teamSeats: plan.maxTeamSeats,
                 candidateInvites: plan.maxCandidateInvites || 0,
+                featuredJobs: plan.maxFeaturedJobs || 0,
             },
             periodStart: now,
             periodEnd,
@@ -517,12 +554,14 @@ let SubscriptionsService = class SubscriptionsService {
         sub.extraResumeDownloads = (sub.extraResumeDownloads || 0) + (addon.maxResumeDownloads || 0);
         sub.extraTeamSeats = (sub.extraTeamSeats || 0) + (addon.maxTeamSeats || 0);
         sub.extraCandidateInvites = (sub.extraCandidateInvites || 0) + (addon.maxCandidateInvites || 0);
+        sub.extraFeaturedJobs = (sub.extraFeaturedJobs || 0) + (addon.maxFeaturedJobs || 0);
         await this.subRepo.save(sub);
         const quotaDetails = {
             activeJobs: addon.maxActiveJobs || 0,
             resumeDownloads: addon.maxResumeDownloads || 0,
             teamSeats: addon.maxTeamSeats || 0,
             candidateInvites: addon.maxCandidateInvites || 0,
+            featuredJobs: addon.maxFeaturedJobs || 0,
         };
         const invoiceNum = `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
         const txn = await this.txnRepo.save({

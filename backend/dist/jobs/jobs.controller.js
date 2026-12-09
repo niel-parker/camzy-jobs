@@ -48,8 +48,12 @@ let JobsController = class JobsController {
     async deleteJob(id) {
         return await this.jobsService.deleteJob(id);
     }
-    async featureJob(id) {
-        return await this.jobsService.featureJob(id);
+    async featureJob(id, req) {
+        const authUser = await this.jobsService.resolveUserFromAuthHeader(req?.headers?.authorization);
+        return await this.jobsService.featureJob(id, authUser);
+    }
+    async unfeatureJob(id) {
+        return await this.jobsService.unfeatureJob(id);
     }
 };
 exports.JobsController = JobsController;
@@ -132,12 +136,21 @@ __decorate([
 ], JobsController.prototype, "deleteJob", null);
 __decorate([
     (0, common_1.Post)(':id/feature'),
-    (0, swagger_1.ApiOperation)({ summary: 'Promote job posting to Featured status (Consumes Featured Job Credit)' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Promote job posting to Featured status (Consumes Featured Job Credit, max 1 live at a time)' }),
+    __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:returntype", Promise)
+], JobsController.prototype, "featureJob", null);
+__decorate([
+    (0, common_1.Post)(':id/unfeature'),
+    (0, swagger_1.ApiOperation)({ summary: 'Remove Featured boost from an active job posting' }),
     __param(0, (0, common_1.Param)('id')),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String]),
     __metadata("design:returntype", Promise)
-], JobsController.prototype, "featureJob", null);
+], JobsController.prototype, "unfeatureJob", null);
 exports.JobsController = JobsController = __decorate([
     (0, swagger_1.ApiTags)('Jobs Engine (Company Postings & Search)'),
     (0, common_1.Controller)('api/v1/jobs'),

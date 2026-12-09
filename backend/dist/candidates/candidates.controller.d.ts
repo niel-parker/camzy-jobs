@@ -9,7 +9,7 @@ export declare class CandidatesController {
     constructor(candidatesService: CandidatesService, storageService: StorageService, authService: AuthService);
     uploadResume(file: Express.Multer.File, req: any): Promise<{
         success: boolean;
-        storage: "s3" | "local";
+        storage: "local" | "s3";
         filename: string;
         originalName: string;
         size: number;
@@ -20,7 +20,7 @@ export declare class CandidatesController {
     getResumeFile(filename: string, download: string | undefined, customFilename: string | undefined, req: any, res: Response): Promise<any>;
     uploadAvatar(file: Express.Multer.File, req: any): Promise<{
         success: boolean;
-        storage: "s3" | "local";
+        storage: "local" | "s3";
         s3Key: string;
         s3Url: string;
         filename: string;

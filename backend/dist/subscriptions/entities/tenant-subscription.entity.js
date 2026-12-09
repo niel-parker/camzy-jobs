@@ -86,6 +86,10 @@ __decorate([
     __metadata("design:type", Number)
 ], TenantSubscription.prototype, "extraCandidateInvites", void 0);
 __decorate([
+    (0, typeorm_1.Column)({ type: 'int', default: 0 }),
+    __metadata("design:type", Number)
+], TenantSubscription.prototype, "extraFeaturedJobs", void 0);
+__decorate([
     (0, typeorm_1.Column)({ type: 'timestamp' }),
     __metadata("design:type", Date)
 ], TenantSubscription.prototype, "currentPeriodStart", void 0);

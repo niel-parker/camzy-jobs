@@ -543,6 +543,7 @@ export function AdminCompaniesDirectory() {
                     const maxJobs = company.maxActiveJobs ?? company.maxJobs ?? 0;
                     const resumeLimit = company.resumeDownloadsLimit ?? company.maxResumeDownloads ?? 0;
                     const inviteLimit = company.candidateInvitesLimit ?? company.maxCandidateInvites ?? 0;
+                    const featuredLimit = company.featuredJobsLimit ?? company.maxFeaturedJobs ?? 0;
                     const seats = company.maxTeamSeats ?? 1;
                     const subStatus = (company.subscriptionStatus || 'NONE').toUpperCase();
                     const subBadgeColor =
@@ -642,6 +643,9 @@ export function AdminCompaniesDirectory() {
                           </div>
                           <div>
                             Invites: <span className="font-semibold theme-text">{company.candidateInvitesUsed || 0}</span> / {inviteLimit === -1 ? 'Unlimited' : inviteLimit} &bull; Seats: {seats}
+                          </div>
+                          <div>
+                            Featured: <span className="font-semibold text-amber-500">{company.featuredJobsUsed || 0}</span> / {featuredLimit === -1 ? 'Unlimited' : featuredLimit}
                           </div>
                         </td>
 

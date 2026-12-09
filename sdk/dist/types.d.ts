@@ -224,12 +224,17 @@ export interface TenantSubscriptionOverview {
         maxResumeDownloads: number;
         maxTeamSeats: number;
         maxCandidateInvites?: number;
+        maxFeaturedJobs?: number;
     };
     quotas: {
         activeJobs: QuotaProgress;
         resumeDownloads: QuotaProgress;
         teamSeats: QuotaProgress;
         candidateInvites?: QuotaProgress;
+        featuredJobs?: QuotaProgress & {
+            activeConcurrentCount?: number;
+            maxConcurrentAllowed?: number;
+        };
     };
 }
 export interface BillingTransaction {
@@ -249,6 +254,7 @@ export interface BillingTransaction {
         resumeDownloads?: number;
         teamSeats?: number;
         candidateInvites?: number;
+        featuredJobs?: number;
     };
     periodStart?: string;
     periodEnd?: string;
@@ -435,6 +441,7 @@ export interface SubscriptionPackageItem {
     maxResumeDownloads: number;
     maxTeamSeats: number;
     maxCandidateInvites?: number;
+    maxFeaturedJobs?: number;
     features: string[];
     isActive?: boolean;
 }
@@ -538,6 +545,9 @@ export interface CompanyDirectoryItem {
     candidateInvitesUsed?: number;
     candidateInvitesLimit?: number;
     maxCandidateInvites?: number;
+    featuredJobsUsed?: number;
+    featuredJobsLimit?: number;
+    maxFeaturedJobs?: number;
     maxTeamSeats?: number;
     usersCount?: number;
     createdAt: string;

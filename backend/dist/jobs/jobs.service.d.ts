@@ -60,12 +60,14 @@ export declare class JobsService implements OnModuleInit {
     private syncSubscriptionActiveJobs;
     getActiveJobsCountForTenant(tenantId: string): Promise<number>;
     getPlanJobLimitForTenant(tenantId: string): Promise<number>;
+    private assertAndConsumeFeaturedJobQuota;
     createJob(jobData: Partial<JobListingDto>, isSuperAdmin?: boolean, authUser?: User | null): Promise<JobListingDto>;
     repostJob(originalJobId: string, editedData: Partial<JobListingDto>, user?: any): Promise<JobListingDto>;
     updateJob(id: string, updateData: Partial<JobListingDto>, isSuperAdmin?: boolean): Promise<JobListingDto>;
     deleteJob(id: string): Promise<{
         success: boolean;
     }>;
-    featureJob(id: string): Promise<JobListingDto>;
+    featureJob(id: string, authUser?: User | null): Promise<JobListingDto>;
+    unfeatureJob(id: string): Promise<JobListingDto>;
     private mapToDto;
 }

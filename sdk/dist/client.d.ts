@@ -184,6 +184,7 @@ export declare class JobPortalSdk {
         success: boolean;
     }>;
     featureJob(id: string): Promise<JobListing>;
+    unfeatureJob(id: string): Promise<JobListing>;
     getDashboardMetrics(): Promise<DashboardMetrics>;
     getCurrentSubscription(tenantId?: string): Promise<any>;
     getBillingTransactions(tenantId?: string): Promise<any[]>;

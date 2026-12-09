@@ -333,6 +333,11 @@ class JobPortalSdk {
             method: 'POST',
         });
     }
+    async unfeatureJob(id) {
+        return this.request(`/jobs/${id}/unfeature`, {
+            method: 'POST',
+        });
+    }
     // Admin Dashboard Metrics
     async getDashboardMetrics() {
         return this.request('/admin/metrics');

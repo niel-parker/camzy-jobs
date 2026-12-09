@@ -208,6 +208,45 @@ let JobsService = class JobsService {
         });
         return (sub?.plan?.maxActiveJobs ?? 2) + (sub?.extraActiveJobs ?? 0);
     }
+    async assertAndConsumeFeaturedJobQuota(tenantId, excludeJobId, isSuperAdmin = false) {
+        if (isSuperAdmin || !tenantId)
+            return;
+        await this.expireOverdueJobs();
+        const activeFeaturedQb = this.jobRepo
+            .createQueryBuilder('job')
+            .where('job.tenantId = :tenantId', { tenantId })
+            .andWhere('job.status = :status', { status: job_posting_entity_1.JobStatus.PUBLISHED })
+            .andWhere('job.isFeatured = :isFeatured', { isFeatured: true })
+            .andWhere('(job.expiresAt IS NULL OR job.expiresAt > :now)', { now: new Date() });
+        if (excludeJobId) {
+            activeFeaturedQb.andWhere('job.id != :excludeJobId', { excludeJobId });
+        }
+        const existingFeatured = await activeFeaturedQb.getOne();
+        if (existingFeatured) {
+            throw new common_1.ForbiddenException(`Only 1 featured job can be active at a time per company. "${existingFeatured.title}" is currently featured — please unfeature it or wait for it to close/expire first.`);
+        }
+        const sub = await this.subRepo.findOne({
+            where: { tenantId },
+            relations: { plan: true },
+            order: { createdAt: 'DESC' },
+        });
+        if (!sub || sub.status !== tenant_subscription_entity_1.SubscriptionStatus.ACTIVE) {
+            throw new common_1.ForbiddenException('An active subscription plan is required to feature a job. Please check your plan in Billing.');
+        }
+        if (sub.currentPeriodEnd && new Date(sub.currentPeriodEnd).getTime() <= Date.now()) {
+            throw new common_1.ForbiddenException('Your subscription period has expired. Renew your plan in Billing to feature jobs.');
+        }
+        const limit = (sub.plan?.maxFeaturedJobs ?? 0) + (sub.extraFeaturedJobs ?? 0);
+        const used = sub.featuredJobsUsed || 0;
+        if (limit === 0) {
+            throw new common_1.ForbiddenException('Featured Jobs are not included in your current subscription plan. Upgrade your plan in Billing to unlock Featured Job boosts.');
+        }
+        if (limit !== -1 && used >= limit) {
+            throw new common_1.ForbiddenException(`Featured Job quota reached (${used}/${limit} used this billing cycle). Upgrade your plan or buy a Featured Job add-on pack in Billing.`);
+        }
+        sub.featuredJobsUsed = used + 1;
+        await this.subRepo.save(sub);
+    }
     async createJob(jobData, isSuperAdmin = false, authUser) {
         let postedByUserId = authUser?.id || jobData.postedByUserId;
         let poster = authUser || null;
@@ -251,6 +290,10 @@ let JobsService = class JobsService {
         }
         else {
             expiresAt = new Date(Date.now() + THIRTY_DAYS_MS);
+        }
+        const wantFeatured = Boolean(jobData.isFeatured);
+        if (wantFeatured) {
+            await this.assertAndConsumeFeaturedJobQuota(tenantId || '', undefined, isSuperAdmin);
         }
         const slugBase = (jobData.title || 'job').toLowerCase().replace(/[^a-z0-9]+/g, '-');
         const slug = `${slugBase}-${Date.now().toString().slice(-4)}`;
@@ -307,6 +350,10 @@ let JobsService = class JobsService {
             if (slotsOccupied + 1 > planMaxJobs) {
                 throw new common_1.ForbiddenException(`Job posting quota exceeded! Your plan limit is ${planMaxJobs} active jobs. Upgrade your company subscription to repost.`);
             }
+        }
+        const wantFeatured = editedData.isFeatured !== undefined ? Boolean(editedData.isFeatured) : false;
+        if (wantFeatured) {
+            await this.assertAndConsumeFeaturedJobQuota(tenantId, originalJob.status === job_posting_entity_1.JobStatus.PUBLISHED ? originalJob.id : undefined, user?.role === 'SUPER_ADMIN');
         }
         if (originalJob.status === job_posting_entity_1.JobStatus.PUBLISHED) {
             originalJob.status = job_posting_entity_1.JobStatus.ARCHIVED;
@@ -395,8 +442,16 @@ let JobsService = class JobsService {
             job.skills = updateData.skills;
         if (updateData.isRemote !== undefined)
             job.isRemote = updateData.isRemote;
-        if (updateData.isFeatured !== undefined)
-            job.isFeatured = updateData.isFeatured;
+        if (updateData.isFeatured !== undefined) {
+            const nextFeatured = Boolean(updateData.isFeatured);
+            if (nextFeatured && !job.isFeatured) {
+                if (job.status !== job_posting_entity_1.JobStatus.PUBLISHED) {
+                    throw new common_1.BadRequestException('Only active published jobs can be marked as Featured.');
+                }
+                await this.assertAndConsumeFeaturedJobQuota(job.tenantId, job.id, isSuperAdmin);
+            }
+            job.isFeatured = nextFeatured;
+        }
         if (updateData.applyType !== undefined)
             job.applyType = updateData.applyType;
         if (updateData.applyUrl !== undefined)
@@ -429,14 +484,31 @@ let JobsService = class JobsService {
         await this.syncSubscriptionActiveJobs(tid);
         return { success: true };
     }
-    async featureJob(id) {
+    async featureJob(id, authUser) {
         const job = await this.jobRepo.findOne({ where: { id } });
         if (!job) {
             throw new common_1.NotFoundException(`Job ${id} not found`);
         }
+        if (job.isFeatured) {
+            return this.findOne(id);
+        }
+        if (job.status !== job_posting_entity_1.JobStatus.PUBLISHED || (job.expiresAt && new Date(job.expiresAt) <= new Date())) {
+            throw new common_1.BadRequestException('Only active published jobs can be promoted to Featured.');
+        }
+        const isSuperAdmin = authUser?.role === 'SUPER_ADMIN';
+        await this.assertAndConsumeFeaturedJobQuota(job.tenantId, job.id, isSuperAdmin);
         job.isFeatured = true;
         await this.jobRepo.save(job);
         await this.syncSubscriptionActiveJobs(job.tenantId);
+        return this.findOne(id);
+    }
+    async unfeatureJob(id) {
+        const job = await this.jobRepo.findOne({ where: { id } });
+        if (!job) {
+            throw new common_1.NotFoundException(`Job ${id} not found`);
+        }
+        job.isFeatured = false;
+        await this.jobRepo.save(job);
         return this.findOne(id);
     }
     mapToDto(job) {

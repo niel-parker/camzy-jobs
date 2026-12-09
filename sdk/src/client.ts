@@ -486,6 +486,12 @@ export class JobPortalSdk {
     });
   }
 
+  async unfeatureJob(id: string): Promise<JobListing> {
+    return this.request<JobListing>(`/jobs/${id}/unfeature`, {
+      method: 'POST',
+    });
+  }
+
   // Admin Dashboard Metrics
   async getDashboardMetrics(): Promise<DashboardMetrics> {
     return this.request<DashboardMetrics>('/admin/metrics');
