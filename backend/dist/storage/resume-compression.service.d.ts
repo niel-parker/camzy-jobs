@@ -9,12 +9,16 @@ export interface ResumeCompressionResult {
 }
 export declare class ResumeCompressionService {
     private readonly logger;
+    private readonly TARGET_REDUCTION_RATIO;
     compressResume(params: {
         buffer: Buffer;
         originalName: string;
         mimeType?: string;
     }): Promise<ResumeCompressionResult>;
+    private runGhostscriptPdfPass;
+    private tryPdfLibRepack;
+    private runPdfRasterFallback;
     private compressPdf;
-    private compressImage;
+    private compressImageAdaptive;
     private compressZipDocument;
 }
