@@ -1,12 +1,17 @@
 'use client';
 
-import React, { useEffect, useState, useRef, Suspense } from 'react';
+import React, { useEffect, useState, useRef, useMemo, Suspense } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { DashboardLayout } from '../../../../components/DashboardLayout';
 import { useTheme } from '../../../../context/ThemeContext';
 import { ProfileResumeModal } from '../../../../components/ProfileResumeModal';
-import { downloadResumeDirect } from '../../../../utils/media';
+import {
+  downloadResumeDirect,
+  fetchProtectedResumePreview,
+  ProtectedResumePreviewResult,
+  resolveMediaUrl,
+} from '../../../../utils/media';
 import {
   ArrowLeft,
   User,
@@ -29,22 +34,31 @@ import {
   Sparkles,
   Languages,
   FolderGit2,
+  ExternalLink,
+  Eye,
   X,
 } from 'lucide-react';
 
-function resolveResumeUrl(rawUrl?: string) {
-  if (!rawUrl || rawUrl.includes('example.com')) {
-    return null;
+function parseArraySafe(raw: any): any[] {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    } catch {
+      return raw
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
   }
-  if (rawUrl.startsWith('/uploads')) {
-    const base =
-      process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/v1\/?$/, '') ||
-      (typeof window !== 'undefined' && window.location.hostname === 'jobs.camzytech.com'
-        ? 'https://api.jobs.camzytech.com'
-        : 'http://localhost:4000');
-    return `${base}${rawUrl}`;
-  }
-  return rawUrl;
+  return [];
+}
+
+function parseSkillsSafe(raw: any): string[] {
+  return parseArraySafe(raw)
+    .map((s: any) => (typeof s === 'string' ? s.trim() : String(s?.name || s?.label || '').trim()))
+    .filter(Boolean);
 }
 
 function formatSalaryInr(val?: number | string | null) {
@@ -69,6 +83,15 @@ function EmployerCandidateProfileContent() {
   const [actionToast, setActionToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const [showResumeModal, setShowResumeModal] = useState(false);
+
+  // Inline bottom Resume Preview state
+  const [selectedResumeIdx, setSelectedResumeIdx] = useState(0);
+  const [previewMode, setPreviewMode] = useState<'file' | 'formatted'>('file');
+  const [previewState, setPreviewState] = useState<{
+    loading: boolean;
+    error: string | null;
+    data: ProtectedResumePreviewResult | null;
+  }>({ loading: false, error: null, data: null });
 
   // Quick Invite modal
   const [isInviteOpen, setIsInviteOpen] = useState(false);
@@ -255,6 +278,83 @@ function EmployerCandidateProfileContent() {
   const inviteRemaining = subscription?.quotas?.candidateInvites?.remaining;
   const inviteLimit = subscription?.quotas?.candidateInvites?.limit;
 
+  const resumesList = useMemo(() => {
+    if (!candidate) return [];
+    const list = parseArraySafe(candidate.resumes)
+      .map((r: any, idx: number) => {
+        const url = r?.resumeUrl || r?.url || '';
+        return {
+          id: r?.id || `res_${idx}`,
+          title: r?.title || (url ? url.split('/').pop() : `Resume_${idx + 1}.pdf`),
+          resumeUrl: url,
+          isDefault: Boolean(r?.isDefault),
+        };
+      })
+      .filter((r: any) => r.resumeUrl && !r.resumeUrl.includes('example.com') && !r.resumeUrl.includes('sample-resume'));
+
+    if (list.length === 0 && candidate.resumeUrl && !candidate.resumeUrl.includes('example.com') && !candidate.resumeUrl.includes('sample-resume')) {
+      list.push({
+        id: 'res_primary',
+        title: candidate.resumeUrl.split('/').pop() || 'Primary Resume',
+        resumeUrl: candidate.resumeUrl,
+        isDefault: true,
+      });
+    }
+    return list;
+  }, [candidate]);
+
+  const activePreviewResume = resumesList[selectedResumeIdx] || resumesList[0] || null;
+  const activePreviewUrl = activePreviewResume?.resumeUrl || null;
+
+  useEffect(() => {
+    if (!resumesList.length) return;
+    const defIdx = resumesList.findIndex((r: any) => r.isDefault);
+    setSelectedResumeIdx(defIdx >= 0 ? defIdx : 0);
+  }, [resumesList]);
+
+  useEffect(() => {
+    let active = true;
+    let createdBlobUrl: string | null = null;
+
+    if (!activePreviewUrl) {
+      setPreviewState({ loading: false, error: null, data: null });
+      return;
+    }
+
+    setPreviewState({ loading: true, error: null, data: null });
+    fetchProtectedResumePreview(activePreviewUrl)
+      .then((res) => {
+        if (!active) {
+          URL.revokeObjectURL(res.blobUrl);
+          return;
+        }
+        createdBlobUrl = res.blobUrl;
+        setPreviewState({ loading: false, error: null, data: res });
+      })
+      .catch((err: any) => {
+        if (!active) return;
+        setPreviewState({
+          loading: false,
+          error: err?.message || 'Unable to load uploaded file preview.',
+          data: null,
+        });
+      });
+
+    return () => {
+      active = false;
+      if (createdBlobUrl) {
+        URL.revokeObjectURL(createdBlobUrl);
+      }
+    };
+  }, [activePreviewUrl]);
+
+  const skillsList = useMemo(() => parseSkillsSafe(candidate?.skills), [candidate]);
+  const experienceList = useMemo(() => parseArraySafe(candidate?.experience), [candidate]);
+  const educationList = useMemo(() => parseArraySafe(candidate?.education), [candidate]);
+  const certificationsList = useMemo(() => parseArraySafe(candidate?.certifications), [candidate]);
+  const projectsList = useMemo(() => parseArraySafe(candidate?.projects), [candidate]);
+  const languagesList = useMemo(() => parseArraySafe(candidate?.languages), [candidate]);
+
   const fullName = candidate?.user
     ? `${candidate.user.firstName || ''} ${candidate.user.lastName || ''}`.trim()
     : 'Candidate Profile';
@@ -367,7 +467,7 @@ function EmployerCandidateProfileContent() {
                 <div className="flex items-start gap-4">
                   <div className="w-20 h-20 rounded-2xl bg-indigo-600 text-white font-black text-2xl flex items-center justify-center shadow-lg border-2 border-indigo-400 overflow-hidden shrink-0">
                     {candidate.user?.avatarUrl ? (
-                      <img src={candidate.user.avatarUrl} alt={fullName} className="w-full h-full object-cover" />
+                      <img src={resolveMediaUrl(candidate.user.avatarUrl)} alt={fullName} className="w-full h-full object-cover" />
                     ) : (
                       <User className="w-9 h-9 text-white" />
                     )}
@@ -416,10 +516,14 @@ function EmployerCandidateProfileContent() {
                     type="button"
                     onClick={handleDownloadResume}
                     className="px-4 py-2 rounded-xl border border-indigo-500/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
-                    title="Downloads attached CV and deducts 1 Resume DB credit"
+                    title={
+                      unlockDaysLeft !== null
+                        ? `Already unlocked (${unlockDaysLeft}d left) — downloads attached CV without extra credit`
+                        : 'Downloads attached CV and deducts 1 Resume DB credit (valid 30 days)'
+                    }
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Download Resume (-1)</span>
+                    <span>{unlockDaysLeft !== null ? 'Download Resume' : 'Download Resume (-1)'}</span>
                   </button>
                 </div>
               </div>
@@ -508,13 +612,13 @@ function EmployerCandidateProfileContent() {
             </div>
 
             {/* Technical Skills */}
-            {Array.isArray(candidate.skills) && candidate.skills.length > 0 && (
-              <div className="p-6 rounded-2xl border theme-border theme-surface space-y-3">
-                <h2 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4" /> Key Technical Skills & Competencies
-                </h2>
+            <div className="p-6 rounded-2xl border theme-border theme-surface space-y-3">
+              <h2 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4" /> Key Technical Skills & Competencies ({skillsList.length})
+              </h2>
+              {skillsList.length > 0 ? (
                 <div className="flex flex-wrap gap-2">
-                  {candidate.skills.map((skill: string, idx: number) => (
+                  {skillsList.map((skill: string, idx: number) => (
                     <span
                       key={idx}
                       className="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20"
@@ -523,23 +627,26 @@ function EmployerCandidateProfileContent() {
                     </span>
                   ))}
                 </div>
-              </div>
-            )}
+              ) : (
+                <p className="text-xs theme-muted italic">No skills added by candidate.</p>
+              )}
+            </div>
 
             {/* Work Experience */}
             <div className="p-6 rounded-2xl border theme-border theme-surface space-y-4">
               <h2 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
-                <Briefcase className="w-4 h-4" /> Work Experience ({candidate.experience?.length || 0})
+                <Briefcase className="w-4 h-4" /> Work Experience ({experienceList.length})
               </h2>
-              {Array.isArray(candidate.experience) && candidate.experience.length > 0 ? (
+              {experienceList.length > 0 ? (
                 <div className="space-y-3">
-                  {candidate.experience.map((exp: any, idx: number) => (
-                    <div key={idx} className="p-4 rounded-xl border theme-border bg-slate-50/40 dark:bg-slate-900/40 space-y-1.5">
+                  {experienceList.map((exp: any, idx: number) => (
+                    <div key={exp.id || idx} className="p-4 rounded-xl border theme-border bg-slate-50/40 dark:bg-slate-900/40 space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
-                          <h3 className="text-sm font-extrabold theme-text">{exp.designation || exp.title}</h3>
+                          <h3 className="text-sm font-extrabold theme-text">{exp.designation || exp.title || 'Role'}</h3>
                           <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                            {exp.companyName || exp.company}
+                            {exp.companyName || exp.company || 'Company'}
+                            {exp.location ? ` • ${exp.location}` : ''}
                           </p>
                         </div>
                         <span className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 theme-muted font-bold flex items-center gap-1">
@@ -563,71 +670,137 @@ function EmployerCandidateProfileContent() {
             {/* Education */}
             <div className="p-6 rounded-2xl border theme-border theme-surface space-y-4">
               <h2 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
-                <GraduationCap className="w-4 h-4" /> Education & Qualifications
+                <GraduationCap className="w-4 h-4" /> Education & Qualifications ({educationList.length})
               </h2>
-              {Array.isArray(candidate.education) && candidate.education.length > 0 ? (
+              {educationList.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {candidate.education.map((edu: any, idx: number) => (
-                    <div key={idx} className="p-4 rounded-xl border theme-border bg-slate-50/40 dark:bg-slate-900/40 space-y-1">
-                      <h3 className="text-sm font-extrabold theme-text">{edu.degree}</h3>
-                      <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400">{edu.institution}</p>
-                      <p className="text-[11px] theme-muted">
-                        {edu.fieldOfStudy ? `${edu.fieldOfStudy} • ` : ''}
-                        Year: {edu.endYear || 'Completed'}
-                        {edu.grade ? ` • Grade: ${edu.grade}` : ''}
-                      </p>
-                    </div>
-                  ))}
+                  {educationList.map((edu: any, idx: number) => {
+                    const deg = edu.degree || edu.degree_title || 'Degree';
+                    const yr = edu.endYear || edu.year || '';
+                    const grade = edu.grade || edu.result || '';
+                    return (
+                      <div key={edu.id || idx} className="p-4 rounded-xl border theme-border bg-slate-50/40 dark:bg-slate-900/40 space-y-1">
+                        <h3 className="text-sm font-extrabold theme-text">{deg}</h3>
+                        {edu.institution && (
+                          <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400">{edu.institution}</p>
+                        )}
+                        <p className="text-[11px] theme-muted">
+                          {edu.fieldOfStudy ? `${edu.fieldOfStudy} • ` : ''}
+                          {edu.startYear ? `${edu.startYear} – ` : ''}
+                          {yr || 'Completed'}
+                          {grade ? ` • Grade: ${grade}` : ''}
+                        </p>
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="text-xs theme-muted italic">No education records provided.</p>
               )}
             </div>
 
-            {/* Certifications, Projects & Languages */}
-            {(candidate.certifications?.length > 0 || candidate.projects?.length > 0 || candidate.languages?.length > 0) && (
+            {/* Projects */}
+            <div className="p-6 rounded-2xl border theme-border theme-surface space-y-4">
+              <h2 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                <FolderGit2 className="w-4 h-4" /> Projects ({projectsList.length})
+              </h2>
+              {projectsList.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {projectsList.map((p: any, i: number) => {
+                    const pTitle = p.projectTitle || p.title || p.name || `Project ${i + 1}`;
+                    const pDesc = p.projectDescription || p.description || '';
+                    const pTechs = parseSkillsSafe(p.technologies);
+                    const pUrl = p.projectUrl || p.url || '';
+                    return (
+                      <div key={p.id || i} className="p-4 rounded-xl border theme-border bg-slate-50/40 dark:bg-slate-900/40 space-y-2">
+                        <div>
+                          <div className="font-extrabold text-sm theme-text">{pTitle}</div>
+                          {(p.role || p.client) && (
+                            <div className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                              {[p.role, p.client].filter(Boolean).join(' • ')}
+                            </div>
+                          )}
+                        </div>
+                        {pDesc && <p className="theme-muted text-xs leading-relaxed whitespace-pre-line">{pDesc}</p>}
+                        {pTechs.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {pTechs.map((t: string, tIdx: number) => (
+                              <span
+                                key={tIdx}
+                                className="px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 text-[10px] font-bold"
+                              >
+                                {t}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {pUrl && (
+                          <a
+                            href={pUrl.startsWith('http') ? pUrl : `https://${pUrl}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                          >
+                            <ExternalLink className="w-3 h-3" /> View Project
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs theme-muted italic">No projects added by candidate yet.</p>
+              )}
+            </div>
+
+            {/* Certifications & Languages */}
+            {(certificationsList.length > 0 || languagesList.length > 0) && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {candidate.certifications?.length > 0 && (
+                {certificationsList.length > 0 && (
                   <div className="p-5 rounded-2xl border theme-border theme-surface space-y-3">
                     <h2 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
-                      <Award className="w-4 h-4" /> Certifications
+                      <Award className="w-4 h-4" /> Certifications ({certificationsList.length})
                     </h2>
                     <div className="space-y-2 text-xs">
-                      {candidate.certifications.map((c: any, i: number) => (
-                        <div key={i} className="p-3 rounded-xl border theme-border">
-                          <div className="font-bold theme-text">{c.name}</div>
-                          <div className="theme-muted text-[11px]">{c.issuingOrg} {c.issueDate ? `• ${c.issueDate}` : ''}</div>
+                      {certificationsList.map((c: any, i: number) => (
+                        <div key={c.id || i} className="p-3 rounded-xl border theme-border bg-slate-50/40 dark:bg-slate-900/40 space-y-1">
+                          <div className="font-bold theme-text">{c.title || c.name}</div>
+                          <div className="theme-muted text-[11px]">
+                            {c.issuingOrganization || c.issuingOrg}
+                            {c.issueDate ? ` • Issued ${c.issueDate}` : ''}
+                            {c.expiryDate ? ` – ${c.expiryDate}` : ''}
+                          </div>
+                          {c.credentialUrl && (
+                            <a
+                              href={c.credentialUrl.startsWith('http') ? c.credentialUrl : `https://${c.credentialUrl}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                            >
+                              <ExternalLink className="w-3 h-3" /> Verify Credential
+                            </a>
+                          )}
                         </div>
                       ))}
                     </div>
                   </div>
                 )}
 
-                {candidate.projects?.length > 0 && (
-                  <div className="p-5 rounded-2xl border theme-border theme-surface space-y-3">
+                {languagesList.length > 0 && (
+                  <div
+                    className={`p-5 rounded-2xl border theme-border theme-surface space-y-3 ${
+                      certificationsList.length === 0 ? 'md:col-span-2' : ''
+                    }`}
+                  >
                     <h2 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
-                      <FolderGit2 className="w-4 h-4" /> Projects
-                    </h2>
-                    <div className="space-y-2 text-xs">
-                      {candidate.projects.map((p: any, i: number) => (
-                        <div key={i} className="p-3 rounded-xl border theme-border space-y-1">
-                          <div className="font-bold theme-text">{p.title || p.name}</div>
-                          {p.description && <p className="theme-muted text-[11px]">{p.description}</p>}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {candidate.languages?.length > 0 && (
-                  <div className="p-5 rounded-2xl border theme-border theme-surface space-y-3 md:col-span-2">
-                    <h2 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
-                      <Languages className="w-4 h-4" /> Languages
+                      <Languages className="w-4 h-4" /> Languages ({languagesList.length})
                     </h2>
                     <div className="flex flex-wrap gap-2 text-xs">
-                      {candidate.languages.map((l: any, i: number) => (
-                        <span key={i} className="px-3 py-1 rounded-xl border theme-border font-bold theme-text">
-                          {l.language || l.name} {l.proficiency ? `(${l.proficiency})` : ''}
+                      {languagesList.map((l: any, i: number) => (
+                        <span key={i} className="px-3 py-1.5 rounded-xl border theme-border bg-slate-50/40 dark:bg-slate-900/40 font-bold theme-text">
+                          {typeof l === 'string'
+                            ? l
+                            : `${l.language || l.name}${l.proficiency ? ` (${l.proficiency})` : ''}`}
                         </span>
                       ))}
                     </div>
@@ -635,6 +808,234 @@ function EmployerCandidateProfileContent() {
                 )}
               </div>
             )}
+
+            {/* LAST SECTION: INLINE RESUME PREVIEW */}
+            <div className="p-6 rounded-2xl border theme-border theme-surface space-y-4 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b theme-border pb-3">
+                <div>
+                  <h2 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                    <Eye className="w-4 h-4" /> Resume Preview
+                  </h2>
+                  <p className="text-[11px] theme-muted mt-0.5">
+                    {activePreviewResume
+                      ? `Previewing attached CV: ${activePreviewResume.title}`
+                      : 'Formatted executive resume generated from candidate profile'}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {activePreviewResume && (
+                    <div className="inline-flex rounded-xl border theme-border p-0.5 bg-slate-100 dark:bg-slate-900 text-[11px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewMode('file')}
+                        className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
+                          previewMode === 'file'
+                            ? 'bg-indigo-600 text-white shadow-xs'
+                            : 'theme-muted hover:theme-text'
+                        }`}
+                      >
+                        Uploaded File
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewMode('formatted')}
+                        className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
+                          previewMode === 'formatted'
+                            ? 'bg-indigo-600 text-white shadow-xs'
+                            : 'theme-muted hover:theme-text'
+                        }`}
+                      >
+                        Formatted Profile
+                      </button>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleDownloadResume}
+                    className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download Resume</span>
+                  </button>
+                </div>
+              </div>
+
+              {resumesList.length > 1 && previewMode === 'file' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {resumesList.map((r: any, idx: number) => (
+                    <button
+                      key={r.id || idx}
+                      type="button"
+                      onClick={() => setSelectedResumeIdx(idx)}
+                      className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                        selectedResumeIdx === idx
+                          ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-500 text-indigo-700 dark:text-indigo-300'
+                          : 'theme-border theme-text hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>{r.title}</span>
+                      {r.isDefault && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                          Default
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {activePreviewResume && previewMode === 'file' ? (
+                previewState.loading ? (
+                  <div className="py-16 flex flex-col items-center justify-center rounded-xl border border-dashed theme-border gap-2">
+                    <Loader2 className="w-6 h-6 animate-spin text-indigo-500" />
+                    <p className="text-xs theme-muted font-semibold">Loading secure resume document...</p>
+                  </div>
+                ) : previewState.data?.isPdf ? (
+                  <iframe
+                    src={previewState.data.blobUrl}
+                    title={`${fullName} Resume Preview`}
+                    className="w-full h-[840px] rounded-xl border theme-border bg-white"
+                  />
+                ) : previewState.data?.isImage ? (
+                  <div className="p-4 rounded-xl border theme-border bg-slate-50 dark:bg-slate-950 flex justify-center overflow-auto max-h-[840px]">
+                    <img
+                      src={previewState.data.blobUrl}
+                      alt={`${fullName} Resume`}
+                      className="max-w-full h-auto rounded-lg shadow-md"
+                    />
+                  </div>
+                ) : (
+                  <div className="p-5 rounded-xl border border-dashed theme-border bg-slate-50/50 dark:bg-slate-900/40 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-bold theme-text">
+                          {previewState.error
+                            ? `File preview unavailable (${previewState.error}). Showing profile summary below.`
+                            : `Document format (${previewState.data?.filename || activePreviewResume.title}) cannot be embedded directly in browser — click Download Resume above, or review the formatted resume below.`}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="p-6 rounded-xl bg-white dark:bg-slate-950 border theme-border space-y-4 text-xs">
+                      <div className="border-b theme-border pb-3">
+                        <h3 className="text-lg font-black theme-text">{fullName}</h3>
+                        <p className="text-indigo-600 dark:text-indigo-400 font-bold">
+                          {candidate.headline || candidate.currentTitle || 'Professional'}
+                        </p>
+                        <p className="theme-muted mt-1">
+                          {candidate.user?.email || 'No email'} &bull; {candidate.user?.phoneNumber || 'No phone'}
+                        </p>
+                      </div>
+                      {candidate.summary && <p className="theme-text leading-relaxed whitespace-pre-line">{candidate.summary}</p>}
+                      {skillsList.length > 0 && (
+                        <div>
+                          <span className="font-black uppercase text-[10px] tracking-wider text-indigo-600 dark:text-indigo-400 block mb-1">
+                            Skills
+                          </span>
+                          <p className="theme-text">{skillsList.join(' • ')}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )
+              ) : (
+                <div className="p-6 sm:p-8 rounded-xl bg-white dark:bg-slate-950 border theme-border space-y-5 text-xs">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b theme-border pb-4">
+                    <div>
+                      <h3 className="text-xl font-black theme-text">{fullName}</h3>
+                      <p className="text-sm font-bold text-indigo-600 dark:text-indigo-400">
+                        {candidate.headline || candidate.currentTitle || 'Experienced Professional'}
+                      </p>
+                    </div>
+                    <div className="theme-muted space-y-0.5 sm:text-right">
+                      <div>{candidate.user?.email || 'Email not provided'}</div>
+                      <div>{candidate.user?.phoneNumber || 'Phone not provided'}</div>
+                      {Array.isArray(candidate.preferredLocations) && candidate.preferredLocations.length > 0 && (
+                        <div>{candidate.preferredLocations.join(', ')}</div>
+                      )}
+                    </div>
+                  </div>
+
+                  {candidate.summary && (
+                    <div>
+                      <h4 className="font-black uppercase text-[10px] tracking-wider text-indigo-600 dark:text-indigo-400 mb-1">
+                        Profile Summary
+                      </h4>
+                      <p className="theme-text leading-relaxed whitespace-pre-line">{candidate.summary}</p>
+                    </div>
+                  )}
+
+                  {skillsList.length > 0 && (
+                    <div>
+                      <h4 className="font-black uppercase text-[10px] tracking-wider text-indigo-600 dark:text-indigo-400 mb-1.5">
+                        Technical Skills
+                      </h4>
+                      <div className="flex flex-wrap gap-1.5">
+                        {skillsList.map((s: string, i: number) => (
+                          <span key={i} className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 theme-text font-semibold">
+                            {s}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {experienceList.length > 0 && (
+                    <div className="space-y-2">
+                      <h4 className="font-black uppercase text-[10px] tracking-wider text-indigo-600 dark:text-indigo-400">
+                        Experience
+                      </h4>
+                      {experienceList.map((e: any, i: number) => (
+                        <div key={i} className="border-l-2 border-indigo-500/40 pl-3 space-y-0.5">
+                          <div className="font-bold theme-text">
+                            {e.designation || e.title} — {e.companyName || e.company}
+                          </div>
+                          <div className="theme-muted text-[11px]">
+                            {e.startDate || 'Start'} – {e.isCurrentJob || e.isCurrent ? 'Present' : e.endDate || 'End'}
+                          </div>
+                          {(e.rolesAndResponsibilities || e.jobSummary || e.description) && (
+                            <p className="theme-muted whitespace-pre-line">{e.rolesAndResponsibilities || e.jobSummary || e.description}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {educationList.length > 0 && (
+                    <div className="space-y-1.5">
+                      <h4 className="font-black uppercase text-[10px] tracking-wider text-indigo-600 dark:text-indigo-400">
+                        Education
+                      </h4>
+                      {educationList.map((ed: any, i: number) => (
+                        <div key={i} className="theme-text">
+                          <strong>{ed.degree || ed.degree_title}</strong>
+                          {ed.institution ? ` — ${ed.institution}` : ''}
+                          {ed.endYear || ed.year ? ` (${ed.endYear || ed.year})` : ''}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {projectsList.length > 0 && (
+                    <div className="space-y-2">
+                      <h4 className="font-black uppercase text-[10px] tracking-wider text-indigo-600 dark:text-indigo-400">
+                        Projects
+                      </h4>
+                      {projectsList.map((p: any, i: number) => (
+                        <div key={i} className="border-l-2 border-indigo-500/40 pl-3 space-y-0.5">
+                          <div className="font-bold theme-text">{p.projectTitle || p.title || p.name}</div>
+                          {(p.projectDescription || p.description) && (
+                            <p className="theme-muted whitespace-pre-line">{p.projectDescription || p.description}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         )}
 

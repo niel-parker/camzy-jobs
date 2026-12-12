@@ -143,6 +143,8 @@ export declare class CandidatesService {
         savedJobIds: string[];
     }>;
     getSavedJobs(candidateOrUserId: string): Promise<any[]>;
+    private parseArrayField;
+    private parseObjectField;
     private mapToDto;
     inviteCandidate(dto: {
         tenantId?: string;

@@ -238,3 +238,68 @@ export async function viewResumeDirect(rawUrl?: string | null): Promise<boolean>
   }
 }
 
+export interface ProtectedResumePreviewResult {
+  blobUrl: string;
+  mimeType: string;
+  isPdf: boolean;
+  isImage: boolean;
+  filename: string;
+}
+
+/**
+ * Fetches an authenticated resume for inline iframe/image preview without opening a new tab.
+ * Caller is responsible for revoking the returned blobUrl via URL.revokeObjectURL().
+ */
+export async function fetchProtectedResumePreview(
+  rawUrl?: string | null,
+): Promise<ProtectedResumePreviewResult> {
+  if (typeof window === 'undefined' || !rawUrl || rawUrl.includes('example.com') || rawUrl.includes('sample-resume')) {
+    throw new Error('No uploaded resume file available.');
+  }
+
+  const resolved = resolveMediaUrl(rawUrl);
+  if (!resolved) {
+    throw new Error('Invalid resume URL.');
+  }
+
+  const apiHost = getApiHost();
+  const s3OrUploadsMatch = resolved.match(/\/(?:api\/v1\/candidates\/)?(resumes|uploads\/resumes)\/([^?#]+)/i);
+  const inlineUrl = s3OrUploadsMatch
+    ? `${apiHost}/api/v1/candidates/resumes/${s3OrUploadsMatch[2]}`
+    : resolved;
+
+  const filename = deriveDownloadFilename(inlineUrl);
+  const lowerName = filename.toLowerCase();
+
+  const headers: Record<string, string> = {};
+  if (isProtectedApiResumeUrl(inlineUrl)) {
+    const token = getStoredAccessToken();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+  }
+
+  const response = await fetch(inlineUrl, { mode: 'cors', headers });
+  if (!response.ok) {
+    let msg = `Unable to load resume preview (HTTP ${response.status}).`;
+    try {
+      const errJson = await response.json();
+      if (errJson?.message) msg = errJson.message;
+    } catch {
+      // ignore
+    }
+    throw new Error(msg);
+  }
+
+  const headerType = (response.headers.get('content-type') || '').toLowerCase();
+  const blob = await response.blob();
+  const mimeType = (blob.type || headerType || '').toLowerCase();
+  const isPdf = mimeType.includes('pdf') || lowerName.endsWith('.pdf');
+  const isImage = mimeType.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(lowerName);
+
+  const previewBlob = isPdf && !blob.type ? new Blob([blob], { type: 'application/pdf' }) : blob;
+  const blobUrl = URL.createObjectURL(previewBlob);
+
+  return { blobUrl, mimeType, isPdf, isImage, filename };
+}
+

@@ -693,17 +693,16 @@ Hiring Team | ${comp}`,
   // Get Skills array safely
   const getCandidateSkills = (cand: any): string[] => {
     if (Array.isArray(cand.skills) && cand.skills.length > 0) {
-      return cand.skills;
+      return cand.skills.map((s: any) => String(s).trim()).filter(Boolean);
     }
-    if (typeof cand.skills === 'string') {
+    if (typeof cand.skills === 'string' && cand.skills.trim()) {
       try {
         const parsed = JSON.parse(cand.skills);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed.map((s: any) => String(s).trim()).filter(Boolean);
       } catch { }
-      const split = cand.skills.split(',').map((s: string) => s.trim()).filter(Boolean);
-      if (split.length > 0) return split;
+      return cand.skills.split(',').map((s: string) => s.trim()).filter(Boolean);
     }
-    return ['.NET', 'JAVA', '.NET Core', '.NET MVC', 'ABAP', 'ADOPE FORMS', 'ACTUARIAL PLANNER', 'ADOBE PHOTOSHOP', 'AD-HOC ANALYSIS', 'AIRCRAFT STRUCTURES'];
+    return [];
   };
 
   // Toggle Bookmark
@@ -1451,7 +1450,7 @@ Hiring Team | ${comp}`,
 
                           {/* Current Company */}
                           <div className="text-xs font-medium text-slate-700 dark:text-slate-300 mt-0.5">
-                            {currentExp?.companyName || (cand as any).currentCompany || 'Tata Consultancy'}
+                            {currentExp?.companyName || currentExp?.company || (cand as any).currentCompany || 'Company not specified'}
                           </div>
                         </div>
                       </div>
@@ -1463,8 +1462,8 @@ Hiring Team | ${comp}`,
                           <span className="w-24 sm:w-28 flex-shrink-0 text-slate-500 dark:text-slate-400 font-medium">Job location:</span>
                           <span className="font-semibold text-slate-800 dark:text-slate-200">
                             {cand.preferredLocations && cand.preferredLocations[0]
-                              ? `${cand.preferredLocations[0]}, India`
-                              : 'Pune, Maharashtra, India'}
+                              ? cand.preferredLocations[0]
+                              : 'Not specified'}
                           </span>
                         </div>
 
@@ -1474,7 +1473,7 @@ Hiring Team | ${comp}`,
                           <span className="text-slate-700 dark:text-slate-300 font-medium">
                             {cand.preferredLocations && cand.preferredLocations.length > 0
                               ? cand.preferredLocations.join(', ')
-                              : 'Bengaluru, Pune, Hyderabad'}
+                              : 'Not specified'}
                           </span>
                         </div>
 
@@ -1482,7 +1481,9 @@ Hiring Team | ${comp}`,
                         <div className="flex items-baseline">
                           <span className="w-24 sm:w-28 flex-shrink-0 text-slate-500 dark:text-slate-400 font-medium">Education:</span>
                           <span className="text-slate-700 dark:text-slate-300 font-medium truncate">
-                            {edu?.degree || 'MTech'}{edu?.institution ? ` (${edu.institution})` : ''}
+                            {edu?.degree || edu?.degree_title
+                              ? `${edu.degree || edu.degree_title}${edu.institution ? ` (${edu.institution})` : ''}`
+                              : 'Not specified'}
                           </span>
                         </div>
 
@@ -1490,23 +1491,27 @@ Hiring Team | ${comp}`,
                         <div className="flex items-start pt-1">
                           <span className="w-24 sm:w-28 flex-shrink-0 text-slate-500 dark:text-slate-400 font-medium pt-1">Skills:</span>
                           <div className="flex-1 flex flex-wrap gap-1.5 items-center">
-                            {visibleSkills.map((sk: string, idx: number) => {
-                              const lower = sk.toLowerCase();
-                              const isMatched =
-                                selectedSkills.some((sel) => sel.toLowerCase() === lower || lower.includes(sel.toLowerCase())) ||
-                                (keywordQuery && keywordQuery.toLowerCase().includes(lower));
-                              return (
-                                <span
-                                  key={idx}
-                                  className={`px-2 py-0.5 rounded text-[11px] font-medium tracking-wide uppercase border transition-colors ${isMatched
-                                    ? 'bg-amber-100 text-amber-800 border-amber-300 font-bold'
-                                    : 'bg-[#f1f3f5] dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                                    }`}
-                                >
-                                  {sk}
-                                </span>
-                              );
-                            })}
+                            {visibleSkills.length === 0 ? (
+                              <span className="text-slate-400 italic pt-1">No skills listed</span>
+                            ) : (
+                              visibleSkills.map((sk: string, idx: number) => {
+                                const lower = sk.toLowerCase();
+                                const isMatched =
+                                  selectedSkills.some((sel) => sel.toLowerCase() === lower || lower.includes(sel.toLowerCase())) ||
+                                  (keywordQuery && keywordQuery.toLowerCase().includes(lower));
+                                return (
+                                  <span
+                                    key={idx}
+                                    className={`px-2 py-0.5 rounded text-[11px] font-medium tracking-wide uppercase border transition-colors ${isMatched
+                                      ? 'bg-amber-100 text-amber-800 border-amber-300 font-bold'
+                                      : 'bg-[#f1f3f5] dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                      }`}
+                                  >
+                                    {sk}
+                                  </span>
+                                );
+                              })
+                            )}
                             {allSkills.length > 10 && (
                               <button
                                 type="button"

@@ -490,8 +490,39 @@ export class CandidatesService {
     }));
   }
 
+  private parseArrayField(raw: any): any[] {
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (!trimmed) return [];
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        return trimmed
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean);
+      }
+    }
+    return [];
+  }
+
+  private parseObjectField(raw: any): Record<string, any> {
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+      } catch {
+        // ignore parse failure
+      }
+    }
+    return {};
+  }
+
   private mapToDto(c: Candidate): CandidateProfileDto {
-    const rawExp = Array.isArray(c.experience) ? c.experience : [];
+    const rawExp = this.parseArrayField(c.experience);
     const normalizedExp = rawExp.map((e: any, idx: number) => {
       const designation = e.designation || e.title || '';
       const companyName = e.companyName || e.company || '';
@@ -515,7 +546,7 @@ export class CandidatesService {
       };
     });
 
-    const rawEdu = Array.isArray(c.education) ? c.education : [];
+    const rawEdu = this.parseArrayField(c.education);
     const normalizedEdu = rawEdu.map((ed: any, idx: number) => {
       const degree = ed.degree || ed.degree_title || '';
       const institution = ed.institution || '';
@@ -535,7 +566,7 @@ export class CandidatesService {
       };
     });
 
-    const rawResumes = Array.isArray(c.resumes) ? c.resumes : [];
+    const rawResumes = this.parseArrayField(c.resumes);
     let normalizedResumes = rawResumes.map((r: any, idx: number) => {
       const url = r.resumeUrl || r.url || c.resumeUrl || '';
       const defaultTitle = url ? url.split('/').pop() : `Resume_${idx + 1}.pdf`;
@@ -562,6 +593,31 @@ export class CandidatesService {
       });
     }
 
+    const normalizedSkills = this.parseArrayField(c.skills)
+      .map((s: any) => (typeof s === 'string' ? s.trim() : String(s?.name || s?.label || '').trim()))
+      .filter(Boolean);
+
+    const normalizedCerts = this.parseArrayField(c.certifications).map((cert: any, idx: number) => ({
+      id: cert.id || `cert_${idx}`,
+      title: cert.title || cert.name || '',
+      issuingOrganization: cert.issuingOrganization || cert.issuingOrg || '',
+      issueDate: cert.issueDate || '',
+      expiryDate: cert.expiryDate || '',
+      credentialUrl: cert.credentialUrl || '',
+    }));
+
+    const normalizedProjects = this.parseArrayField(c.projects).map((proj: any, idx: number) => ({
+      id: proj.id || `proj_${idx}`,
+      projectTitle: proj.projectTitle || proj.title || proj.name || '',
+      client: proj.client || '',
+      role: proj.role || '',
+      projectDescription: proj.projectDescription || proj.description || '',
+      technologies: this.parseArrayField(proj.technologies)
+        .map((t: any) => String(t).trim())
+        .filter(Boolean),
+      projectUrl: proj.projectUrl || proj.url || '',
+    }));
+
     const defaultResume = normalizedResumes.find((r) => r.isDefault) || normalizedResumes[0];
     const effectiveResumeUrl = c.resumeUrl || (defaultResume ? defaultResume.resumeUrl : undefined);
 
@@ -575,11 +631,11 @@ export class CandidatesService {
       currentSalary: c.currentSalary !== null && c.currentSalary !== undefined && (c.currentSalary as any) !== '' ? Number(c.currentSalary) : undefined,
       expectedSalary: c.expectedSalary !== null && c.expectedSalary !== undefined && (c.expectedSalary as any) !== '' ? Number(c.expectedSalary) : undefined,
       noticePeriod: c.noticePeriod || 'Immediate',
-      preferredLocations: c.preferredLocations || [],
+      preferredLocations: this.parseArrayField(c.preferredLocations),
       resumeUrl: effectiveResumeUrl,
       resumes: normalizedResumes,
-      savedJobIds: c.savedJobIds || [],
-      skills: c.skills || [],
+      savedJobIds: this.parseArrayField(c.savedJobIds),
+      skills: normalizedSkills,
       user: c.user
         ? {
             email: c.user.email,
@@ -595,10 +651,10 @@ export class CandidatesService {
         : undefined,
       experience: normalizedExp,
       education: normalizedEdu,
-      certifications: c.certifications || [],
-      projects: c.projects || [],
-      languages: c.languages || [],
-      socialLinks: c.socialLinks || {},
+      certifications: normalizedCerts,
+      projects: normalizedProjects,
+      languages: this.parseArrayField(c.languages),
+      socialLinks: this.parseObjectField(c.socialLinks),
       visibility: c.visibility || ProfileVisibility.PUBLIC,
       updatedAt: c.updatedAt,
       createdAt: c.createdAt,

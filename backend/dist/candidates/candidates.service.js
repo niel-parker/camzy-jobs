@@ -391,8 +391,43 @@ let CandidatesService = class CandidatesService {
             createdAt: job.createdAt ? job.createdAt.toISOString() : new Date().toISOString(),
         }));
     }
+    parseArrayField(raw) {
+        if (Array.isArray(raw))
+            return raw;
+        if (typeof raw === 'string') {
+            const trimmed = raw.trim();
+            if (!trimmed)
+                return [];
+            try {
+                const parsed = JSON.parse(trimmed);
+                if (Array.isArray(parsed))
+                    return parsed;
+            }
+            catch {
+                return trimmed
+                    .split(',')
+                    .map((item) => item.trim())
+                    .filter(Boolean);
+            }
+        }
+        return [];
+    }
+    parseObjectField(raw) {
+        if (raw && typeof raw === 'object' && !Array.isArray(raw))
+            return raw;
+        if (typeof raw === 'string') {
+            try {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+                    return parsed;
+            }
+            catch {
+            }
+        }
+        return {};
+    }
     mapToDto(c) {
-        const rawExp = Array.isArray(c.experience) ? c.experience : [];
+        const rawExp = this.parseArrayField(c.experience);
         const normalizedExp = rawExp.map((e, idx) => {
             const designation = e.designation || e.title || '';
             const companyName = e.companyName || e.company || '';
@@ -415,7 +450,7 @@ let CandidatesService = class CandidatesService {
                 description: rolesAndResponsibilities || jobSummary,
             };
         });
-        const rawEdu = Array.isArray(c.education) ? c.education : [];
+        const rawEdu = this.parseArrayField(c.education);
         const normalizedEdu = rawEdu.map((ed, idx) => {
             const degree = ed.degree || ed.degree_title || '';
             const institution = ed.institution || '';
@@ -434,7 +469,7 @@ let CandidatesService = class CandidatesService {
                 result: grade,
             };
         });
-        const rawResumes = Array.isArray(c.resumes) ? c.resumes : [];
+        const rawResumes = this.parseArrayField(c.resumes);
         let normalizedResumes = rawResumes.map((r, idx) => {
             const url = r.resumeUrl || r.url || c.resumeUrl || '';
             const defaultTitle = url ? url.split('/').pop() : `Resume_${idx + 1}.pdf`;
@@ -459,6 +494,28 @@ let CandidatesService = class CandidatesService {
                 uploadedAt: new Date().toISOString(),
             });
         }
+        const normalizedSkills = this.parseArrayField(c.skills)
+            .map((s) => (typeof s === 'string' ? s.trim() : String(s?.name || s?.label || '').trim()))
+            .filter(Boolean);
+        const normalizedCerts = this.parseArrayField(c.certifications).map((cert, idx) => ({
+            id: cert.id || `cert_${idx}`,
+            title: cert.title || cert.name || '',
+            issuingOrganization: cert.issuingOrganization || cert.issuingOrg || '',
+            issueDate: cert.issueDate || '',
+            expiryDate: cert.expiryDate || '',
+            credentialUrl: cert.credentialUrl || '',
+        }));
+        const normalizedProjects = this.parseArrayField(c.projects).map((proj, idx) => ({
+            id: proj.id || `proj_${idx}`,
+            projectTitle: proj.projectTitle || proj.title || proj.name || '',
+            client: proj.client || '',
+            role: proj.role || '',
+            projectDescription: proj.projectDescription || proj.description || '',
+            technologies: this.parseArrayField(proj.technologies)
+                .map((t) => String(t).trim())
+                .filter(Boolean),
+            projectUrl: proj.projectUrl || proj.url || '',
+        }));
         const defaultResume = normalizedResumes.find((r) => r.isDefault) || normalizedResumes[0];
         const effectiveResumeUrl = c.resumeUrl || (defaultResume ? defaultResume.resumeUrl : undefined);
         return {
@@ -471,11 +528,11 @@ let CandidatesService = class CandidatesService {
             currentSalary: c.currentSalary !== null && c.currentSalary !== undefined && c.currentSalary !== '' ? Number(c.currentSalary) : undefined,
             expectedSalary: c.expectedSalary !== null && c.expectedSalary !== undefined && c.expectedSalary !== '' ? Number(c.expectedSalary) : undefined,
             noticePeriod: c.noticePeriod || 'Immediate',
-            preferredLocations: c.preferredLocations || [],
+            preferredLocations: this.parseArrayField(c.preferredLocations),
             resumeUrl: effectiveResumeUrl,
             resumes: normalizedResumes,
-            savedJobIds: c.savedJobIds || [],
-            skills: c.skills || [],
+            savedJobIds: this.parseArrayField(c.savedJobIds),
+            skills: normalizedSkills,
             user: c.user
                 ? {
                     email: c.user.email,
@@ -491,10 +548,10 @@ let CandidatesService = class CandidatesService {
                 : undefined,
             experience: normalizedExp,
             education: normalizedEdu,
-            certifications: c.certifications || [],
-            projects: c.projects || [],
-            languages: c.languages || [],
-            socialLinks: c.socialLinks || {},
+            certifications: normalizedCerts,
+            projects: normalizedProjects,
+            languages: this.parseArrayField(c.languages),
+            socialLinks: this.parseObjectField(c.socialLinks),
             visibility: c.visibility || candidate_entity_1.ProfileVisibility.PUBLIC,
             updatedAt: c.updatedAt,
             createdAt: c.createdAt,

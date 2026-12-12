@@ -246,6 +246,8 @@ export default function CandidateProfilePage() {
     credentialUrl: '',
   });
 
+  const [editingProjIndex, setEditingProjIndex] = useState<number | null>(null);
+  const [projTechInput, setProjTechInput] = useState('');
   const [projForm, setProjForm] = useState<ProjectItem>({
     projectTitle: '',
     client: '',
@@ -465,7 +467,17 @@ export default function CandidateProfilePage() {
           }
 
           if (data.projects && Array.isArray(data.projects) && data.projects.length > 0) {
-            setProjectList(data.projects);
+            setProjectList(
+              data.projects.map((p: any, idx: number) => ({
+                id: p.id || `proj_${idx}`,
+                projectTitle: p.projectTitle || p.title || p.name || '',
+                client: p.client || '',
+                role: p.role || '',
+                projectDescription: p.projectDescription || p.description || '',
+                technologies: Array.isArray(p.technologies) ? p.technologies : [],
+                projectUrl: p.projectUrl || p.url || '',
+              })),
+            );
           } else {
             setProjectList([]);
           }
@@ -1065,13 +1077,61 @@ export default function CandidateProfilePage() {
     triggerAutoSave({ certifications: updated }, 'Removed certification ✓');
   };
 
-  const handleAddProject = () => {
-    if (!projForm.projectTitle) return;
-    const updated = [...projectList, { ...projForm, id: `proj_${Date.now()}` }];
+  const handleOpenAddProject = () => {
+    setEditingProjIndex(null);
+    setProjForm({ projectTitle: '', client: '', role: '', projectDescription: '', technologies: [], projectUrl: '' });
+    setProjTechInput('');
+    setActiveModal('PROJ');
+  };
+
+  const handleOpenEditProject = (idx: number) => {
+    const item = projectList[idx];
+    if (!item) return;
+    setEditingProjIndex(idx);
+    const techs = Array.isArray(item.technologies) ? item.technologies : [];
+    setProjForm({
+      id: item.id,
+      projectTitle: item.projectTitle || (item as any).title || (item as any).name || '',
+      client: item.client || '',
+      role: item.role || '',
+      projectDescription: item.projectDescription || (item as any).description || '',
+      technologies: techs,
+      projectUrl: item.projectUrl || (item as any).url || '',
+    });
+    setProjTechInput(techs.join(', '));
+    setActiveModal('PROJ');
+  };
+
+  const handleSaveProject = () => {
+    if (!projForm.projectTitle.trim()) return;
+    const parsedTechs = projTechInput
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const entry: ProjectItem = {
+      id: projForm.id || `proj_${Date.now()}`,
+      projectTitle: projForm.projectTitle.trim(),
+      client: projForm.client?.trim() || '',
+      role: projForm.role?.trim() || '',
+      projectDescription: projForm.projectDescription?.trim() || '',
+      technologies: parsedTechs,
+      projectUrl: projForm.projectUrl?.trim() || '',
+    };
+
+    let updated: ProjectItem[];
+    if (editingProjIndex !== null && editingProjIndex >= 0 && editingProjIndex < projectList.length) {
+      updated = [...projectList];
+      updated[editingProjIndex] = entry;
+    } else {
+      updated = [...projectList, entry];
+    }
+
     setProjectList(updated);
     setProjForm({ projectTitle: '', client: '', role: '', projectDescription: '', technologies: [], projectUrl: '' });
+    setProjTechInput('');
+    setEditingProjIndex(null);
     setActiveModal(null);
-    triggerAutoSave({ projects: updated }, 'Added project ✓');
+    triggerAutoSave({ projects: updated }, editingProjIndex !== null ? 'Updated project ✓' : 'Added project ✓');
   };
 
   const handleDeleteProject = (idx: number) => {
@@ -2295,6 +2355,117 @@ export default function CandidateProfilePage() {
           </div>
         </div>
 
+        {/* SECTION 4B: KEY PROJECTS & PORTFOLIO DELIVERABLES */}
+        <div className="theme-surface border theme-border rounded-2xl p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-black theme-text uppercase tracking-wider flex items-center gap-2">
+                <FolderGit2 className="w-4 h-4 text-indigo-500" /> Key Projects ({projectList.length})
+              </h2>
+              <p className="text-[11px] theme-muted mt-0.5">
+                Showcase impactful projects, architecture ownership, client deliveries, and live links
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleOpenAddProject}
+              className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Project
+            </button>
+          </div>
+
+          {projectList.length === 0 ? (
+            <div className="p-6 text-center border border-dashed theme-border rounded-xl space-y-2 bg-slate-50/50 dark:bg-slate-900/50">
+              <FolderGit2 className="w-7 h-7 text-indigo-400 mx-auto opacity-70" />
+              <p className="text-xs theme-muted">
+                No projects added yet. Add personal, academic, or enterprise projects so recruiters can evaluate your hands-on work.
+              </p>
+              <button
+                type="button"
+                onClick={handleOpenAddProject}
+                className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Project
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {projectList.map((proj, idx) => (
+                <div
+                  key={proj.id || idx}
+                  className="p-4 rounded-xl border theme-border bg-slate-50/50 dark:bg-slate-900/50 space-y-2 flex flex-col justify-between"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h4 className="font-black theme-text text-sm truncate">
+                          {proj.projectTitle || (proj as any).title || 'Untitled Project'}
+                        </h4>
+                        {(proj.role || proj.client) && (
+                          <p className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                            {[proj.role, proj.client].filter(Boolean).join(' • ')}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditProject(idx)}
+                          className="px-2 py-1 text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800/60 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
+                          title="Edit Project"
+                        >
+                          <Pencil className="w-3 h-3" /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteProject(idx)}
+                          className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-all cursor-pointer"
+                          title="Delete Project"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {(proj.projectDescription || (proj as any).description) && (
+                      <p className="text-xs theme-text/90 leading-relaxed whitespace-pre-line">
+                        {proj.projectDescription || (proj as any).description}
+                      </p>
+                    )}
+
+                    {Array.isArray(proj.technologies) && proj.technologies.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {proj.technologies.map((tech, tIdx) => (
+                          <span
+                            key={tIdx}
+                            className="px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 text-[10px] font-bold"
+                          >
+                            {tech}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {proj.projectUrl && (
+                    <div className="pt-2 border-t theme-border/60">
+                      <a
+                        href={proj.projectUrl.startsWith('http') ? proj.projectUrl : `https://${proj.projectUrl}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                      >
+                        <ExternalLink className="w-3 h-3" /> View Project Link
+                      </a>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         {/* SECTION 5: LANGUAGES KNOWN */}
         <div className="theme-surface border theme-border rounded-2xl p-6 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
@@ -3389,6 +3560,131 @@ export default function CandidateProfilePage() {
                   className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs shadow-md transition-all cursor-pointer"
                 >
                   Save Certification
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL FOR ADDING / EDITING PROJECT */}
+        {activeModal === 'PROJ' && (
+          <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 md:p-6 overflow-y-auto">
+            <div className="relative w-full max-w-lg max-h-[90vh] my-auto flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95">
+              <div className="flex-shrink-0 p-4 sm:p-5 border-b theme-border flex items-center justify-between gap-3 bg-inherit">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 flex-shrink-0">
+                    <FolderGit2 className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-base font-extrabold theme-text truncate">
+                      {editingProjIndex !== null ? 'Edit Project Details' : 'Add Key Project'}
+                    </h3>
+                    <p className="text-xs theme-muted truncate">Highlight projects, tech stack, and impact</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveModal(null);
+                    setEditingProjIndex(null);
+                  }}
+                  className="flex-shrink-0 p-1.5 rounded-xl theme-muted hover:theme-text hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  aria-label="Close modal"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3.5 text-xs">
+                <div>
+                  <label className="block font-bold theme-text mb-1">
+                    Project Title <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Enterprise Recruitment & ATS Platform"
+                    value={projForm.projectTitle}
+                    onChange={(e) => setProjForm({ ...projForm, projectTitle: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl border theme-border theme-surface theme-text"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold theme-text mb-1">Your Role</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Lead Backend Developer"
+                      value={projForm.role || ''}
+                      onChange={(e) => setProjForm({ ...projForm, role: e.target.value })}
+                      className="w-full px-3 py-2.5 rounded-xl border theme-border theme-surface theme-text"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold theme-text mb-1">Client / Company</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Acme Corp / Self-Initiated"
+                      value={projForm.client || ''}
+                      onChange={(e) => setProjForm({ ...projForm, client: e.target.value })}
+                      className="w-full px-3 py-2.5 rounded-xl border theme-border theme-surface theme-text"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold theme-text mb-1">Technologies Used (comma-separated)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Java, Spring Boot, React, MySQL, Docker"
+                    value={projTechInput}
+                    onChange={(e) => setProjTechInput(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border theme-border theme-surface theme-text"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold theme-text mb-1">Project / Repository / Live URL</label>
+                  <input
+                    type="url"
+                    placeholder="https://github.com/username/project"
+                    value={projForm.projectUrl || ''}
+                    onChange={(e) => setProjForm({ ...projForm, projectUrl: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl border theme-border theme-surface theme-text"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold theme-text mb-1">Project Description & Key Outcomes</label>
+                  <textarea
+                    rows={4}
+                    placeholder="Describe architecture decisions, scale, modules owned, and measurable impact..."
+                    value={projForm.projectDescription || ''}
+                    onChange={(e) => setProjForm({ ...projForm, projectDescription: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl border theme-border theme-surface theme-text leading-relaxed"
+                  />
+                </div>
+              </div>
+
+              <div className="flex-shrink-0 p-4 sm:p-5 border-t theme-border flex items-center justify-end gap-3 bg-slate-50/50 dark:bg-slate-900/50">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveModal(null);
+                    setEditingProjIndex(null);
+                  }}
+                  className="px-4 py-2.5 rounded-xl border theme-border theme-text text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveProject}
+                  disabled={!projForm.projectTitle.trim()}
+                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs shadow-md transition-all cursor-pointer"
+                >
+                  {editingProjIndex !== null ? 'Update Project' : 'Save Project'}
                 </button>
               </div>
             </div>
