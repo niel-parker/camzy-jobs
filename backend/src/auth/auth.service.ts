@@ -1322,6 +1322,11 @@ export class AuthService {
       if (cand) candidateId = cand.id;
     }
 
+    let resolvedTenant = u.tenant;
+    if (!resolvedTenant && u.tenantId) {
+      resolvedTenant = (await this.tenantRepo.findOne({ where: { id: u.tenantId } })) || undefined;
+    }
+
     return {
       id: u.id,
       email: u.email,
@@ -1334,8 +1339,8 @@ export class AuthService {
       lastLoginAt: u.lastLoginAt,
       createdAt: u.createdAt,
       tenantId: u.tenantId || undefined,
-      tenantName: u.tenant ? u.tenant.name : undefined,
-      tenantType: u.tenant ? (u.tenant.type as any) : undefined,
+      tenantName: resolvedTenant ? resolvedTenant.name : undefined,
+      tenantType: resolvedTenant ? (resolvedTenant.type as any) : undefined,
       candidateId,
       avatarUrl: u.avatarUrl || undefined,
     };

@@ -33,6 +33,17 @@ export const Navbar: React.FC = () => {
     return null;
   }
 
+  const isEmployerUser =
+    user?.role === 'COMPANY_ADMIN' ||
+    user?.role === 'RECRUITER' ||
+    user?.role === 'CONSULTANCY_ADMIN' ||
+    user?.role === 'AGENCY_AGENT';
+  const companyName =
+    user?.tenantName || (user as any)?.tenant?.name || (user as any)?.companyName || '';
+  const userFullName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim();
+  const topRightDisplayName =
+    isEmployerUser && companyName ? companyName : userFullName || 'User';
+
   return (
     <>
       <header className="sticky top-0 z-40 w-full glass-header transition-colors duration-300 border-b theme-border">
@@ -101,8 +112,8 @@ export const Navbar: React.FC = () => {
                     </div>
 
                     <div className="text-left flex flex-col">
-                      <span className="text-xs font-extrabold theme-text leading-tight group-hover:text-indigo-600 transition-colors">
-                        {user.firstName} {user.lastName || ''}
+                      <span className="text-xs font-extrabold theme-text leading-tight group-hover:text-indigo-600 transition-colors max-w-[200px] truncate">
+                        {topRightDisplayName}
                       </span>
                       <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold uppercase tracking-wider">
                         {user.role === 'CANDIDATE' ? 'Candidate' : user.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Employer'}
@@ -119,7 +130,7 @@ export const Navbar: React.FC = () => {
                         <div className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 font-bold text-sm border theme-border">
                           {user.avatarUrl ? (
                             <img
-                              src={user.avatarUrl.startsWith('http') ? user.avatarUrl : `http://localhost:4000${user.avatarUrl}`}
+                              src={resolveMediaUrl(user.avatarUrl)}
                               alt={user.firstName}
                               className="w-full h-full object-cover"
                             />
@@ -130,7 +141,10 @@ export const Navbar: React.FC = () => {
                           )}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs font-extrabold theme-text truncate">{user.firstName} {user.lastName}</p>
+                          <p className="text-xs font-extrabold theme-text truncate">{topRightDisplayName}</p>
+                          {isEmployerUser && companyName && userFullName && (
+                            <p className="text-[11px] font-semibold theme-text/80 truncate">{userFullName}</p>
+                          )}
                           <p className="text-[11px] theme-muted truncate">{user.email}</p>
                           <span className="inline-block mt-1 text-[9px] px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 font-extrabold uppercase">
                             {user.role}
@@ -303,7 +317,7 @@ export const Navbar: React.FC = () => {
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="font-extrabold theme-text truncate">{user.firstName} {user.lastName}</p>
+                      <p className="font-extrabold theme-text truncate">{topRightDisplayName}</p>
                       <p className="text-[10px] theme-muted truncate">{user.email}</p>
                     </div>
                   </div>

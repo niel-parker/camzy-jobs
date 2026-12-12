@@ -348,6 +348,18 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
 
   const roleTitle = role === 'EMPLOYER' ? 'Employer Workspace' : role === 'CANDIDATE' ? 'Candidate Portal' : 'Super Admin Control';
 
+  const isEmployerHeader =
+    role === 'EMPLOYER' ||
+    user?.role === 'COMPANY_ADMIN' ||
+    user?.role === 'RECRUITER' ||
+    user?.role === 'CONSULTANCY_ADMIN' ||
+    user?.role === 'AGENCY_AGENT';
+  const companyName =
+    user?.tenantName || (user as any)?.tenant?.name || (user as any)?.companyName || '';
+  const userFullName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim();
+  const topRightDisplayName =
+    isEmployerHeader && companyName ? companyName : userFullName || 'User';
+
   // Strict Role Authorization Check - ALL HOOKS MUST REMAIN AT TOP LEVEL
   const isAuthorized = React.useMemo(() => {
     if (!user) return false;
@@ -733,7 +745,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
             </div>
             {!isSidebarCollapsed && (
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-bold theme-text truncate">{user?.firstName ? `${user.firstName} ${user.lastName || ''}` : 'User'}</p>
+                <p className="text-xs font-bold theme-text truncate">{topRightDisplayName}</p>
                 <p className="text-[10px] theme-muted truncate">{user?.email || ''}</p>
               </div>
             )}
@@ -813,8 +825,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
                   </div>
 
                   <div className="text-left flex flex-col hidden sm:flex">
-                    <span className="text-xs font-extrabold theme-text leading-tight group-hover:text-indigo-600 transition-colors">
-                      {user.firstName} {user.lastName || ''}
+                    <span className="text-xs font-extrabold theme-text leading-tight group-hover:text-indigo-600 transition-colors max-w-[200px] truncate">
+                      {topRightDisplayName}
                     </span>
                     <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold uppercase tracking-wider">
                       {user.role === 'CANDIDATE' ? 'Candidate' : user.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Employer'}
@@ -842,7 +854,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
                         )}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-xs font-extrabold theme-text truncate">{user.firstName} {user.lastName}</p>
+                        <p className="text-xs font-extrabold theme-text truncate">{topRightDisplayName}</p>
+                        {isEmployerHeader && companyName && userFullName && (
+                          <p className="text-[11px] font-semibold theme-text/80 truncate">{userFullName}</p>
+                        )}
                         <p className="text-[11px] theme-muted truncate">{user.email}</p>
                         <span className="inline-block mt-1 text-[9px] px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 font-extrabold uppercase">
                           {user.role}

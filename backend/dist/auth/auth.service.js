@@ -1062,6 +1062,10 @@ let AuthService = AuthService_1 = class AuthService {
             if (cand)
                 candidateId = cand.id;
         }
+        let resolvedTenant = u.tenant;
+        if (!resolvedTenant && u.tenantId) {
+            resolvedTenant = (await this.tenantRepo.findOne({ where: { id: u.tenantId } })) || undefined;
+        }
         return {
             id: u.id,
             email: u.email,
@@ -1074,8 +1078,8 @@ let AuthService = AuthService_1 = class AuthService {
             lastLoginAt: u.lastLoginAt,
             createdAt: u.createdAt,
             tenantId: u.tenantId || undefined,
-            tenantName: u.tenant ? u.tenant.name : undefined,
-            tenantType: u.tenant ? u.tenant.type : undefined,
+            tenantName: resolvedTenant ? resolvedTenant.name : undefined,
+            tenantType: resolvedTenant ? resolvedTenant.type : undefined,
             candidateId,
             avatarUrl: u.avatarUrl || undefined,
         };
