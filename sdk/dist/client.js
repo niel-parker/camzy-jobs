@@ -392,6 +392,8 @@ class JobPortalSdk {
             searchParams.append('q', params.q);
         if (params?.popular !== undefined)
             searchParams.append('popular', String(params.popular));
+        if (params?.includeInactive)
+            searchParams.append('includeInactive', 'true');
         const qs = searchParams.toString() ? `?${searchParams.toString()}` : '';
         return this.request(`/admin/locations${qs}`);
     }

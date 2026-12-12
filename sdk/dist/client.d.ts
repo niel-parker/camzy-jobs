@@ -218,6 +218,7 @@ export declare class JobPortalSdk {
     getLocations(params?: {
         q?: string;
         popular?: boolean;
+        includeInactive?: boolean;
     }): Promise<LocationItem[]>;
     createLocation(location: Partial<LocationItem>): Promise<LocationItem>;
     updateLocation(id: string, location: Partial<LocationItem>): Promise<LocationItem>;

@@ -136,7 +136,7 @@ export declare class AdminController {
     }>;
     getAppConfig(): AppConfigDto;
     updateAppConfig(body: Partial<AppConfigDto>): Promise<AppConfigDto>;
-    getLocations(query?: string, popular?: string): Promise<Location[]>;
+    getLocations(query?: string, popular?: string, includeInactive?: string): Promise<Location[]>;
     createLocation(body: Partial<Location>): Promise<Location>;
     updateLocation(id: string, body: Partial<Location>): Promise<Location>;
     deleteLocation(id: string): Promise<{

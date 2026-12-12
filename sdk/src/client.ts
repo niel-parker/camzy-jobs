@@ -575,10 +575,11 @@ export class JobPortalSdk {
   }
 
   // Master Locations (Cities, States, Countries)
-  async getLocations(params?: { q?: string; popular?: boolean }): Promise<LocationItem[]> {
+  async getLocations(params?: { q?: string; popular?: boolean; includeInactive?: boolean }): Promise<LocationItem[]> {
     const searchParams = new URLSearchParams();
     if (params?.q) searchParams.append('q', params.q);
     if (params?.popular !== undefined) searchParams.append('popular', String(params.popular));
+    if (params?.includeInactive) searchParams.append('includeInactive', 'true');
     const qs = searchParams.toString() ? `?${searchParams.toString()}` : '';
     return this.request<LocationItem[]>(`/admin/locations${qs}`);
   }

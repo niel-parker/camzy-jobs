@@ -293,8 +293,11 @@ let AdminController = class AdminController {
     async updateAppConfig(body) {
         return await this.appConfigService.updateAppConfig(body);
     }
-    async getLocations(query, popular) {
-        const qb = this.locationRepo.createQueryBuilder('loc').where('loc.isActive = :active', { active: true });
+    async getLocations(query, popular, includeInactive) {
+        const qb = this.locationRepo.createQueryBuilder('loc');
+        if (includeInactive !== 'true') {
+            qb.where('loc.isActive = :active', { active: true });
+        }
         if (popular === 'true') {
             qb.andWhere('loc.isPopular = :pop', { pop: true });
         }
@@ -308,10 +311,15 @@ let AdminController = class AdminController {
         return await qb.getMany();
     }
     async createLocation(body) {
+        const city = body.city?.trim() || '';
+        const country = body.country?.trim() || '';
+        if (!city || !country) {
+            throw new common_1.BadRequestException('City and Country are required.');
+        }
         const loc = this.locationRepo.create({
-            city: body.city?.trim() || '',
+            city,
             state: body.state?.trim() || null,
-            country: body.country?.trim() || '',
+            country,
             isPopular: body.isPopular ?? false,
             isActive: body.isActive ?? true,
         });
@@ -320,13 +328,21 @@ let AdminController = class AdminController {
     async updateLocation(id, body) {
         const loc = await this.locationRepo.findOne({ where: { id } });
         if (!loc)
-            throw new Error(`Location ${id} not found`);
-        if (body.city !== undefined)
-            loc.city = body.city.trim();
+            throw new common_1.NotFoundException(`Location ${id} not found`);
+        if (body.city !== undefined) {
+            const nextCity = body.city.trim();
+            if (!nextCity)
+                throw new common_1.BadRequestException('City name is required.');
+            loc.city = nextCity;
+        }
         if (body.state !== undefined)
             loc.state = body.state ? body.state.trim() : null;
-        if (body.country !== undefined)
-            loc.country = body.country.trim();
+        if (body.country !== undefined) {
+            const nextCountry = body.country.trim();
+            if (!nextCountry)
+                throw new common_1.BadRequestException('Country name is required.');
+            loc.country = nextCountry;
+        }
         if (body.isPopular !== undefined)
             loc.isPopular = body.isPopular;
         if (body.isActive !== undefined)
@@ -336,7 +352,7 @@ let AdminController = class AdminController {
     async deleteLocation(id) {
         const loc = await this.locationRepo.findOne({ where: { id } });
         if (!loc)
-            throw new Error(`Location ${id} not found`);
+            throw new common_1.NotFoundException(`Location ${id} not found`);
         await this.locationRepo.remove(loc);
         return { success: true };
     }
@@ -3503,8 +3519,9 @@ __decorate([
     (0, swagger_1.ApiOperation)({ summary: 'Super Admin / Public: Search and list master locations (Cities, States, Countries)' }),
     __param(0, (0, common_1.Query)('q')),
     __param(1, (0, common_1.Query)('popular')),
+    __param(2, (0, common_1.Query)('includeInactive')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, String]),
+    __metadata("design:paramtypes", [String, String, String]),
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "getLocations", null);
 __decorate([

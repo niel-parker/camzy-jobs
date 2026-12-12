@@ -359,8 +359,13 @@ export class AdminController {
   async getLocations(
     @Query('q') query?: string,
     @Query('popular') popular?: string,
+    @Query('includeInactive') includeInactive?: string,
   ) {
-    const qb = this.locationRepo.createQueryBuilder('loc').where('loc.isActive = :active', { active: true });
+    const qb = this.locationRepo.createQueryBuilder('loc');
+
+    if (includeInactive !== 'true') {
+      qb.where('loc.isActive = :active', { active: true });
+    }
 
     if (popular === 'true') {
       qb.andWhere('loc.isPopular = :pop', { pop: true });
@@ -384,10 +389,15 @@ export class AdminController {
   @Post('locations')
   @ApiOperation({ summary: 'Super Admin: Add new master location' })
   async createLocation(@Body() body: Partial<Location>) {
+    const city = body.city?.trim() || '';
+    const country = body.country?.trim() || '';
+    if (!city || !country) {
+      throw new BadRequestException('City and Country are required.');
+    }
     const loc = this.locationRepo.create({
-      city: body.city?.trim() || '',
+      city,
       state: body.state?.trim() || null,
-      country: body.country?.trim() || '',
+      country,
       isPopular: body.isPopular ?? false,
       isActive: body.isActive ?? true,
     });
@@ -398,11 +408,19 @@ export class AdminController {
   @ApiOperation({ summary: 'Super Admin: Update master location' })
   async updateLocation(@Param('id') id: string, @Body() body: Partial<Location>) {
     const loc = await this.locationRepo.findOne({ where: { id } });
-    if (!loc) throw new Error(`Location ${id} not found`);
+    if (!loc) throw new NotFoundException(`Location ${id} not found`);
 
-    if (body.city !== undefined) loc.city = body.city.trim();
+    if (body.city !== undefined) {
+      const nextCity = body.city.trim();
+      if (!nextCity) throw new BadRequestException('City name is required.');
+      loc.city = nextCity;
+    }
     if (body.state !== undefined) loc.state = body.state ? body.state.trim() : null;
-    if (body.country !== undefined) loc.country = body.country.trim();
+    if (body.country !== undefined) {
+      const nextCountry = body.country.trim();
+      if (!nextCountry) throw new BadRequestException('Country name is required.');
+      loc.country = nextCountry;
+    }
     if (body.isPopular !== undefined) loc.isPopular = body.isPopular;
     if (body.isActive !== undefined) loc.isActive = body.isActive;
 
@@ -413,7 +431,7 @@ export class AdminController {
   @ApiOperation({ summary: 'Super Admin: Delete master location' })
   async deleteLocation(@Param('id') id: string) {
     const loc = await this.locationRepo.findOne({ where: { id } });
-    if (!loc) throw new Error(`Location ${id} not found`);
+    if (!loc) throw new NotFoundException(`Location ${id} not found`);
     await this.locationRepo.remove(loc);
     return { success: true };
   }

@@ -61,11 +61,16 @@ export default function SuperAdminSettingsPage() {
   const [locationSearch, setLocationSearch] = useState('');
   const [locationLoading, setLocationLoading] = useState(false);
   const [showAddLocationModal, setShowAddLocationModal] = useState(false);
+  const [editingLocationId, setEditingLocationId] = useState<string | null>(null);
+  const [savingLocation, setSavingLocation] = useState(false);
+  const [locationModalError, setLocationModalError] = useState<string | null>(null);
+  const [locationFeedback, setLocationFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [newLocation, setNewLocation] = useState({
     city: '',
     state: '',
     country: '',
     isPopular: false,
+    isActive: true,
   });
   const [testSelectedLocation, setTestSelectedLocation] = useState('');
 
@@ -161,7 +166,7 @@ export default function SuperAdminSettingsPage() {
   const loadLocations = async () => {
     setLocationLoading(true);
     try {
-      const data = await sdk.getLocations();
+      const data = await sdk.getLocations({ includeInactive: true });
       setLocations(data || []);
     } catch (err) {
       console.error('Error loading locations:', err);
@@ -375,27 +380,71 @@ export default function SuperAdminSettingsPage() {
     }
   };
 
-  // Add Location
-  const handleAddLocation = async (e: React.FormEvent) => {
+  const openAddLocationModal = () => {
+    setEditingLocationId(null);
+    setNewLocation({ city: '', state: '', country: '', isPopular: false, isActive: true });
+    setLocationModalError(null);
+    setShowAddLocationModal(true);
+  };
+
+  const openEditLocationModal = (loc: LocationItem) => {
+    setEditingLocationId(loc.id);
+    setNewLocation({
+      city: loc.city || '',
+      state: loc.state || '',
+      country: loc.country || '',
+      isPopular: Boolean(loc.isPopular),
+      isActive: loc.isActive ?? true,
+    });
+    setLocationModalError(null);
+    setShowAddLocationModal(true);
+  };
+
+  // Add or Update Location
+  const handleSaveLocation = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newLocation.city || !newLocation.country) return;
+    if (!newLocation.city.trim() || !newLocation.country.trim()) {
+      setLocationModalError('City and Country are required.');
+      return;
+    }
+    setSavingLocation(true);
+    setLocationModalError(null);
+    setLocationFeedback(null);
     try {
-      await sdk.createLocation(newLocation);
+      const payload = {
+        city: newLocation.city.trim(),
+        state: newLocation.state.trim() || undefined,
+        country: newLocation.country.trim(),
+        isPopular: newLocation.isPopular,
+        isActive: newLocation.isActive,
+      };
+      if (editingLocationId) {
+        await sdk.updateLocation(editingLocationId, payload);
+        setLocationFeedback({ type: 'success', message: `Updated location "${payload.city}, ${payload.country}" successfully.` });
+      } else {
+        await sdk.createLocation(payload);
+        setLocationFeedback({ type: 'success', message: `Added location "${payload.city}, ${payload.country}" successfully.` });
+      }
       setShowAddLocationModal(false);
-      setNewLocation({ city: '', state: '', country: '', isPopular: false });
-      loadLocations();
-    } catch (err) {
-      console.error('Error adding location:', err);
+      setEditingLocationId(null);
+      setNewLocation({ city: '', state: '', country: '', isPopular: false, isActive: true });
+      await loadLocations();
+    } catch (err: any) {
+      setLocationModalError(err?.message || 'Failed to save master location.');
+    } finally {
+      setSavingLocation(false);
     }
   };
 
   const handleDeleteLocation = async (id: string) => {
     if (!confirm('Are you sure you want to delete this master location?')) return;
+    setLocationFeedback(null);
     try {
       await sdk.deleteLocation(id);
-      loadLocations();
-    } catch (err) {
-      console.error('Error deleting location:', err);
+      setLocationFeedback({ type: 'success', message: 'Master location deleted.' });
+      await loadLocations();
+    } catch (err: any) {
+      setLocationFeedback({ type: 'error', message: err?.message || 'Error deleting location.' });
     }
   };
 
@@ -895,13 +944,31 @@ export default function SuperAdminSettingsPage() {
 
               <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
                 <button
-                  onClick={() => setShowAddLocationModal(true)}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5"
+                  onClick={openAddLocationModal}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" /> Add Master Location
                 </button>
               </div>
             </div>
+
+            {locationFeedback && (
+              <div
+                className={`p-3.5 rounded-xl text-xs font-bold flex items-center justify-between animate-in fade-in ${
+                  locationFeedback.type === 'success'
+                    ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                    : 'bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  {locationFeedback.type === 'success' ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+                  <span>{locationFeedback.message}</span>
+                </div>
+                <button onClick={() => setLocationFeedback(null)} className="opacity-70 hover:opacity-100 cursor-pointer">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
             {/* Locations Table */}
             <div className="rounded-2xl border theme-border theme-surface overflow-hidden shadow-sm">
@@ -913,26 +980,32 @@ export default function SuperAdminSettingsPage() {
                       <th className="px-5 py-3.5">State / Province</th>
                       <th className="px-5 py-3.5">Country</th>
                       <th className="px-5 py-3.5">Popular Destination</th>
+                      <th className="px-5 py-3.5">Status</th>
                       <th className="px-5 py-3.5 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y theme-border">
                     {locationLoading ? (
                       <tr>
-                        <td colSpan={5} className="py-12 text-center theme-muted">
+                        <td colSpan={6} className="py-12 text-center theme-muted">
                           <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-500 mb-2" />
                           Loading master locations database...
                         </td>
                       </tr>
                     ) : filteredLocations.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="py-12 text-center theme-muted">
+                        <td colSpan={6} className="py-12 text-center theme-muted">
                           No locations match your search criteria.
                         </td>
                       </tr>
                     ) : (
                       filteredLocations.map((loc) => (
-                        <tr key={loc.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors">
+                        <tr
+                          key={loc.id}
+                          className={`hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors ${
+                            loc.isActive === false ? 'opacity-60' : ''
+                          }`}
+                        >
                           <td className="px-5 py-3.5 font-bold theme-text flex items-center gap-2">
                             <MapPin className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />
                             <span>{loc.city}</span>
@@ -948,14 +1021,34 @@ export default function SuperAdminSettingsPage() {
                               <span className="text-[10px] text-slate-400 font-semibold">Standard</span>
                             )}
                           </td>
-                          <td className="px-5 py-3.5 text-right">
-                            <button
-                              onClick={() => handleDeleteLocation(loc.id)}
-                              className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                              title="Delete location"
+                          <td className="px-5 py-3.5">
+                            <span
+                              className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                loc.isActive !== false
+                                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                  : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
+                              }`}
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                              {loc.isActive !== false ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                onClick={() => openEditLocationModal(loc)}
+                                className="p-1.5 text-slate-400 hover:text-indigo-500 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors cursor-pointer"
+                                title="Edit location"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteLocation(loc.id)}
+                                className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                                title="Delete location"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -1624,21 +1717,34 @@ export default function SuperAdminSettingsPage() {
         )}
 
         {/* ========================================================= */}
-        {/* MODAL: ADD MASTER LOCATION                                */}
+        {/* MODAL: ADD / EDIT MASTER LOCATION                         */}
         {/* ========================================================= */}
         {showAddLocationModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
             <div className="max-w-md w-full theme-surface border theme-border rounded-2xl p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
               <div className="flex items-center justify-between border-b theme-border pb-3">
                 <h3 className="text-sm font-black theme-text flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-indigo-500" /> Add Master Location
+                  <MapPin className="w-4 h-4 text-indigo-500" />
+                  {editingLocationId ? 'Edit Master Location' : 'Add Master Location'}
                 </h3>
-                <button onClick={() => setShowAddLocationModal(false)} className="theme-muted hover:theme-text">
+                <button
+                  onClick={() => {
+                    setShowAddLocationModal(false);
+                    setEditingLocationId(null);
+                  }}
+                  className="theme-muted hover:theme-text cursor-pointer"
+                >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleAddLocation} className="space-y-4">
+              {locationModalError && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold">
+                  {locationModalError}
+                </div>
+              )}
+
+              <form onSubmit={handleSaveLocation} className="space-y-4">
                 <div>
                   <label className="text-xs font-bold theme-text block mb-1">City Name *</label>
                   <input
@@ -1674,29 +1780,46 @@ export default function SuperAdminSettingsPage() {
                   />
                 </div>
 
-                <label className="flex items-center gap-2 text-xs font-bold theme-text cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={newLocation.isPopular}
-                    onChange={(e) => setNewLocation({ ...newLocation, isPopular: e.target.checked })}
-                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <span>Mark as Popular Hub (Highlighted in Auto Dropdown)</span>
-                </label>
+                <div className="space-y-2 pt-1">
+                  <label className="flex items-center gap-2 text-xs font-bold theme-text cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newLocation.isPopular}
+                      onChange={(e) => setNewLocation({ ...newLocation, isPopular: e.target.checked })}
+                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span>Mark as Popular Hub (Highlighted in Auto Dropdown)</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 text-xs font-bold theme-text cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newLocation.isActive}
+                      onChange={(e) => setNewLocation({ ...newLocation, isActive: e.target.checked })}
+                      className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span>Active in Location Auto-Dropdown</span>
+                  </label>
+                </div>
 
                 <div className="flex justify-end gap-2 pt-3 border-t theme-border">
                   <button
                     type="button"
-                    onClick={() => setShowAddLocationModal(false)}
-                    className="px-4 py-2 rounded-xl border theme-border theme-text text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+                    onClick={() => {
+                      setShowAddLocationModal(false);
+                      setEditingLocationId(null);
+                    }}
+                    className="px-4 py-2 rounded-xl border theme-border theme-text text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md"
+                    disabled={savingLocation}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-md flex items-center gap-1.5 cursor-pointer"
                   >
-                    Save Master Location
+                    {savingLocation ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                    <span>{editingLocationId ? 'Update Master Location' : 'Save Master Location'}</span>
                   </button>
                 </div>
               </form>
