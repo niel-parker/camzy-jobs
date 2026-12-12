@@ -17,6 +17,11 @@ export declare class SubscriptionsController {
         isNearExpiry: boolean;
         currentPeriodStart: Date;
         currentPeriodEnd: Date;
+        unlockedCandidates: {
+            candidateId: string;
+            unlockedAt: Date;
+            expiresAt: Date;
+        }[];
         plan: {
             id: string;
             name: string;
@@ -85,6 +90,11 @@ export declare class SubscriptionsController {
             isNearExpiry: boolean;
             currentPeriodStart: Date;
             currentPeriodEnd: Date;
+            unlockedCandidates: {
+                candidateId: string;
+                unlockedAt: Date;
+                expiresAt: Date;
+            }[];
             plan: {
                 id: string;
                 name: string;
@@ -194,6 +204,11 @@ export declare class SubscriptionsController {
             isNearExpiry: boolean;
             currentPeriodStart: Date;
             currentPeriodEnd: Date;
+            unlockedCandidates: {
+                candidateId: string;
+                unlockedAt: Date;
+                expiresAt: Date;
+            }[];
             plan: {
                 id: string;
                 name: string;
@@ -243,16 +258,46 @@ export declare class SubscriptionsController {
             };
         };
     }>;
+    getUnlockedCandidates(tenantId?: string): Promise<{
+        candidateId: string;
+        unlockedAt: Date;
+        expiresAt: Date;
+        actionType: string;
+        daysRemaining: number;
+    }[]>;
     trackResumeDownload(body: {
         tenantId?: string;
         candidateId?: string;
+        userId?: string;
+        actionType?: string;
     }): Promise<{
         success: boolean;
         quotaExceeded: boolean;
+        alreadyUnlocked: boolean;
+        deducted: boolean;
+        candidateId: string;
+        unlockedAt: Date;
+        expiresAt: Date;
+        daysRemaining: number;
+        unlockedDays: number;
         used: number;
         limit: number;
         remaining: number;
         message: string;
+    } | {
+        success: boolean;
+        quotaExceeded: boolean;
+        alreadyUnlocked: boolean;
+        deducted: boolean;
+        used: number;
+        limit: number;
+        remaining: number;
+        message: string;
+        candidateId?: undefined;
+        unlockedAt?: undefined;
+        expiresAt?: undefined;
+        daysRemaining?: undefined;
+        unlockedDays?: undefined;
     }>;
     createRazorpayOrder(body: CreateRazorpayOrderDto): Promise<{
         orderId: string;

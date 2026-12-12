@@ -22,6 +22,7 @@ const user_entity_1 = require("./users/entities/user.entity");
 const tenant_entity_1 = require("./tenants/entities/tenant.entity");
 const subscription_plan_entity_1 = require("./subscriptions/entities/subscription-plan.entity");
 const tenant_subscription_entity_1 = require("./subscriptions/entities/tenant-subscription.entity");
+const candidate_profile_unlock_entity_1 = require("./subscriptions/entities/candidate-profile-unlock.entity");
 const job_posting_entity_1 = require("./jobs/entities/job-posting.entity");
 const candidate_entity_1 = require("./candidates/entities/candidate.entity");
 const job_application_entity_1 = require("./applications/entities/job-application.entity");
@@ -63,6 +64,7 @@ exports.AppModule = AppModule = __decorate([
                     tenant_entity_1.Tenant,
                     subscription_plan_entity_1.SubscriptionPlan,
                     tenant_subscription_entity_1.TenantSubscription,
+                    candidate_profile_unlock_entity_1.CandidateProfileUnlock,
                     billing_transaction_entity_1.BillingTransaction,
                     job_posting_entity_1.JobPosting,
                     candidate_entity_1.Candidate,

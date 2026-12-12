@@ -242,6 +242,11 @@ export interface TenantSubscriptionOverview {
   status: string;
   currentPeriodStart: string;
   currentPeriodEnd: string;
+  unlockedCandidates?: Array<{
+    candidateId: string;
+    unlockedAt: string;
+    expiresAt: string;
+  }>;
   plan: {
     id: string;
     name: string;

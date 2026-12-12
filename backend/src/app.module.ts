@@ -14,6 +14,7 @@ import { User } from './users/entities/user.entity';
 import { Tenant } from './tenants/entities/tenant.entity';
 import { SubscriptionPlan } from './subscriptions/entities/subscription-plan.entity';
 import { TenantSubscription } from './subscriptions/entities/tenant-subscription.entity';
+import { CandidateProfileUnlock } from './subscriptions/entities/candidate-profile-unlock.entity';
 import { JobPosting } from './jobs/entities/job-posting.entity';
 import { Candidate } from './candidates/entities/candidate.entity';
 import { JobApplication } from './applications/entities/job-application.entity';
@@ -53,6 +54,7 @@ import { StorageModule } from './storage/storage.module';
         Tenant,
         SubscriptionPlan,
         TenantSubscription,
+        CandidateProfileUnlock,
         BillingTransaction,
         JobPosting,
         Candidate,

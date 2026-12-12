@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef, Suspense } from 'react';
 import Link from 'next/link';
-import { useParams, useSearchParams } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { DashboardLayout } from '../../../../components/DashboardLayout';
 import { useTheme } from '../../../../context/ThemeContext';
 import { ProfileResumeModal } from '../../../../components/ProfileResumeModal';
@@ -57,13 +57,12 @@ function formatSalaryInr(val?: number | string | null) {
 
 function EmployerCandidateProfileContent() {
   const params = useParams();
-  const searchParams = useSearchParams();
   const candidateId = String(params?.id || '');
-  const alreadyUnlocked = searchParams?.get('unlocked') === '1';
-  const { user, sdk } = useTheme();
+  const { user, sdk, isLoadingUser } = useTheme();
 
   const [candidate, setCandidate] = useState<any | null>(null);
   const [subscription, setSubscription] = useState<any | null>(null);
+  const [unlockDaysLeft, setUnlockDaysLeft] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [quotaBlocked, setQuotaBlocked] = useState<{ used: number; limit: number; message: string } | null>(null);
@@ -80,7 +79,7 @@ function EmployerCandidateProfileContent() {
   const [sendingInvite, setSendingInvite] = useState(false);
   const [inviteResult, setInviteResult] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  const quotaDeductedRef = useRef(false);
+  const trackedCandidateRef = useRef<string | null>(null);
 
   const refreshSubscription = async () => {
     try {
@@ -93,16 +92,16 @@ function EmployerCandidateProfileContent() {
   };
 
   useEffect(() => {
-    if (!candidateId) return;
+    if (!candidateId || isLoadingUser) return;
     let isMounted = true;
 
     async function loadProfile() {
       setLoading(true);
       setError(null);
       try {
-        if (!alreadyUnlocked && !quotaDeductedRef.current) {
-          quotaDeductedRef.current = true;
-          const quotaRes = await sdk.trackResumeDownload(candidateId, user?.tenantId);
+        if (trackedCandidateRef.current !== candidateId) {
+          trackedCandidateRef.current = candidateId;
+          const quotaRes = await sdk.trackResumeDownload(candidateId, user?.tenantId, 'view_profile', user?.id);
           if (quotaRes?.quotaExceeded || quotaRes?.success === false) {
             if (isMounted) {
               setQuotaBlocked({
@@ -116,6 +115,9 @@ function EmployerCandidateProfileContent() {
               setLoading(false);
             }
             return;
+          }
+          if (isMounted && quotaRes?.daysRemaining) {
+            setUnlockDaysLeft(quotaRes.daysRemaining);
           }
         }
 
@@ -141,13 +143,18 @@ function EmployerCandidateProfileContent() {
     return () => {
       isMounted = false;
     };
-  }, [candidateId, alreadyUnlocked, sdk, user?.tenantId]);
+  }, [candidateId, isLoadingUser, sdk, user?.tenantId, user?.id]);
 
   const handleDownloadResume = async () => {
     if (!candidate) return;
     setActionToast(null);
     try {
-      const quotaRes = await sdk.trackResumeDownload(candidate.id || candidateId, user?.tenantId);
+      const quotaRes = await sdk.trackResumeDownload(
+        candidate.id || candidateId,
+        user?.tenantId,
+        'download_resume',
+        user?.id,
+      );
       await refreshSubscription();
       if (quotaRes?.quotaExceeded || quotaRes?.success === false) {
         setActionToast({
@@ -155,6 +162,10 @@ function EmployerCandidateProfileContent() {
           message: quotaRes?.message || 'Resume DB download quota reached. Upgrade your plan in Billing.',
         });
         return;
+      }
+
+      if (quotaRes?.daysRemaining) {
+        setUnlockDaysLeft(quotaRes.daysRemaining);
       }
 
       if (candidate.resumeUrl && !candidate.resumeUrl.includes('example.com')) {
@@ -166,7 +177,9 @@ function EmployerCandidateProfileContent() {
 
       setActionToast({
         type: 'success',
-        message: `1 credit deducted from Resume DB quota (${quotaRes?.remaining ?? 'updated'} remaining).`,
+        message: quotaRes?.alreadyUnlocked || quotaRes?.deducted === false
+          ? `Resume downloaded. No extra credit deducted (profile unlocked for 30 days · ${quotaRes?.daysRemaining ?? unlockDaysLeft ?? 30}d left).`
+          : `1 credit deducted from Resume DB quota (${quotaRes?.remaining ?? 'updated'} remaining). Unlocked for 30 days.`,
       });
     } catch (err: any) {
       setActionToast({
@@ -265,9 +278,15 @@ function EmployerCandidateProfileContent() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            {unlockDaysLeft !== null && (
+              <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Unlocked (30d · {unlockDaysLeft}d left)
+              </span>
+            )}
             {resumeRemaining !== undefined && (
               <span className="px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold">
-                Resume DB: {resumeRemaining} / {resumeLimit} left
+                Resume DB: {resumeLimit === -1 ? 'Unlimited' : `${resumeRemaining} / ${resumeLimit} left`}
               </span>
             )}
             {inviteRemaining !== undefined && (

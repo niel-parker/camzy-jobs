@@ -522,10 +522,15 @@ export class JobPortalSdk {
     });
   }
 
-  async trackResumeDownload(candidateId?: string, tenantId?: string): Promise<any> {
+  async trackResumeDownload(
+    candidateId?: string,
+    tenantId?: string,
+    actionType?: string,
+    userId?: string,
+  ): Promise<any> {
     return this.request('/subscriptions/consume-download', {
       method: 'POST',
-      body: JSON.stringify({ candidateId, tenantId }),
+      body: JSON.stringify({ candidateId, tenantId, actionType, userId }),
     });
   }
 

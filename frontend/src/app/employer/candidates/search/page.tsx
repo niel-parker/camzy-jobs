@@ -27,7 +27,7 @@ const RECENT_SEARCHES = [
 ];
 
 export default function CandidateSearchPage() {
-  const { theme, sdk, user } = useTheme();
+  const { theme, sdk, user, isLoadingUser } = useTheme();
 
   // Search Mode: Standard vs Boolean Advanced
   const [searchMode, setSearchMode] = useState<'standard' | 'boolean'>('standard');
@@ -349,13 +349,33 @@ Hiring Team | ${comp}`,
     }
   };
 
+  const unlockedMap = useMemo(() => {
+    const map: Record<string, { unlockedAt: string; expiresAt: string; daysRemaining: number }> = {};
+    const list = subscription?.unlockedCandidates || [];
+    const nowMs = Date.now();
+    for (const item of list) {
+      if (!item?.candidateId || !item?.expiresAt) continue;
+      const expMs = new Date(item.expiresAt).getTime();
+      if (expMs > nowMs) {
+        map[item.candidateId] = {
+          unlockedAt: item.unlockedAt,
+          expiresAt: item.expiresAt,
+          daysRemaining: Math.min(30, Math.max(1, Math.ceil((expMs - nowMs) / 86400000))),
+        };
+      }
+    }
+    return map;
+  }, [subscription?.unlockedCandidates]);
+
   useEffect(() => {
     try {
       const stored = localStorage.getItem('camzy_saved_searches');
       if (stored) setSavedSearches(JSON.parse(stored));
     } catch (e) { }
-    loadSubscription();
-  }, [sdk, user?.tenantId]);
+    if (!isLoadingUser) {
+      loadSubscription();
+    }
+  }, [sdk, user?.tenantId, isLoadingUser]);
 
   const resolveResumeUrl = (rawUrl?: string) => {
     if (!rawUrl || rawUrl.includes('example.com')) {
@@ -523,7 +543,7 @@ Hiring Team | ${comp}`,
     alert('Search saved successfully! You can recall it anytime from "Saved Searches".');
   };
 
-  // Toggle reveal candidate contact info (-1 from Resume DB download quota on reveal)
+  // Toggle reveal candidate contact info (-1 once per candidate for 30 days)
   const handleToggleRevealContact = async (candId: string) => {
     if (revealedContacts[candId]) {
       setRevealedContacts((prev) => ({
@@ -534,9 +554,19 @@ Hiring Team | ${comp}`,
     }
 
     setQuotaAlert(null);
+    const isAlreadyUnlocked = Boolean(unlockedMap[candId]);
+    const remaining = subscription?.quotas?.resumeDownloads?.remaining;
+    const limit = subscription?.quotas?.resumeDownloads?.limit;
+    if (limit !== -1 && !isAlreadyUnlocked && remaining !== undefined && remaining <= 0) {
+      setQuotaAlert(
+        `Resume DB download quota reached (0 / ${limit ?? 0} left). Please upgrade your plan or purchase an add-on pack.`
+      );
+      return;
+    }
+
     setProcessingCandActionId(candId);
     try {
-      const res = await sdk.trackResumeDownload(candId, user?.tenantId);
+      const res = await sdk.trackResumeDownload(candId, user?.tenantId, 'view_contact', user?.id);
       await loadSubscription();
       if (res?.quotaExceeded || res?.success === false) {
         setQuotaAlert(
@@ -556,15 +586,17 @@ Hiring Team | ${comp}`,
     }
   };
 
-  // Open full candidate profile in a new tab & deduct -1 from Resume DB download quota
+  // Open full candidate profile in a new tab (-1 once per candidate for 30 days)
   const handleViewProfileInNewTab = async (cand: any) => {
     if (!cand?.id) return;
     setQuotaAlert(null);
 
+    const isAlreadyUnlocked = Boolean(unlockedMap[cand.id]);
     const remaining = subscription?.quotas?.resumeDownloads?.remaining;
-    if (remaining !== undefined && remaining <= 0) {
+    const limit = subscription?.quotas?.resumeDownloads?.limit;
+    if (limit !== -1 && !isAlreadyUnlocked && remaining !== undefined && remaining <= 0) {
       setQuotaAlert(
-        `Resume DB download quota reached (0 / ${subscription?.quotas?.resumeDownloads?.limit ?? 0} left). Please upgrade your plan or purchase an add-on pack.`
+        `Resume DB download quota reached (0 / ${limit ?? 0} left). Please upgrade your plan or purchase an add-on pack.`
       );
       return;
     }
@@ -572,7 +604,7 @@ Hiring Team | ${comp}`,
     const newTab = typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null;
     setProcessingCandActionId(cand.id);
     try {
-      const res = await sdk.trackResumeDownload(cand.id, user?.tenantId);
+      const res = await sdk.trackResumeDownload(cand.id, user?.tenantId, 'view_profile', user?.id);
       await loadSubscription();
       if (res?.quotaExceeded || res?.success === false) {
         if (newTab) newTab.close();
@@ -597,15 +629,17 @@ Hiring Team | ${comp}`,
     }
   };
 
-  // Download or preview candidate resume & deduct -1 from Resume DB download quota
+  // Download or preview candidate resume (-1 once per candidate for 30 days)
   const handleDownloadResume = async (cand: any) => {
     if (!cand?.id) return;
     setQuotaAlert(null);
 
+    const isAlreadyUnlocked = Boolean(unlockedMap[cand.id]);
     const remaining = subscription?.quotas?.resumeDownloads?.remaining;
-    if (remaining !== undefined && remaining <= 0) {
+    const limit = subscription?.quotas?.resumeDownloads?.limit;
+    if (limit !== -1 && !isAlreadyUnlocked && remaining !== undefined && remaining <= 0) {
       setQuotaAlert(
-        `Resume DB download quota reached (0 / ${subscription?.quotas?.resumeDownloads?.limit ?? 0} left). Please upgrade your plan or purchase an add-on pack.`
+        `Resume DB download quota reached (0 / ${limit ?? 0} left). Please upgrade your plan or purchase an add-on pack.`
       );
       return;
     }
@@ -614,7 +648,7 @@ Hiring Team | ${comp}`,
 
     setProcessingCandActionId(cand.id);
     try {
-      const res = await sdk.trackResumeDownload(cand.id, user?.tenantId);
+      const res = await sdk.trackResumeDownload(cand.id, user?.tenantId, 'download_resume', user?.id);
       await loadSubscription();
       if (res?.quotaExceeded || res?.success === false) {
         setQuotaAlert(
@@ -1346,6 +1380,7 @@ Hiring Team | ${comp}`,
               const isSelected = selectedCandidateIds.includes(cand.id);
               const isContactRevealed = revealedContacts[cand.id];
               const isBookmarked = bookmarkedCandidates[cand.id];
+              const unlockInfo = unlockedMap[cand.id];
               const currentExp = cand.experience?.[0] || null;
               const prevExp = cand.experience?.[1] || null;
               const edu = cand.education?.[0] || null;
@@ -1385,14 +1420,29 @@ Hiring Team | ${comp}`,
 
                         {/* Identity Column */}
                         <div className="flex-1 min-w-0">
-                          <h3
-                            onClick={() => handleViewProfileInNewTab(cand)}
-                            className="text-base font-bold text-indigo-700 dark:text-indigo-400 hover:underline cursor-pointer transition-colors leading-snug inline-flex items-center gap-1.5"
-                            title="Open candidate profile in new tab (-1 Resume DB credit)"
-                          >
-                            <span>{cand.user ? `${cand.user.firstName} ${cand.user.lastName}` : 'Ravi Prakash'}</span>
-                            <ExternalLink className="w-3.5 h-3.5 opacity-60" />
-                          </h3>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3
+                              onClick={() => handleViewProfileInNewTab(cand)}
+                              className="text-base font-bold text-indigo-700 dark:text-indigo-400 hover:underline cursor-pointer transition-colors leading-snug inline-flex items-center gap-1.5"
+                              title={
+                                unlockInfo
+                                  ? `Unlocked for ${unlockInfo.daysRemaining} more day(s) — 0 credit`
+                                  : 'Open candidate profile in new tab (-1 Resume DB credit, unlocks for 30 days)'
+                              }
+                            >
+                              <span>{cand.user ? `${cand.user.firstName} ${cand.user.lastName}` : 'Ravi Prakash'}</span>
+                              <ExternalLink className="w-3.5 h-3.5 opacity-60" />
+                            </h3>
+                            {unlockInfo && (
+                              <span
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20"
+                                title="Already unlocked within 30 days: View Profile, View Contact & Download CV will not deduct extra credits"
+                              >
+                                <CheckCircle2 className="w-3 h-3" />
+                                Unlocked ({unlockInfo.daysRemaining}d left)
+                              </span>
+                            )}
+                          </div>
 
                           {/* Designation */}
                           <div className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 mt-1">
@@ -1582,7 +1632,11 @@ Hiring Team | ${comp}`,
                         disabled={processingCandActionId === cand.id}
                         onClick={() => handleViewProfileInNewTab(cand)}
                         className="px-2.5 py-1.5 rounded text-xs text-slate-600 dark:text-slate-300 hover:text-indigo-600 font-medium flex items-center gap-1 border border-slate-200 dark:border-slate-700 hover:border-indigo-300 cursor-pointer disabled:opacity-50"
-                        title="Open full profile in new tab (-1 Resume DB credit)"
+                        title={
+                          unlockInfo
+                            ? `Open full profile (${unlockInfo.daysRemaining}d left in 30-day unlock — no extra credit)`
+                            : 'Open full profile in new tab (-1 Resume DB credit, unlocks for 30 days)'
+                        }
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         <span>View Profile</span>
@@ -1594,7 +1648,11 @@ Hiring Team | ${comp}`,
                         disabled={processingCandActionId === cand.id}
                         onClick={() => handleDownloadResume(cand)}
                         className="px-2.5 py-1.5 rounded text-xs text-slate-600 dark:text-slate-300 hover:text-indigo-600 font-medium flex items-center gap-1 border border-slate-200 dark:border-slate-700 hover:border-indigo-300 cursor-pointer disabled:opacity-50"
-                        title="Download CV (-1 Resume DB credit)"
+                        title={
+                          unlockInfo
+                            ? `Download CV (${unlockInfo.daysRemaining}d left in 30-day unlock — no extra credit)`
+                            : 'Download CV (-1 Resume DB credit, unlocks for 30 days)'
+                        }
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>CV</span>
@@ -1606,7 +1664,13 @@ Hiring Team | ${comp}`,
                         disabled={processingCandActionId === cand.id}
                         onClick={() => handleToggleRevealContact(cand.id)}
                         className="px-4 py-2 rounded border border-slate-300 dark:border-slate-700 hover:border-slate-400 theme-surface theme-text font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
-                        title={isContactRevealed ? 'Hide Contact' : 'Reveal email & phone (-1 Resume DB credit)'}
+                        title={
+                          isContactRevealed
+                            ? 'Hide Contact'
+                            : unlockInfo
+                              ? `Reveal email & phone (${unlockInfo.daysRemaining}d left in 30-day unlock — no extra credit)`
+                              : 'Reveal email & phone (-1 Resume DB credit, unlocks for 30 days)'
+                        }
                       >
                         {isContactRevealed ? 'Hide Contact' : 'View Contact'}
                       </button>
@@ -1708,16 +1772,7 @@ Hiring Team | ${comp}`,
 
                   <button
                     type="button"
-                    onClick={() => {
-                      if (selectedCand.resumeUrl && !selectedCand.resumeUrl.includes('example.com')) {
-                        const candidateName = selectedCand.user
-                          ? `${selectedCand.user.firstName || ''} ${selectedCand.user.lastName || ''}`.trim()
-                          : 'Candidate';
-                        void downloadResumeDirect(selectedCand.resumeUrl, `${candidateName || 'Candidate'}_Resume`);
-                      } else {
-                        setResumePreviewCand(selectedCand);
-                      }
-                    }}
+                    onClick={() => void handleDownloadResume(selectedCand)}
                     className="px-3 py-1.5 rounded-xl border border-indigo-500/30 text-indigo-600 dark:text-indigo-400 font-extrabold text-xs hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-all flex items-center gap-1.5 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -1975,16 +2030,7 @@ Hiring Team | ${comp}`,
                       </div>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (selectedCand.resumeUrl && !selectedCand.resumeUrl.includes('example.com')) {
-                            const candidateName = selectedCand.user
-                              ? `${selectedCand.user.firstName || ''} ${selectedCand.user.lastName || ''}`.trim()
-                              : 'Candidate';
-                            void downloadResumeDirect(selectedCand.resumeUrl, `${candidateName || 'Candidate'}_Resume`);
-                          } else {
-                            setResumePreviewCand(selectedCand);
-                          }
-                        }}
+                        onClick={() => void handleDownloadResume(selectedCand)}
                         className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" />

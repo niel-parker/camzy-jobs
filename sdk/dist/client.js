@@ -363,10 +363,10 @@ class JobPortalSdk {
             body: JSON.stringify({ topupType, tenantId, paymentMethod }),
         });
     }
-    async trackResumeDownload(candidateId, tenantId) {
+    async trackResumeDownload(candidateId, tenantId, actionType, userId) {
         return this.request('/subscriptions/consume-download', {
             method: 'POST',
-            body: JSON.stringify({ candidateId, tenantId }),
+            body: JSON.stringify({ candidateId, tenantId, actionType, userId }),
         });
     }
     // --- Razorpay Payment Gateway Integration ---

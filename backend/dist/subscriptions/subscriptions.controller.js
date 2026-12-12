@@ -40,8 +40,11 @@ let SubscriptionsController = class SubscriptionsController {
     async purchaseTopup(body) {
         return await this.subscriptionsService.purchaseTopup(body.tenantId || 'techcorp-global', body.topupType, body.paymentMethod);
     }
+    async getUnlockedCandidates(tenantId) {
+        return await this.subscriptionsService.getUnlockedCandidates(tenantId);
+    }
     async trackResumeDownload(body) {
-        return await this.subscriptionsService.trackResumeDownload(body.tenantId || 'techcorp-global', body.candidateId);
+        return await this.subscriptionsService.trackResumeDownload(body.tenantId || 'techcorp-global', body.candidateId, body.userId, body.actionType);
     }
     async createRazorpayOrder(body) {
         return await this.razorpayService.createOrder(body);
@@ -101,8 +104,16 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], SubscriptionsController.prototype, "purchaseTopup", null);
 __decorate([
+    (0, common_1.Get)('unlocked-candidates'),
+    (0, swagger_1.ApiOperation)({ summary: 'Get active 30-day unlocked candidate IDs for tenant' }),
+    __param(0, (0, common_1.Query)('tenantId')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", Promise)
+], SubscriptionsController.prototype, "getUnlockedCandidates", null);
+__decorate([
     (0, common_1.Post)('consume-download'),
-    (0, swagger_1.ApiOperation)({ summary: 'Record and decrement resume download from company monthly quota' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Record and decrement resume download from company monthly quota (deduplicated per candidate for 30 days)' }),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),

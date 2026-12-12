@@ -60,14 +60,22 @@ export class SubscriptionsController {
     );
   }
 
+  @Get('unlocked-candidates')
+  @ApiOperation({ summary: 'Get active 30-day unlocked candidate IDs for tenant' })
+  async getUnlockedCandidates(@Query('tenantId') tenantId?: string) {
+    return await this.subscriptionsService.getUnlockedCandidates(tenantId);
+  }
+
   @Post('consume-download')
-  @ApiOperation({ summary: 'Record and decrement resume download from company monthly quota' })
+  @ApiOperation({ summary: 'Record and decrement resume download from company monthly quota (deduplicated per candidate for 30 days)' })
   async trackResumeDownload(
-    @Body() body: { tenantId?: string; candidateId?: string },
+    @Body() body: { tenantId?: string; candidateId?: string; userId?: string; actionType?: string },
   ) {
     return await this.subscriptionsService.trackResumeDownload(
       body.tenantId || 'techcorp-global',
       body.candidateId,
+      body.userId,
+      body.actionType,
     );
   }
 

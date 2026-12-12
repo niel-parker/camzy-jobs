@@ -6,6 +6,7 @@ import { RazorpayService } from './razorpay.service';
 import { SubscriptionPlan } from './entities/subscription-plan.entity';
 import { TenantSubscription } from './entities/tenant-subscription.entity';
 import { BillingTransaction } from './entities/billing-transaction.entity';
+import { CandidateProfileUnlock } from './entities/candidate-profile-unlock.entity';
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { JobPosting } from '../jobs/entities/job-posting.entity';
 import { User } from '../users/entities/user.entity';
@@ -16,6 +17,7 @@ import { User } from '../users/entities/user.entity';
       SubscriptionPlan,
       TenantSubscription,
       BillingTransaction,
+      CandidateProfileUnlock,
       Tenant,
       JobPosting,
       User,

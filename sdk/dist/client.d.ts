@@ -190,7 +190,7 @@ export declare class JobPortalSdk {
     getBillingTransactions(tenantId?: string): Promise<any[]>;
     upgradeSubscriptionPlan(planCode: string, billingCycle?: 'monthly' | 'yearly', tenantId?: string, paymentMethod?: string): Promise<any>;
     purchaseQuotaTopup(topupType: string, tenantId?: string, paymentMethod?: string): Promise<any>;
-    trackResumeDownload(candidateId?: string, tenantId?: string): Promise<any>;
+    trackResumeDownload(candidateId?: string, tenantId?: string, actionType?: string, userId?: string): Promise<any>;
     createRazorpayOrder(payload: {
         tenantId?: string;
         planCodeOrId?: string;

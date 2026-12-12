@@ -15,6 +15,7 @@ const razorpay_service_1 = require("./razorpay.service");
 const subscription_plan_entity_1 = require("./entities/subscription-plan.entity");
 const tenant_subscription_entity_1 = require("./entities/tenant-subscription.entity");
 const billing_transaction_entity_1 = require("./entities/billing-transaction.entity");
+const candidate_profile_unlock_entity_1 = require("./entities/candidate-profile-unlock.entity");
 const tenant_entity_1 = require("../tenants/entities/tenant.entity");
 const job_posting_entity_1 = require("../jobs/entities/job-posting.entity");
 const user_entity_1 = require("../users/entities/user.entity");
@@ -28,6 +29,7 @@ exports.SubscriptionsModule = SubscriptionsModule = __decorate([
                 subscription_plan_entity_1.SubscriptionPlan,
                 tenant_subscription_entity_1.TenantSubscription,
                 billing_transaction_entity_1.BillingTransaction,
+                candidate_profile_unlock_entity_1.CandidateProfileUnlock,
                 tenant_entity_1.Tenant,
                 job_posting_entity_1.JobPosting,
                 user_entity_1.User,

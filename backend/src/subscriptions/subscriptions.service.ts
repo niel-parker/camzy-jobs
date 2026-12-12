@@ -1,9 +1,10 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { MoreThan, Repository } from 'typeorm';
 import { SubscriptionPlan, PlanCode } from './entities/subscription-plan.entity';
 import { TenantSubscription, SubscriptionStatus } from './entities/tenant-subscription.entity';
 import { BillingTransaction, TransactionType, TransactionStatus } from './entities/billing-transaction.entity';
+import { CandidateProfileUnlock } from './entities/candidate-profile-unlock.entity';
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { JobPosting, JobStatus } from '../jobs/entities/job-posting.entity';
 import { User } from '../users/entities/user.entity';
@@ -107,6 +108,8 @@ export class SubscriptionsService {
     private readonly subRepo: Repository<TenantSubscription>,
     @InjectRepository(BillingTransaction)
     private readonly txnRepo: Repository<BillingTransaction>,
+    @InjectRepository(CandidateProfileUnlock)
+    private readonly unlockRepo: Repository<CandidateProfileUnlock>,
     @InjectRepository(Tenant)
     private readonly tenantRepo: Repository<Tenant>,
     @InjectRepository(JobPosting)
@@ -114,6 +117,8 @@ export class SubscriptionsService {
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
   ) {}
+
+  private readonly PROFILE_UNLOCK_DAYS = 30;
 
   async findAllPlans(): Promise<SubscriptionPlan[]> {
     const all = await this.planRepo.find({
@@ -310,12 +315,21 @@ export class SubscriptionsService {
 
     const plan = sub.plan;
     const totalJobsLimit = (plan.maxActiveJobs || 0) + (sub.extraActiveJobs || 0);
-    const totalResumesLimit = (plan.maxResumeDownloads || 0) + (sub.extraResumeDownloads || 0);
+    const totalResumesLimit =
+      plan.maxResumeDownloads === -1 ? -1 : (plan.maxResumeDownloads || 0) + (sub.extraResumeDownloads || 0);
     const totalSeatsLimit = (plan.maxTeamSeats || 0) + (sub.extraTeamSeats || 0);
     const totalInvitesLimit = (plan.maxCandidateInvites || 0) + (sub.extraCandidateInvites || 0);
     const totalFeaturedLimit = (plan.maxFeaturedJobs || 0) + (sub.extraFeaturedJobs || 0);
     const invitesUsed = sub.candidateInvitesUsed || 0;
     const featuredUsed = sub.featuredJobsUsed || 0;
+
+    const activeUnlocks = await this.unlockRepo.find({
+      where: {
+        tenantId: tenant.id,
+        expiresAt: MoreThan(now),
+      },
+      order: { unlockedAt: 'DESC' },
+    });
 
     return {
       id: sub.id,
@@ -328,6 +342,11 @@ export class SubscriptionsService {
       isNearExpiry: !isExpired && daysRemaining <= 5 && !isTrial,
       currentPeriodStart: sub.currentPeriodStart,
       currentPeriodEnd: sub.currentPeriodEnd,
+      unlockedCandidates: activeUnlocks.map((u) => ({
+        candidateId: u.candidateId,
+        unlockedAt: u.unlockedAt,
+        expiresAt: u.expiresAt,
+      })),
       plan: {
         id: plan.id,
         name: plan.name,
@@ -351,8 +370,9 @@ export class SubscriptionsService {
         resumeDownloads: {
           used: sub.resumeDownloadsUsed,
           limit: totalResumesLimit,
-          remaining: Math.max(0, totalResumesLimit - sub.resumeDownloadsUsed),
-          percentUsed: totalResumesLimit > 0 ? Math.min(100, Math.round((sub.resumeDownloadsUsed / totalResumesLimit) * 100)) : 0,
+          remaining: totalResumesLimit === -1 ? 999 : Math.max(0, totalResumesLimit - sub.resumeDownloadsUsed),
+          percentUsed:
+            totalResumesLimit > 0 ? Math.min(100, Math.round((sub.resumeDownloadsUsed / totalResumesLimit) * 100)) : 0,
         },
         teamSeats: {
           used: Math.max(1, liveTeamSeats),
@@ -425,36 +445,150 @@ export class SubscriptionsService {
     return { tenant, sub };
   }
 
-  async trackResumeDownload(tenantIdOrSlug?: string, candidateId?: string) {
-    const { sub } = await this.ensureTenantSubscription(tenantIdOrSlug);
+  async getUnlockedCandidates(tenantIdOrSlug?: string) {
+    const tenant = await this.resolveTenant(tenantIdOrSlug);
+    const now = new Date();
+    const unlocks = await this.unlockRepo.find({
+      where: {
+        tenantId: tenant.id,
+        expiresAt: MoreThan(now),
+      },
+      order: { unlockedAt: 'DESC' },
+    });
+    return unlocks.map((u) => ({
+      candidateId: u.candidateId,
+      unlockedAt: u.unlockedAt,
+      expiresAt: u.expiresAt,
+      actionType: u.actionType,
+      daysRemaining: Math.min(
+        this.PROFILE_UNLOCK_DAYS,
+        Math.max(1, Math.ceil((new Date(u.expiresAt).getTime() - now.getTime()) / 86400000)),
+      ),
+    }));
+  }
 
-    const limit = (sub?.plan?.maxResumeDownloads || 0) + (sub?.extraResumeDownloads || 0);
-    const currentUsed = sub?.resumeDownloadsUsed || 0;
+  async trackResumeDownload(
+    tenantIdOrSlug?: string,
+    candidateId?: string,
+    unlockedByUserId?: string,
+    actionType?: string,
+  ) {
+    const { tenant, sub } = await this.ensureTenantSubscription(tenantIdOrSlug);
+    const cleanCandidateId = candidateId?.trim() || '';
+    const now = new Date();
 
-    if (currentUsed >= limit) {
+    return await this.subRepo.manager.transaction(async (em) => {
+      const lockedSub = sub
+        ? await em.findOne(TenantSubscription, {
+            where: { id: sub.id },
+            lock: { mode: 'pessimistic_write' },
+          })
+        : null;
+
+      const plan =
+        sub?.plan ||
+        (lockedSub?.planId
+          ? await em.findOne(SubscriptionPlan, { where: { id: lockedSub.planId } })
+          : null);
+
+      const isUnlimited = plan?.maxResumeDownloads === -1;
+      const limit = isUnlimited
+        ? -1
+        : (plan?.maxResumeDownloads || 0) + (lockedSub?.extraResumeDownloads || 0);
+      const currentUsed = lockedSub?.resumeDownloadsUsed || 0;
+      const remainingFor = (usedVal: number) => (isUnlimited ? 999 : Math.max(0, limit - usedVal));
+
+      let existingUnlock: CandidateProfileUnlock | null = null;
+      if (cleanCandidateId) {
+        existingUnlock = await em.findOne(CandidateProfileUnlock, {
+          where: { tenantId: tenant.id, candidateId: cleanCandidateId },
+        });
+        if (
+          existingUnlock &&
+          existingUnlock.expiresAt &&
+          new Date(existingUnlock.expiresAt).getTime() > now.getTime()
+        ) {
+          const daysRemaining = Math.min(
+            this.PROFILE_UNLOCK_DAYS,
+            Math.max(
+              1,
+              Math.ceil((new Date(existingUnlock.expiresAt).getTime() - now.getTime()) / 86400000),
+            ),
+          );
+          return {
+            success: true,
+            quotaExceeded: false,
+            alreadyUnlocked: true,
+            deducted: false,
+            candidateId: cleanCandidateId,
+            unlockedAt: existingUnlock.unlockedAt,
+            expiresAt: existingUnlock.expiresAt,
+            daysRemaining,
+            unlockedDays: this.PROFILE_UNLOCK_DAYS,
+            used: currentUsed,
+            limit,
+            remaining: remainingFor(currentUsed),
+            message: `Candidate profile already unlocked (${daysRemaining} day(s) remaining in 30-day access). No additional credit deducted.`,
+          };
+        }
+      }
+
+      if (!isUnlimited && currentUsed >= limit) {
+        return {
+          success: false,
+          quotaExceeded: true,
+          alreadyUnlocked: false,
+          deducted: false,
+          used: currentUsed,
+          limit,
+          remaining: 0,
+          message: `Resume DB download quota limit reached (${currentUsed}/${limit}). Please upgrade your plan or top up quota in Billing.`,
+        };
+      }
+
+      const nextUsed = currentUsed + 1;
+      if (lockedSub) {
+        lockedSub.resumeDownloadsUsed = nextUsed;
+        await em.save(TenantSubscription, lockedSub);
+      }
+
+      const expiresAt = new Date(now.getTime() + this.PROFILE_UNLOCK_DAYS * 86400000);
+      if (cleanCandidateId) {
+        if (existingUnlock) {
+          existingUnlock.unlockedAt = now;
+          existingUnlock.expiresAt = expiresAt;
+          if (actionType) existingUnlock.actionType = actionType;
+          if (unlockedByUserId) existingUnlock.unlockedByUserId = unlockedByUserId;
+          await em.save(CandidateProfileUnlock, existingUnlock);
+        } else {
+          const created = em.create(CandidateProfileUnlock, {
+            tenantId: tenant.id,
+            candidateId: cleanCandidateId,
+            unlockedByUserId: unlockedByUserId || null,
+            actionType: actionType || null,
+            unlockedAt: now,
+            expiresAt,
+          });
+          await em.save(CandidateProfileUnlock, created);
+        }
+      }
+
       return {
-        success: false,
-        quotaExceeded: true,
-        used: currentUsed,
+        success: true,
+        quotaExceeded: false,
+        alreadyUnlocked: false,
+        deducted: true,
+        candidateId: cleanCandidateId || undefined,
+        unlockedAt: now,
+        expiresAt,
+        daysRemaining: this.PROFILE_UNLOCK_DAYS,
+        unlockedDays: this.PROFILE_UNLOCK_DAYS,
+        used: nextUsed,
         limit,
-        remaining: 0,
-        message: `Resume DB download quota limit reached (${currentUsed}/${limit}). Please upgrade your plan or top up quota in Billing.`,
+        remaining: remainingFor(nextUsed),
+        message: 'Resume DB credit deducted (-1). Profile unlocked for 30 days (View Contact, Profile & Resume).',
       };
-    }
-
-    if (sub) {
-      sub.resumeDownloadsUsed = currentUsed + 1;
-      await this.subRepo.save(sub);
-    }
-
-    return {
-      success: true,
-      quotaExceeded: false,
-      used: currentUsed + 1,
-      limit,
-      remaining: Math.max(0, limit - (currentUsed + 1)),
-      message: 'Resume DB credit deducted (-1) from monthly quota.',
-    };
+    });
   }
 
   async checkCandidateInviteQuota(tenantIdOrSlug?: string, requestedCount = 1) {
