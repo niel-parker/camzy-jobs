@@ -74,10 +74,15 @@ export default function SuperAdminSettingsPage() {
   const [skillsSearch, setSkillsSearch] = useState('');
   const [skillsLoading, setSkillsLoading] = useState(false);
   const [showAddSkillModal, setShowAddSkillModal] = useState(false);
+  const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
+  const [savingSkill, setSavingSkill] = useState(false);
+  const [skillModalError, setSkillModalError] = useState<string | null>(null);
+  const [skillFeedback, setSkillFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [newSkill, setNewSkill] = useState({
     name: '',
     category: 'Backend & Enterprise',
     keywordsInput: '',
+    isActive: true,
   });
   // Workday live test bench state
   const [testSkillQuery, setTestSkillQuery] = useState('java');
@@ -87,11 +92,16 @@ export default function SuperAdminSettingsPage() {
   const [expRanges, setExpRanges] = useState<ExperienceRangeItem[]>([]);
   const [expLoading, setExpLoading] = useState(false);
   const [showAddExpModal, setShowAddExpModal] = useState(false);
+  const [editingExpId, setEditingExpId] = useState<string | null>(null);
+  const [savingExp, setSavingExp] = useState(false);
+  const [expModalError, setExpModalError] = useState<string | null>(null);
+  const [expFeedback, setExpFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [newExp, setNewExp] = useState({
     label: '',
     minYears: 0,
     maxYears: 5,
     sortOrder: 1,
+    isActive: true,
   });
 
   // Restricted Domains State
@@ -99,8 +109,10 @@ export default function SuperAdminSettingsPage() {
   const [domainSearch, setDomainSearch] = useState('');
   const [domainsLoading, setDomainsLoading] = useState(false);
   const [showAddDomainModal, setShowAddDomainModal] = useState(false);
+  const [editingDomainId, setEditingDomainId] = useState<string | null>(null);
   const [newDomain, setNewDomain] = useState({ domain: '', description: '', isActive: true });
   const [addingDomain, setAddingDomain] = useState(false);
+  const [domainModalError, setDomainModalError] = useState<string | null>(null);
   const [domainFeedback, setDomainFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Live Policy Sandbox Tester State
@@ -197,24 +209,56 @@ export default function SuperAdminSettingsPage() {
     }
   };
 
-  const handleAddDomain = async (e: React.FormEvent) => {
+  const openAddDomainModal = () => {
+    setEditingDomainId(null);
+    setNewDomain({ domain: '', description: '', isActive: true });
+    setDomainModalError(null);
+    setShowAddDomainModal(true);
+  };
+
+  const openEditDomainModal = (item: RestrictedDomainItem) => {
+    setEditingDomainId(item.id);
+    setNewDomain({
+      domain: item.domain,
+      description: item.description || '',
+      isActive: item.isActive,
+    });
+    setDomainModalError(null);
+    setShowAddDomainModal(true);
+  };
+
+  const handleSaveDomain = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newDomain.domain.trim()) return;
     setAddingDomain(true);
     setDomainFeedback(null);
+    setDomainModalError(null);
     try {
       const cleanDomain = newDomain.domain.replace(/^@+/, '').trim().toLowerCase();
-      const added = await sdk.createRestrictedDomain({
-        domain: cleanDomain,
-        description: newDomain.description.trim() || 'Consumer webmail / restricted service',
-        isActive: newDomain.isActive,
-      });
-      setRestrictedDomains((prev) => [added, ...prev]);
-      setShowAddDomainModal(false);
-      setNewDomain({ domain: '', description: '', isActive: true });
-      setDomainFeedback({ type: 'success', message: `Domain "@${added.domain}" successfully added to restriction list.` });
+      if (editingDomainId) {
+        const updated = await sdk.updateRestrictedDomain(editingDomainId, {
+          domain: cleanDomain,
+          description: newDomain.description.trim() || 'Restricted email domain',
+          isActive: newDomain.isActive,
+        });
+        setRestrictedDomains((prev) => prev.map((d) => (d.id === editingDomainId ? updated : d)));
+        setShowAddDomainModal(false);
+        setEditingDomainId(null);
+        setNewDomain({ domain: '', description: '', isActive: true });
+        setDomainFeedback({ type: 'success', message: `Updated domain "@${updated.domain}" successfully.` });
+      } else {
+        const added = await sdk.createRestrictedDomain({
+          domain: cleanDomain,
+          description: newDomain.description.trim() || 'Consumer webmail / restricted service',
+          isActive: newDomain.isActive,
+        });
+        setRestrictedDomains((prev) => [added, ...prev]);
+        setShowAddDomainModal(false);
+        setNewDomain({ domain: '', description: '', isActive: true });
+        setDomainFeedback({ type: 'success', message: `Domain "@${added.domain}" successfully added to restriction list.` });
+      }
     } catch (err: any) {
-      setDomainFeedback({ type: 'error', message: err.message || 'Failed to add restricted domain' });
+      setDomainModalError(err.message || 'Failed to save restricted domain');
     } finally {
       setAddingDomain(false);
     }
@@ -355,58 +399,148 @@ export default function SuperAdminSettingsPage() {
     }
   };
 
-  // Add Skill Cluster
-  const handleAddSkill = async (e: React.FormEvent) => {
+  const openAddSkillModal = () => {
+    setEditingSkillId(null);
+    setNewSkill({ name: '', category: 'Backend & Enterprise', keywordsInput: '', isActive: true });
+    setSkillModalError(null);
+    setShowAddSkillModal(true);
+  };
+
+  const openEditSkillModal = (cluster: SkillKeywordItem) => {
+    setEditingSkillId(cluster.id);
+    setNewSkill({
+      name: cluster.name || '',
+      category: cluster.category || 'Backend & Enterprise',
+      keywordsInput: Array.isArray(cluster.keywords) ? cluster.keywords.join(', ') : '',
+      isActive: cluster.isActive ?? true,
+    });
+    setSkillModalError(null);
+    setShowAddSkillModal(true);
+  };
+
+  // Add or Update Skill Cluster
+  const handleSaveSkill = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSkill.name) return;
+    if (!newSkill.name.trim()) {
+      setSkillModalError('Primary skill name is required.');
+      return;
+    }
+    setSavingSkill(true);
+    setSkillModalError(null);
+    setSkillFeedback(null);
     try {
       const keywords = newSkill.keywordsInput
         .split(',')
         .map((k) => k.trim())
         .filter(Boolean);
-      await sdk.createSkill({
-        name: newSkill.name,
-        category: newSkill.category,
-        keywords: keywords.length > 0 ? keywords : [newSkill.name],
-      });
+      const payload = {
+        name: newSkill.name.trim(),
+        category: newSkill.category.trim() || 'General Tech',
+        keywords: keywords.length > 0 ? keywords : [newSkill.name.trim()],
+        isActive: newSkill.isActive,
+      };
+      if (editingSkillId) {
+        await sdk.updateSkill(editingSkillId, payload);
+        setSkillFeedback({ type: 'success', message: `Updated skill taxonomy "${payload.name}" successfully.` });
+      } else {
+        await sdk.createSkill(payload);
+        setSkillFeedback({ type: 'success', message: `Added skill taxonomy "${payload.name}" successfully.` });
+      }
       setShowAddSkillModal(false);
-      setNewSkill({ name: '', category: 'Backend & Enterprise', keywordsInput: '' });
-      loadSkills();
-    } catch (err) {
-      console.error('Error adding skill:', err);
+      setEditingSkillId(null);
+      setNewSkill({ name: '', category: 'Backend & Enterprise', keywordsInput: '', isActive: true });
+      await loadSkills();
+      if (testSkillQuery.trim()) {
+        sdk.suggestSkills(testSkillQuery).then(setTestSkillResults).catch(() => {});
+      }
+    } catch (err: any) {
+      setSkillModalError(err?.message || 'Failed to save skill taxonomy cluster.');
+    } finally {
+      setSavingSkill(false);
     }
   };
 
   const handleDeleteSkill = async (id: string) => {
     if (!confirm('Are you sure you want to delete this skill cluster?')) return;
+    setSkillFeedback(null);
     try {
       await sdk.deleteSkill(id);
-      loadSkills();
-    } catch (err) {
-      console.error('Error deleting skill:', err);
+      setSkillFeedback({ type: 'success', message: 'Skill taxonomy cluster deleted.' });
+      await loadSkills();
+    } catch (err: any) {
+      setSkillFeedback({ type: 'error', message: err?.message || 'Failed to delete skill cluster.' });
     }
   };
 
-  // Add Experience Range
-  const handleAddExpRange = async (e: React.FormEvent) => {
+  const openAddExpModal = () => {
+    setEditingExpId(null);
+    setNewExp({ label: '', minYears: 0, maxYears: 5, sortOrder: expRanges.length + 1, isActive: true });
+    setExpModalError(null);
+    setShowAddExpModal(true);
+  };
+
+  const openEditExpModal = (rng: ExperienceRangeItem) => {
+    setEditingExpId(rng.id);
+    setNewExp({
+      label: rng.label || '',
+      minYears: rng.minYears ?? 0,
+      maxYears: rng.maxYears ?? 5,
+      sortOrder: rng.sortOrder ?? 1,
+      isActive: rng.isActive ?? true,
+    });
+    setExpModalError(null);
+    setShowAddExpModal(true);
+  };
+
+  // Add or Update Experience Range
+  const handleSaveExpRange = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!newExp.label.trim()) {
+      setExpModalError('Bracket label is required.');
+      return;
+    }
+    if (newExp.maxYears < newExp.minYears) {
+      setExpModalError('Max years must be greater than or equal to Min years.');
+      return;
+    }
+    setSavingExp(true);
+    setExpModalError(null);
+    setExpFeedback(null);
     try {
-      await sdk.createExperienceRange(newExp);
+      const payload = {
+        label: newExp.label.trim(),
+        minYears: newExp.minYears,
+        maxYears: newExp.maxYears,
+        sortOrder: newExp.sortOrder,
+        isActive: newExp.isActive,
+      };
+      if (editingExpId) {
+        await sdk.updateExperienceRange(editingExpId, payload);
+        setExpFeedback({ type: 'success', message: `Updated experience bracket "${payload.label}" successfully.` });
+      } else {
+        await sdk.createExperienceRange(payload);
+        setExpFeedback({ type: 'success', message: `Added experience bracket "${payload.label}" successfully.` });
+      }
       setShowAddExpModal(false);
-      setNewExp({ label: '', minYears: 0, maxYears: 5, sortOrder: expRanges.length + 1 });
-      loadExpRanges();
-    } catch (err) {
-      console.error('Error adding experience range:', err);
+      setEditingExpId(null);
+      setNewExp({ label: '', minYears: 0, maxYears: 5, sortOrder: expRanges.length + 1, isActive: true });
+      await loadExpRanges();
+    } catch (err: any) {
+      setExpModalError(err?.message || 'Failed to save experience range.');
+    } finally {
+      setSavingExp(false);
     }
   };
 
   const handleDeleteExpRange = async (id: string) => {
     if (!confirm('Delete this experience bracket?')) return;
+    setExpFeedback(null);
     try {
       await sdk.deleteExperienceRange(id);
-      loadExpRanges();
-    } catch (err) {
-      console.error('Error deleting experience range:', err);
+      setExpFeedback({ type: 'success', message: 'Experience bracket deleted.' });
+      await loadExpRanges();
+    } catch (err: any) {
+      setExpFeedback({ type: 'error', message: err?.message || 'Failed to delete experience range.' });
     }
   };
 
@@ -927,12 +1061,30 @@ export default function SuperAdminSettingsPage() {
               </div>
 
               <button
-                onClick={() => setShowAddSkillModal(true)}
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5"
+                onClick={openAddSkillModal}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" /> Add Skill Taxonomy Cluster
               </button>
             </div>
+
+            {skillFeedback && (
+              <div
+                className={`p-3.5 rounded-xl text-xs font-bold flex items-center justify-between animate-in fade-in ${
+                  skillFeedback.type === 'success'
+                    ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                    : 'bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  {skillFeedback.type === 'success' ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+                  <span>{skillFeedback.message}</span>
+                </div>
+                <button onClick={() => setSkillFeedback(null)} className="opacity-70 hover:opacity-100 cursor-pointer">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
             {/* Skills Taxonomy Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -949,25 +1101,47 @@ export default function SuperAdminSettingsPage() {
                 filteredSkills.map((cluster) => (
                   <div
                     key={cluster.id}
-                    className="p-5 rounded-2xl border theme-border theme-surface shadow-sm space-y-3 relative group"
+                    className={`p-5 rounded-2xl border theme-border theme-surface shadow-sm space-y-3 relative group ${
+                      cluster.isActive === false ? 'opacity-65' : ''
+                    }`}
                   >
                     <div className="flex items-start justify-between">
                       <div>
-                        <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-                          {cluster.category}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                            {cluster.category}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              cluster.isActive !== false
+                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
+                            }`}
+                          >
+                            {cluster.isActive !== false ? 'Active' : 'Inactive'}
+                          </span>
+                        </div>
                         <h4 className="text-sm font-extrabold theme-text mt-1.5 flex items-center gap-1.5">
                           <Tag className="w-4 h-4 text-indigo-500" /> {cluster.name}
                         </h4>
                       </div>
 
-                      <button
-                        onClick={() => handleDeleteSkill(cluster.id)}
-                        className="text-slate-400 hover:text-rose-500 p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                        title="Delete cluster"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => openEditSkillModal(cluster)}
+                          className="text-slate-400 hover:text-indigo-500 p-1.5 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors cursor-pointer"
+                          title="Edit skill taxonomy cluster"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteSkill(cluster.id)}
+                          className="text-slate-400 hover:text-rose-500 p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                          title="Delete cluster"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap gap-1.5 pt-1">
@@ -1002,12 +1176,30 @@ export default function SuperAdminSettingsPage() {
               </div>
 
               <button
-                onClick={() => setShowAddExpModal(true)}
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5"
+                onClick={openAddExpModal}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" /> Add Experience Bracket
               </button>
             </div>
+
+            {expFeedback && (
+              <div
+                className={`p-3.5 rounded-xl text-xs font-bold flex items-center justify-between animate-in fade-in ${
+                  expFeedback.type === 'success'
+                    ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                    : 'bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  {expFeedback.type === 'success' ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+                  <span>{expFeedback.message}</span>
+                </div>
+                <button onClick={() => setExpFeedback(null)} className="opacity-70 hover:opacity-100 cursor-pointer">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {expLoading ? (
@@ -1023,7 +1215,9 @@ export default function SuperAdminSettingsPage() {
                 expRanges.map((rng) => (
                   <div
                     key={rng.id}
-                    className="p-5 rounded-2xl border theme-border theme-surface shadow-sm space-y-3 flex flex-col justify-between"
+                    className={`p-5 rounded-2xl border theme-border theme-surface shadow-sm space-y-3 flex flex-col justify-between ${
+                      rng.isActive === false ? 'opacity-65' : ''
+                    }`}
                   >
                     <div className="flex items-start justify-between">
                       <div className="flex items-center gap-2">
@@ -1038,17 +1232,31 @@ export default function SuperAdminSettingsPage() {
                         </div>
                       </div>
 
-                      <button
-                        onClick={() => handleDeleteExpRange(rng.id)}
-                        className="text-slate-400 hover:text-rose-500 p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                        title="Delete bracket"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => openEditExpModal(rng)}
+                          className="text-slate-400 hover:text-indigo-500 p-1.5 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors cursor-pointer"
+                          title="Edit bracket"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteExpRange(rng.id)}
+                          className="text-slate-400 hover:text-rose-500 p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                          title="Delete bracket"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
 
                     <div className="pt-2 border-t theme-border flex items-center justify-between text-[11px] theme-muted">
-                      <span>Status: <strong className="text-emerald-500 font-bold">Active</strong></span>
+                      <span>
+                        Status:{' '}
+                        <strong className={rng.isActive !== false ? 'text-emerald-500 font-bold' : 'text-slate-400 font-bold'}>
+                          {rng.isActive !== false ? 'Active' : 'Inactive'}
+                        </strong>
+                      </span>
                       <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-bold">
                         Sort #{rng.sortOrder}
                       </span>
@@ -1087,7 +1295,7 @@ export default function SuperAdminSettingsPage() {
                     <span>Restore Public Providers</span>
                   </button>
                   <button
-                    onClick={() => setShowAddDomainModal(true)}
+                    onClick={openAddDomainModal}
                     className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
                   >
                     <Plus className="w-4 h-4" /> Add Restricted Domain
@@ -1289,6 +1497,13 @@ export default function SuperAdminSettingsPage() {
                             <td className="py-3 px-4 text-right">
                               <div className="flex items-center justify-end gap-1.5">
                                 <button
+                                  onClick={() => openEditDomainModal(d)}
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-500 cursor-pointer"
+                                  title="Edit domain & rationale"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
                                   onClick={() => handleToggleDomainActive(d.id, d.isActive)}
                                   className="p-1.5 rounded-lg theme-muted hover:text-indigo-500 cursor-pointer"
                                   title={d.isActive ? 'Pause restriction' : 'Enforce restriction'}
@@ -1315,21 +1530,34 @@ export default function SuperAdminSettingsPage() {
         )}
 
         {/* ========================================================= */}
-        {/* MODAL: ADD RESTRICTED DOMAIN                              */}
+        {/* MODAL: ADD / EDIT RESTRICTED DOMAIN                       */}
         {/* ========================================================= */}
         {showAddDomainModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
             <div className="max-w-md w-full theme-surface border theme-border rounded-2xl p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
               <div className="flex items-center justify-between border-b theme-border pb-3">
                 <h3 className="text-sm font-black theme-text flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 text-amber-500" /> Add Restricted Email Domain
+                  <ShieldAlert className="w-4 h-4 text-amber-500" />
+                  {editingDomainId ? 'Edit Restricted Email Domain' : 'Add Restricted Email Domain'}
                 </h3>
-                <button onClick={() => setShowAddDomainModal(false)} className="theme-muted hover:theme-text cursor-pointer">
+                <button
+                  onClick={() => {
+                    setShowAddDomainModal(false);
+                    setEditingDomainId(null);
+                  }}
+                  className="theme-muted hover:theme-text cursor-pointer"
+                >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleAddDomain} className="space-y-4">
+              {domainModalError && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold">
+                  {domainModalError}
+                </div>
+              )}
+
+              <form onSubmit={handleSaveDomain} className="space-y-4">
                 <div>
                   <label className="text-xs font-bold theme-text block mb-1">Domain Name *</label>
                   <div className="relative">
@@ -1366,14 +1594,17 @@ export default function SuperAdminSettingsPage() {
                     className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                   />
                   <label htmlFor="enforceNow" className="text-xs font-bold theme-text cursor-pointer">
-                    Enforce restriction immediately at employer registration
+                    Enforce restriction at employer registration
                   </label>
                 </div>
 
                 <div className="flex justify-end gap-2 pt-3 border-t theme-border">
                   <button
                     type="button"
-                    onClick={() => setShowAddDomainModal(false)}
+                    onClick={() => {
+                      setShowAddDomainModal(false);
+                      setEditingDomainId(null);
+                    }}
                     className="px-4 py-2 rounded-xl border theme-border theme-text text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                   >
                     Cancel
@@ -1383,8 +1614,8 @@ export default function SuperAdminSettingsPage() {
                     disabled={addingDomain}
                     className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md cursor-pointer flex items-center gap-1.5"
                   >
-                    {addingDomain ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-                    <span>Save Domain</span>
+                    {addingDomain ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                    <span>{editingDomainId ? 'Update Domain' : 'Save Domain'}</span>
                   </button>
                 </div>
               </form>
@@ -1474,21 +1705,34 @@ export default function SuperAdminSettingsPage() {
         )}
 
         {/* ========================================================= */}
-        {/* MODAL: ADD SKILL CLUSTER                                  */}
+        {/* MODAL: ADD / EDIT SKILL CLUSTER                           */}
         {/* ========================================================= */}
         {showAddSkillModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
             <div className="max-w-lg w-full theme-surface border theme-border rounded-2xl p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
               <div className="flex items-center justify-between border-b theme-border pb-3">
                 <h3 className="text-sm font-black theme-text flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-indigo-500" /> Add Skill &amp; Workday Taxonomy Cluster
+                  <Sparkles className="w-4 h-4 text-indigo-500" />
+                  {editingSkillId ? 'Edit Skill & Workday Taxonomy Cluster' : 'Add Skill & Workday Taxonomy Cluster'}
                 </h3>
-                <button onClick={() => setShowAddSkillModal(false)} className="theme-muted hover:theme-text">
+                <button
+                  onClick={() => {
+                    setShowAddSkillModal(false);
+                    setEditingSkillId(null);
+                  }}
+                  className="theme-muted hover:theme-text cursor-pointer"
+                >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleAddSkill} className="space-y-4">
+              {skillModalError && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold">
+                  {skillModalError}
+                </div>
+              )}
+
+              <form onSubmit={handleSaveSkill} className="space-y-4">
                 <div>
                   <label className="text-xs font-bold theme-text block mb-1">Primary Skill Name *</label>
                   <input
@@ -1528,19 +1772,34 @@ export default function SuperAdminSettingsPage() {
                   </p>
                 </div>
 
+                <label className="flex items-center gap-2 text-xs font-bold theme-text cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={newSkill.isActive}
+                    onChange={(e) => setNewSkill({ ...newSkill, isActive: e.target.checked })}
+                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>Active in Workday Skill Suggestions</span>
+                </label>
+
                 <div className="flex justify-end gap-2 pt-3 border-t theme-border">
                   <button
                     type="button"
-                    onClick={() => setShowAddSkillModal(false)}
-                    className="px-4 py-2 rounded-xl border theme-border theme-text text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+                    onClick={() => {
+                      setShowAddSkillModal(false);
+                      setEditingSkillId(null);
+                    }}
+                    className="px-4 py-2 rounded-xl border theme-border theme-text text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md"
+                    disabled={savingSkill}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-md flex items-center gap-1.5 cursor-pointer"
                   >
-                    Save Skill Cluster
+                    {savingSkill ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                    <span>{editingSkillId ? 'Update Skill Cluster' : 'Save Skill Cluster'}</span>
                   </button>
                 </div>
               </form>
@@ -1549,21 +1808,34 @@ export default function SuperAdminSettingsPage() {
         )}
 
         {/* ========================================================= */}
-        {/* MODAL: ADD EXPERIENCE RANGE                               */}
+        {/* MODAL: ADD / EDIT EXPERIENCE RANGE                        */}
         {/* ========================================================= */}
         {showAddExpModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
             <div className="max-w-md w-full theme-surface border theme-border rounded-2xl p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
               <div className="flex items-center justify-between border-b theme-border pb-3">
                 <h3 className="text-sm font-black theme-text flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-indigo-500" /> Add Experience Bracket
+                  <Clock className="w-4 h-4 text-indigo-500" />
+                  {editingExpId ? 'Edit Experience Bracket' : 'Add Experience Bracket'}
                 </h3>
-                <button onClick={() => setShowAddExpModal(false)} className="theme-muted hover:theme-text">
+                <button
+                  onClick={() => {
+                    setShowAddExpModal(false);
+                    setEditingExpId(null);
+                  }}
+                  className="theme-muted hover:theme-text cursor-pointer"
+                >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleAddExpRange} className="space-y-4">
+              {expModalError && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold">
+                  {expModalError}
+                </div>
+              )}
+
+              <form onSubmit={handleSaveExpRange} className="space-y-4">
                 <div>
                   <label className="text-xs font-bold theme-text block mb-1">Bracket Label *</label>
                   <input
@@ -1610,19 +1882,34 @@ export default function SuperAdminSettingsPage() {
                   />
                 </div>
 
+                <label className="flex items-center gap-2 text-xs font-bold theme-text cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={newExp.isActive}
+                    onChange={(e) => setNewExp({ ...newExp, isActive: e.target.checked })}
+                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>Active in Job &amp; Candidate Filters</span>
+                </label>
+
                 <div className="flex justify-end gap-2 pt-3 border-t theme-border">
                   <button
                     type="button"
-                    onClick={() => setShowAddExpModal(false)}
-                    className="px-4 py-2 rounded-xl border theme-border theme-text text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+                    onClick={() => {
+                      setShowAddExpModal(false);
+                      setEditingExpId(null);
+                    }}
+                    className="px-4 py-2 rounded-xl border theme-border theme-text text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md"
+                    disabled={savingExp}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-md flex items-center gap-1.5 cursor-pointer"
                   >
-                    Save Bracket
+                    {savingExp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                    <span>{editingExpId ? 'Update Bracket' : 'Save Bracket'}</span>
                   </button>
                 </div>
               </form>

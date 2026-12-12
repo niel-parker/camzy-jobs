@@ -498,10 +498,20 @@ export class AdminController {
   @ApiOperation({ summary: 'Super Admin: Update skill taxonomy cluster' })
   async updateSkill(@Param('id') id: string, @Body() body: Partial<SkillKeyword>) {
     const skill = await this.skillRepo.findOne({ where: { id } });
-    if (!skill) throw new Error(`Skill ${id} not found`);
+    if (!skill) throw new NotFoundException(`Skill ${id} not found`);
 
-    if (body.name !== undefined) skill.name = body.name.trim();
-    if (body.category !== undefined) skill.category = body.category.trim();
+    if (body.name !== undefined) {
+      const nextName = body.name.trim();
+      if (!nextName) throw new BadRequestException('Skill cluster name is required.');
+      if (nextName.toLowerCase() !== skill.name.toLowerCase()) {
+        const dup = await this.skillRepo.findOne({ where: { name: nextName } });
+        if (dup && dup.id !== skill.id) {
+          throw new BadRequestException(`Skill cluster "${nextName}" already exists.`);
+        }
+      }
+      skill.name = nextName;
+    }
+    if (body.category !== undefined) skill.category = body.category.trim() || 'General Tech';
     if (body.keywords !== undefined && Array.isArray(body.keywords)) {
       skill.keywords = body.keywords.map((k) => k.trim()).filter(Boolean);
     }
@@ -2477,7 +2487,15 @@ export class AdminController {
     if (!item) throw new NotFoundException(`Restricted domain ${id} not found`);
 
     if (body.domain !== undefined) {
-      item.domain = body.domain.replace(/^@+/, '').trim().toLowerCase();
+      const cleanDomain = body.domain.replace(/^@+/, '').trim().toLowerCase();
+      if (!cleanDomain) throw new BadRequestException('Domain name is required.');
+      if (cleanDomain !== item.domain) {
+        const dup = await this.domainRepo.findOne({ where: { domain: cleanDomain } });
+        if (dup && dup.id !== item.id) {
+          throw new BadRequestException(`Email domain "${cleanDomain}" is already in the restricted list.`);
+        }
+      }
+      item.domain = cleanDomain;
     }
     if (body.description !== undefined) {
       item.description = body.description.trim();

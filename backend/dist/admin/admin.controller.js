@@ -395,11 +395,21 @@ let AdminController = class AdminController {
     async updateSkill(id, body) {
         const skill = await this.skillRepo.findOne({ where: { id } });
         if (!skill)
-            throw new Error(`Skill ${id} not found`);
-        if (body.name !== undefined)
-            skill.name = body.name.trim();
+            throw new common_1.NotFoundException(`Skill ${id} not found`);
+        if (body.name !== undefined) {
+            const nextName = body.name.trim();
+            if (!nextName)
+                throw new common_1.BadRequestException('Skill cluster name is required.');
+            if (nextName.toLowerCase() !== skill.name.toLowerCase()) {
+                const dup = await this.skillRepo.findOne({ where: { name: nextName } });
+                if (dup && dup.id !== skill.id) {
+                    throw new common_1.BadRequestException(`Skill cluster "${nextName}" already exists.`);
+                }
+            }
+            skill.name = nextName;
+        }
         if (body.category !== undefined)
-            skill.category = body.category.trim();
+            skill.category = body.category.trim() || 'General Tech';
         if (body.keywords !== undefined && Array.isArray(body.keywords)) {
             skill.keywords = body.keywords.map((k) => k.trim()).filter(Boolean);
         }
@@ -2142,7 +2152,16 @@ let AdminController = class AdminController {
         if (!item)
             throw new common_1.NotFoundException(`Restricted domain ${id} not found`);
         if (body.domain !== undefined) {
-            item.domain = body.domain.replace(/^@+/, '').trim().toLowerCase();
+            const cleanDomain = body.domain.replace(/^@+/, '').trim().toLowerCase();
+            if (!cleanDomain)
+                throw new common_1.BadRequestException('Domain name is required.');
+            if (cleanDomain !== item.domain) {
+                const dup = await this.domainRepo.findOne({ where: { domain: cleanDomain } });
+                if (dup && dup.id !== item.id) {
+                    throw new common_1.BadRequestException(`Email domain "${cleanDomain}" is already in the restricted list.`);
+                }
+            }
+            item.domain = cleanDomain;
         }
         if (body.description !== undefined) {
             item.description = body.description.trim();
