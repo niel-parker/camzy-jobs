@@ -8,7 +8,7 @@ import { Building2, Plus, Download, Users, Briefcase, ArrowUpRight, Loader2, Sea
 import { JobListing } from '@job-portal/sdk';
 
 export default function EmployerDashboardPage() {
-  const { user, sdk } = useTheme();
+  const { user, sdk, isLoadingUser } = useTheme();
   const [jobs, setJobs] = useState<JobListing[]>([]);
   const [applicationsCount, setApplicationsCount] = useState(0);
   const [subscription, setSubscription] = useState<any>(null);
@@ -17,6 +17,7 @@ export default function EmployerDashboardPage() {
   const tenantId = user?.tenantId;
 
   useEffect(() => {
+    if (isLoadingUser) return;
     async function loadEmployerData() {
       setLoading(true);
       try {
@@ -47,7 +48,7 @@ export default function EmployerDashboardPage() {
     }
 
     loadEmployerData();
-  }, [sdk, tenantId]);
+  }, [sdk, tenantId, isLoadingUser]);
 
   const companyName = user?.tenantName || subscription?.tenantName || 'TechCorp Global';
   const planName = subscription?.plan?.name || 'Professional Employer';
@@ -138,7 +139,9 @@ export default function EmployerDashboardPage() {
               <span className="text-xs font-semibold theme-muted flex items-center gap-1.5">
                 <Download className="w-4 h-4 text-emerald-500" /> Resume DB Downloads
               </span>
-              <span className="text-xs font-bold theme-text">{resumeDownloadsUsed} / {resumeDownloadsLimit} Used</span>
+              <span className="text-xs font-bold theme-text">
+                {resumeDownloadsLimit === -1 ? `${resumeDownloadsUsed} / Unlimited` : `${resumeDownloadsUsed} / ${resumeDownloadsLimit} Used`}
+              </span>
             </div>
             <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
               <div
@@ -147,7 +150,9 @@ export default function EmployerDashboardPage() {
               />
             </div>
             <div className="flex items-center justify-between pt-1">
-              <p className="text-[11px] theme-muted">{resumeDownloadsRemaining} candidate resume downloads remaining</p>
+              <p className="text-[11px] theme-muted">
+                {resumeDownloadsLimit === -1 ? 'Unlimited' : resumeDownloadsRemaining} candidate resume downloads remaining
+              </p>
               <Link href="/employer/candidates/search" className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-0.5">
                 Search Talent DB →
               </Link>
