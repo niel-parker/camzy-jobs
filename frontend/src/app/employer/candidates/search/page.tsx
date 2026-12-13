@@ -992,12 +992,39 @@ Hiring Team | ${comp}`,
                 <span>Candidate City / Location</span>
               </label>
               <LocationSearchDropdown
-                value={locationQuery}
+                value=""
                 onChange={(val, details) => {
-                  setLocationQuery(details?.city || val);
+                  const picked = (details?.city || val || '').trim();
+                  if (!picked) return;
+                  const existing = locationQuery.split(',').map((s) => s.trim()).filter(Boolean);
+                  if (!existing.some((e) => e.toLowerCase() === picked.toLowerCase())) {
+                    setLocationQuery([...existing, picked].join(', '));
+                  }
                 }}
-                placeholder="Search city, state, or country..."
+                placeholder="Add city, state, or country..."
               />
+              {locationQuery.trim() && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {locationQuery.split(',').map((s) => s.trim()).filter(Boolean).map((locItem) => (
+                    <span
+                      key={locItem}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 text-[11px] font-bold"
+                    >
+                      {locItem}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = locationQuery.split(',').map((s) => s.trim()).filter((s) => s && s !== locItem);
+                          setLocationQuery(next.join(', '));
+                        }}
+                        className="hover:text-rose-500 cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 

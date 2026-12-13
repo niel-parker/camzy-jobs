@@ -401,11 +401,10 @@ function EmployerCandidateProfileContent() {
 
         {actionToast && (
           <div
-            className={`p-3.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-3 ${
-              actionToast.type === 'success'
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
-            }`}
+            className={`p-3.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-3 ${actionToast.type === 'success'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+              : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+              }`}
           >
             <span className="flex items-center gap-2">
               {actionToast.type === 'success' ? (
@@ -791,9 +790,8 @@ function EmployerCandidateProfileContent() {
 
                 {languagesList.length > 0 && (
                   <div
-                    className={`p-5 rounded-2xl border theme-border theme-surface space-y-3 ${
-                      certificationsList.length === 0 ? 'md:col-span-2' : ''
-                    }`}
+                    className={`p-5 rounded-2xl border theme-border theme-surface space-y-3 ${certificationsList.length === 0 ? 'md:col-span-2' : ''
+                      }`}
                   >
                     <h2 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
                       <Languages className="w-4 h-4" /> Languages ({languagesList.length})
@@ -832,22 +830,20 @@ function EmployerCandidateProfileContent() {
                       <button
                         type="button"
                         onClick={() => setPreviewMode('file')}
-                        className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
-                          previewMode === 'file'
-                            ? 'bg-indigo-600 text-white shadow-xs'
-                            : 'theme-muted hover:theme-text'
-                        }`}
+                        className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${previewMode === 'file'
+                          ? 'bg-indigo-600 text-white shadow-xs'
+                          : 'theme-muted hover:theme-text'
+                          }`}
                       >
                         Uploaded File
                       </button>
                       <button
                         type="button"
                         onClick={() => setPreviewMode('formatted')}
-                        className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
-                          previewMode === 'formatted'
-                            ? 'bg-indigo-600 text-white shadow-xs'
-                            : 'theme-muted hover:theme-text'
-                        }`}
+                        className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${previewMode === 'formatted'
+                          ? 'bg-indigo-600 text-white shadow-xs'
+                          : 'theme-muted hover:theme-text'
+                          }`}
                       >
                         Formatted Profile
                       </button>
@@ -872,11 +868,10 @@ function EmployerCandidateProfileContent() {
                       key={r.id || idx}
                       type="button"
                       onClick={() => setSelectedResumeIdx(idx)}
-                      className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                        selectedResumeIdx === idx
-                          ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-500 text-indigo-700 dark:text-indigo-300'
-                          : 'theme-border theme-text hover:bg-slate-50 dark:hover:bg-slate-800'
-                      }`}
+                      className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${selectedResumeIdx === idx
+                        ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-500 text-indigo-700 dark:text-indigo-300'
+                        : 'theme-border theme-text hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
                     >
                       <FileText className="w-3.5 h-3.5" />
                       <span>{r.title}</span>
@@ -914,10 +909,8 @@ function EmployerCandidateProfileContent() {
                   <div className="p-5 rounded-xl border border-dashed theme-border bg-slate-50/50 dark:bg-slate-900/40 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <p className="text-xs font-bold theme-text">
-                          {previewState.error
-                            ? `File preview unavailable (${previewState.error}). Showing profile summary below.`
-                            : `Document format (${previewState.data?.filename || activePreviewResume.title}) cannot be embedded directly in browser — click Download Resume above, or review the formatted resume below.`}
+                        <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                          Camzy Resume
                         </p>
                       </div>
                     </div>
@@ -1078,11 +1071,10 @@ function EmployerCandidateProfileContent() {
               <form onSubmit={handleSendInvite} className="p-5 space-y-4 text-xs">
                 {inviteResult && (
                   <div
-                    className={`p-3 rounded-xl font-bold flex items-center gap-2 ${
-                      inviteResult.type === 'success'
-                        ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
-                        : 'bg-rose-500/10 text-rose-600 border border-rose-500/20'
-                    }`}
+                    className={`p-3 rounded-xl font-bold flex items-center gap-2 ${inviteResult.type === 'success'
+                      ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
+                      : 'bg-rose-500/10 text-rose-600 border border-rose-500/20'
+                      }`}
                   >
                     <span>{inviteResult.message}</span>
                   </div>

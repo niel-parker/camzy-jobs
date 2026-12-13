@@ -448,6 +448,38 @@ export default function CreateJobPage() {
                 label="Required Skills & Tech Keywords (Workday-Style Suggestions)"
                 placeholder="Type 'java', 'spring', 'python', 'react' to get Workday suggestions..."
               />
+              {selectedSkills.length > 0 && (
+                <div className="mt-3 pt-3 border-t theme-border space-y-1.5">
+                  <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                    Top 5 Primary Skills (highlighted) — click any skill to promote/demote:
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedSkills.map((sk, idx) => {
+                      const isPrimary = idx < 5;
+                      return (
+                        <button
+                          key={sk}
+                          type="button"
+                          onClick={() => {
+                            if (isPrimary) {
+                              setSelectedSkills([...selectedSkills.filter((s) => s !== sk), sk]);
+                            } else {
+                              setSelectedSkills([sk, ...selectedSkills.filter((s) => s !== sk)]);
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
+                            isPrimary
+                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40 shadow-2xs'
+                              : 'bg-slate-100 dark:bg-slate-800 theme-muted border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          {isPrimary ? `★ ${sk}` : sk}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Perks & Benefits Selector */}
