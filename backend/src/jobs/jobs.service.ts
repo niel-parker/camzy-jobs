@@ -5,6 +5,7 @@ import { JobPosting, JobStatus, EmploymentType, ExperienceLevel } from './entiti
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { User } from '../users/entities/user.entity';
 import { TenantSubscription, SubscriptionStatus } from '../subscriptions/entities/tenant-subscription.entity';
+import { buildBooleanSearchCondition } from '../common/utils/boolean-search.util';
 
 export interface JobListingDto {
   id: string;
@@ -180,24 +181,19 @@ export class JobsService implements OnModuleInit {
     }
 
     if (query && query.trim()) {
-      const terms = query.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
-      if (terms.length > 1) {
-        const orClauses: string[] = [];
-        const orParams: Record<string, string> = {};
-        terms.forEach((term, idx) => {
-          const pName = `q_term_${idx}`;
-          orParams[pName] = `%${term}%`;
-          orClauses.push(
-            `(LOWER(job.title) LIKE :${pName} OR LOWER(job.description) LIKE :${pName} OR LOWER(tenant.name) LIKE :${pName} OR LOWER(job.category) LIKE :${pName} OR LOWER(CAST(job.skills AS CHAR)) LIKE :${pName})`
-          );
-        });
-        qb.andWhere(`(${orClauses.join(' OR ')})`, orParams);
-      } else {
-        const q = query.trim().toLowerCase();
-        qb.andWhere(
-          '(LOWER(job.title) LIKE :q OR LOWER(job.description) LIKE :q OR LOWER(tenant.name) LIKE :q OR LOWER(job.category) LIKE :q OR LOWER(CAST(job.skills AS CHAR)) LIKE :q)',
-          { q: `%${q}%` },
-        );
+      const searchResult = buildBooleanSearchCondition(
+        query,
+        [
+          'job.title',
+          'job.description',
+          'tenant.name',
+          'job.category',
+          'CAST(job.skills AS CHAR)',
+        ],
+        'job_q',
+      );
+      if (searchResult) {
+        qb.andWhere(searchResult.clause, searchResult.params);
       }
     }
 

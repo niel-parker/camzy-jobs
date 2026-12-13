@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as path from 'path';
+import { buildBooleanSearchCondition } from '../common/utils/boolean-search.util';
 import { Candidate, ProfileVisibility } from './entities/candidate.entity';
 import { User, UserRole, UserStatus } from '../users/entities/user.entity';
 import { JobPosting } from '../jobs/entities/job-posting.entity';
@@ -167,31 +168,21 @@ export class CandidatesService {
 
     const searchKeyword = (params?.query || params?.skill || '').trim();
     if (searchKeyword) {
-      const isBoolean = /\b(AND|OR|NOT)\b/i.test(searchKeyword);
-      if (isBoolean) {
-        const terms = searchKeyword.replace(/[()]/g, ' ').split(/\s+(?:AND|OR)\s+/i).map((t) => t.trim()).filter(Boolean);
-        const conditions: string[] = [];
-        const qParams: Record<string, string> = {};
-        terms.forEach((term, idx) => {
-          const pName = `term_${idx}`;
-          qParams[pName] = `%${term.toLowerCase()}%`;
-          conditions.push(`(LOWER(candidate.headline) LIKE :${pName} OR LOWER(candidate.currentTitle) LIKE :${pName} OR LOWER(candidate.skills) LIKE :${pName} OR LOWER(candidate.summary) LIKE :${pName} OR LOWER(candidate.resumeParsedText) LIKE :${pName} OR LOWER(user.firstName) LIKE :${pName} OR LOWER(user.lastName) LIKE :${pName})`);
-        });
-        if (conditions.length > 0) {
-          qb.andWhere(`(${conditions.join(' OR ')})`, qParams);
-        }
-      } else {
-        const terms = searchKeyword.split(',').map((s) => s.trim()).filter(Boolean);
-        const conditions: string[] = [];
-        const qParams: Record<string, string> = {};
-        terms.forEach((term, idx) => {
-          const pName = `term_${idx}`;
-          qParams[pName] = `%${term.toLowerCase()}%`;
-          conditions.push(`(LOWER(candidate.headline) LIKE :${pName} OR LOWER(candidate.currentTitle) LIKE :${pName} OR LOWER(candidate.skills) LIKE :${pName} OR LOWER(candidate.summary) LIKE :${pName} OR LOWER(candidate.resumeParsedText) LIKE :${pName} OR LOWER(user.firstName) LIKE :${pName} OR LOWER(user.lastName) LIKE :${pName})`);
-        });
-        if (conditions.length > 0) {
-          qb.andWhere(`(${conditions.join(' OR ')})`, qParams);
-        }
+      const searchResult = buildBooleanSearchCondition(
+        searchKeyword,
+        [
+          'candidate.headline',
+          'candidate.currentTitle',
+          'candidate.skills',
+          'candidate.summary',
+          'candidate.resumeParsedText',
+          'user.firstName',
+          'user.lastName',
+        ],
+        'cand_q',
+      );
+      if (searchResult) {
+        qb.andWhere(searchResult.clause, searchResult.params);
       }
     }
 
@@ -205,23 +196,52 @@ export class CandidatesService {
 
     const loc = (params?.city || params?.location || '').trim();
     if (loc) {
-      qb.andWhere('(LOWER(candidate.preferredLocations) LIKE :loc OR LOWER(candidate.summary) LIKE :loc)', { loc: `%${loc.toLowerCase()}%` });
+      const locTerms = loc.split(',').map((l) => l.trim().toLowerCase()).filter(Boolean);
+      if (locTerms.length > 0) {
+        const locClauses: string[] = [];
+        const locParams: Record<string, string> = {};
+        locTerms.forEach((l, idx) => {
+          const pName = `loc_${idx}`;
+          locParams[pName] = `%${l}%`;
+          locClauses.push(`(LOWER(candidate.preferredLocations) LIKE :${pName} OR LOWER(candidate.summary) LIKE :${pName})`);
+        });
+        qb.andWhere(`(${locClauses.join(' OR ')})`, locParams);
+      }
     }
 
     if (params?.noticePeriod && params.noticePeriod !== 'Any' && params.noticePeriod !== 'all') {
-      const np = params.noticePeriod.toLowerCase();
-      if (np.includes('immediate') || np.includes('0-15')) {
-        qb.andWhere('(LOWER(candidate.noticePeriod) LIKE :np1 OR LOWER(candidate.noticePeriod) LIKE :np2)', { np1: '%immediate%', np2: '%15%' });
-      } else if (np.includes('30') || np.includes('1 month')) {
-        qb.andWhere('(LOWER(candidate.noticePeriod) LIKE :np1 OR LOWER(candidate.noticePeriod) LIKE :np2)', { np1: '%30%', np2: '%1 month%' });
-      } else if (np.includes('60') || np.includes('2 month')) {
-        qb.andWhere('(LOWER(candidate.noticePeriod) LIKE :np1 OR LOWER(candidate.noticePeriod) LIKE :np2)', { np1: '%60%', np2: '%2 month%' });
-      } else if (np.includes('90') || np.includes('3 month')) {
-        qb.andWhere('(LOWER(candidate.noticePeriod) LIKE :np1 OR LOWER(candidate.noticePeriod) LIKE :np2)', { np1: '%90%', np2: '%3 month%' });
-      } else if (np.includes('serving')) {
-        qb.andWhere('(LOWER(candidate.noticePeriod) LIKE :np1 OR LOWER(candidate.headline) LIKE :np1)', { np1: '%serving%' });
-      } else {
-        qb.andWhere('LOWER(candidate.noticePeriod) LIKE :np', { np: `%${np}%` });
+      const npTerms = params.noticePeriod.split(',').map((n) => n.trim().toLowerCase()).filter((n) => n && n !== 'any' && n !== 'all');
+      if (npTerms.length > 0) {
+        const npClauses: string[] = [];
+        const npParams: Record<string, string> = {};
+        npTerms.forEach((np, idx) => {
+          if (np.includes('immediate') || np.includes('0-15')) {
+            npParams[`np_${idx}_a`] = '%immediate%';
+            npParams[`np_${idx}_b`] = '%15%';
+            npClauses.push(`(LOWER(candidate.noticePeriod) LIKE :np_${idx}_a OR LOWER(candidate.noticePeriod) LIKE :np_${idx}_b)`);
+          } else if (np.includes('30') || np.includes('1 month')) {
+            npParams[`np_${idx}_a`] = '%30%';
+            npParams[`np_${idx}_b`] = '%1 month%';
+            npClauses.push(`(LOWER(candidate.noticePeriod) LIKE :np_${idx}_a OR LOWER(candidate.noticePeriod) LIKE :np_${idx}_b)`);
+          } else if (np.includes('60') || np.includes('2 month')) {
+            npParams[`np_${idx}_a`] = '%60%';
+            npParams[`np_${idx}_b`] = '%2 month%';
+            npClauses.push(`(LOWER(candidate.noticePeriod) LIKE :np_${idx}_a OR LOWER(candidate.noticePeriod) LIKE :np_${idx}_b)`);
+          } else if (np.includes('90') || np.includes('3 month')) {
+            npParams[`np_${idx}_a`] = '%90%';
+            npParams[`np_${idx}_b`] = '%3 month%';
+            npClauses.push(`(LOWER(candidate.noticePeriod) LIKE :np_${idx}_a OR LOWER(candidate.noticePeriod) LIKE :np_${idx}_b)`);
+          } else if (np.includes('serving')) {
+            npParams[`np_${idx}`] = '%serving%';
+            npClauses.push(`(LOWER(candidate.noticePeriod) LIKE :np_${idx} OR LOWER(candidate.headline) LIKE :np_${idx})`);
+          } else {
+            npParams[`np_${idx}`] = `%${np}%`;
+            npClauses.push(`LOWER(candidate.noticePeriod) LIKE :np_${idx}`);
+          }
+        });
+        if (npClauses.length > 0) {
+          qb.andWhere(`(${npClauses.join(' OR ')})`, npParams);
+        }
       }
     }
 

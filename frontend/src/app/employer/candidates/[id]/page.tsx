@@ -62,11 +62,23 @@ function parseSkillsSafe(raw: any): string[] {
 }
 
 function formatSalaryInr(val?: number | string | null) {
-  if (val === undefined || val === null || val === '') return 'Negotiable';
+  if (val === undefined || val === null || val === '') return '00';
   const num = Number(String(val).replace(/,/g, ''));
-  if (!Number.isFinite(num) || num <= 0) return 'Negotiable';
+  if (!Number.isFinite(num) || num <= 0) return '00';
   const lpa = num >= 100000 ? ` (${Number((num / 100000).toFixed(2))} LPA)` : '';
   return `₹${num.toLocaleString('en-IN')}${lpa}`;
+}
+
+function formatExpDate(val?: string | null): string {
+  if (!val) return '';
+  const trimmed = String(val).trim();
+  if (!trimmed) return '';
+  // If already short like "Jun 2021" or "2021-06", or "Present", format cleanly
+  const parsed = new Date(trimmed);
+  if (!Number.isNaN(parsed.getTime()) && /\d{4}/.test(trimmed)) {
+    return parsed.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  }
+  return trimmed;
 }
 
 function EmployerCandidateProfileContent() {
@@ -384,16 +396,6 @@ function EmployerCandidateProfileContent() {
                 Unlocked (30d · {unlockDaysLeft}d left)
               </span>
             )}
-            {resumeRemaining !== undefined && (
-              <span className="px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold">
-                Resume DB: {resumeLimit === -1 ? 'Unlimited' : `${resumeRemaining} / ${resumeLimit} left`}
-              </span>
-            )}
-            {inviteRemaining !== undefined && (
-              <span className="px-3 py-1.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-bold">
-                Invites: {inviteRemaining} / {inviteLimit} left
-              </span>
-            )}
           </div>
         </div>
 
@@ -651,7 +653,7 @@ function EmployerCandidateProfileContent() {
                         </div>
                         <span className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 theme-muted font-bold flex items-center gap-1">
                           <Clock className="w-3 h-3" />
-                          {exp.startDate || 'Start'} &ndash; {exp.isCurrentJob || exp.isCurrent ? 'Present' : exp.endDate || 'End'}
+                          {formatExpDate(exp.startDate) || 'Start'} &ndash; {exp.isCurrentJob || exp.isCurrent ? 'Present' : formatExpDate(exp.endDate) || 'End'}
                         </span>
                       </div>
                       {(exp.rolesAndResponsibilities || exp.jobSummary || exp.description) && (
@@ -677,7 +679,8 @@ function EmployerCandidateProfileContent() {
                   {educationList.map((edu: any, idx: number) => {
                     const deg = edu.degree || edu.degree_title || 'Degree';
                     const yr = edu.endYear || edu.year || '';
-                    const grade = edu.grade || edu.result || '';
+                    const rawGrade = String(edu.grade || edu.result || '').trim();
+                    const grade = !rawGrade || rawGrade.toLowerCase() === 'yes' || rawGrade.toLowerCase() === 'no' ? 'NA' : rawGrade;
                     return (
                       <div key={edu.id || idx} className="p-4 rounded-xl border theme-border bg-slate-50/40 dark:bg-slate-900/40 space-y-1">
                         <h3 className="text-sm font-extrabold theme-text">{deg}</h3>
@@ -688,7 +691,7 @@ function EmployerCandidateProfileContent() {
                           {edu.fieldOfStudy ? `${edu.fieldOfStudy} • ` : ''}
                           {edu.startYear ? `${edu.startYear} – ` : ''}
                           {yr || 'Completed'}
-                          {grade ? ` • Grade: ${grade}` : ''}
+                          {` • Grade: ${grade}`}
                         </p>
                       </div>
                     );
@@ -993,7 +996,7 @@ function EmployerCandidateProfileContent() {
                             {e.designation || e.title} — {e.companyName || e.company}
                           </div>
                           <div className="theme-muted text-[11px]">
-                            {e.startDate || 'Start'} – {e.isCurrentJob || e.isCurrent ? 'Present' : e.endDate || 'End'}
+                            {formatExpDate(e.startDate) || 'Start'} – {e.isCurrentJob || e.isCurrent ? 'Present' : formatExpDate(e.endDate) || 'End'}
                           </div>
                           {(e.rolesAndResponsibilities || e.jobSummary || e.description) && (
                             <p className="theme-muted whitespace-pre-line">{e.rolesAndResponsibilities || e.jobSummary || e.description}</p>

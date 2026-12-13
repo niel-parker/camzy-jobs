@@ -161,9 +161,7 @@ function JobDirectoryContent() {
             companySlug: j.companySlug || 'company',
             companyType: 'Product Based',
             location: j.locationCity
-              ? j.locationState
-                ? `${j.locationCity}, ${j.locationState}, ${j.locationCountry}`
-                : `${j.locationCity}, ${j.locationCountry}`
+              ? Array.from(new Set([j.locationCity, j.locationState, j.locationCountry].map((s) => (s || '').trim()).filter(Boolean))).join(', ')
               : j.location || 'Remote',
             category: j.category || j.department || 'Engineering',
             workMode: j.isRemote ? 'Remote' : 'Onsite',
@@ -944,12 +942,6 @@ function JobDirectoryContent() {
                         <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] theme-text">
                           {job.companyType}
                         </span>
-                        {matchScore !== null && (
-                          <>
-                            <span className="theme-muted">•</span>
-                            <span className="text-emerald-500 font-bold">{matchScore}% Match Score</span>
-                          </>
-                        )}
                       </div>
 
                       {/* Metadata Pill Specs */}

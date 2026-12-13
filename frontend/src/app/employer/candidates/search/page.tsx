@@ -730,9 +730,9 @@ Hiring Team | ${comp}`,
 
   // Format INR Lacs
   const formatSalary = (val?: number | string | null) => {
-    if (!val) return 'Negotiable';
+    if (!val) return '00';
     const num = Number(val);
-    if (isNaN(num)) return String(val);
+    if (isNaN(num) || num <= 0) return '00';
     if (num >= 100000) {
       return `₹${(num / 100000).toFixed(1)} Lacs`;
     }
@@ -1014,19 +1014,33 @@ Hiring Team | ${comp}`,
                 { label: '2 Months (60 Days)', val: '60 Days' },
                 { label: '3 Months (90 Days)', val: '90 Days' },
                 { label: 'Currently Serving Notice', val: 'serving' },
-              ].map((chip) => (
+              ].map((chip) => {
+                const selectedList = noticePeriodFilter === 'Any' ? [] : noticePeriodFilter.split(',').map((s) => s.trim()).filter(Boolean);
+                const isSelected = chip.val === 'Any' ? noticePeriodFilter === 'Any' : selectedList.includes(chip.val);
+                const toggleChip = () => {
+                  if (chip.val === 'Any') {
+                    setNoticePeriodFilter('Any');
+                    return;
+                  }
+                  const next = isSelected
+                    ? selectedList.filter((v) => v !== chip.val)
+                    : [...selectedList, chip.val];
+                  setNoticePeriodFilter(next.length > 0 ? next.join(', ') : 'Any');
+                };
+                return (
                 <button
                   type="button"
                   key={chip.val}
-                  onClick={() => setNoticePeriodFilter(chip.val)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border ${noticePeriodFilter === chip.val
+                  onClick={toggleChip}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border ${isSelected
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
                     : 'theme-surface border-slate-200 dark:border-slate-800 theme-text hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                 >
                   {chip.label}
                 </button>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -1557,8 +1571,16 @@ Hiring Team | ${comp}`,
                           </div>
                           <div className="px-1">
                             <div className="text-[11px] text-slate-500 dark:text-slate-400">Notice period</div>
-                            <div className="text-xs font-bold text-slate-900 dark:text-slate-100 mt-0.5">
-                              {cand.noticePeriod || '1 Month'}
+                            <div className="text-xs font-bold text-slate-900 dark:text-slate-100 mt-0.5 flex items-center gap-1.5">
+                              <span>{cand.noticePeriod || '1 Month'}</span>
+                              {cand.resumeUrl && !cand.resumeUrl.includes('example.com') && (
+                                <span
+                                  title="CV / Resume Attached"
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold"
+                                >
+                                  <FileText className="w-3 h-3" /> CV
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>

@@ -836,7 +836,7 @@ function EmployerKanbanContent() {
                               <select
                                 value={c.stage}
                                 onChange={(e) => moveStage(c.id, e.target.value)}
-                                className={`text-[10px] rounded px-1.5 py-0.5 outline-none cursor-pointer font-bold border transition-colors ${
+                                className={`text-[10px] rounded px-1.5 py-0.5 outline-none cursor-pointer font-bold border transition-colors max-w-[110px] truncate ${
                                   c.stage === 'REJECTED'
                                     ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400'
                                     : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'

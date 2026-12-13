@@ -544,7 +544,6 @@ export default function JobDetailPage() {
           <div>
             <span className="text-[11px] text-slate-400 block mb-0.5">Salary Disclosure</span>
             <span className="font-semibold text-slate-900 dark:text-white flex items-center gap-1">
-              <IndianRupee className="w-3.5 h-3.5 text-emerald-500" />
               {job.isSalaryVisible && job.salaryMin
                 ? `₹${Number(job.salaryMin).toLocaleString('en-IN')}${job.salaryMax ? ` - ₹${Number(job.salaryMax).toLocaleString('en-IN')}` : ''}`
                 : 'Salary Hidden / Negotiable'}
