@@ -40,7 +40,7 @@ const transporter = nodemailer.createTransport({
 });
 
 async function main() {
-  const recipient = process.argv[2] || 'nilesh.choubisa@dexpertsystems.com';
+  const recipient = process.argv[2] || 'mercymafia17@gmail.com';
 
   console.log(`Step 1: Verifying SMTP connection to ${host}:${port}...`);
   try {
