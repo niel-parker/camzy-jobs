@@ -31,7 +31,7 @@ export default function CompanyProfilePage() {
       setIsLoading(true);
       try {
         const [allJobs, tenantData] = await Promise.all([
-          sdk.getJobs().catch(() => []),
+          sdk.getJobs({ tenantId: String(slug) }).catch(() => []),
           sdk.request<any>(`/tenants/${slug}`).catch(() => null),
         ]);
         setJobs(allJobs);
