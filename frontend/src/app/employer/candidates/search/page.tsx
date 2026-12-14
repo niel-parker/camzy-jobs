@@ -1593,7 +1593,7 @@ Hiring Team | ${comp}`,
                             <div className="text-xs font-bold text-slate-900 dark:text-slate-100 mt-0.5">
                               ₹{cand.expectedSalary
                                 ? Number(cand.expectedSalary).toLocaleString('en-IN')
-                                : (cand.currentSalary ? Number(cand.currentSalary).toLocaleString('en-IN') : '6,00,000')}
+                                : (cand.currentSalary && Number(cand.currentSalary) > 0 ? Number(cand.currentSalary).toLocaleString('en-IN') : '00')}
                             </div>
                           </div>
                           <div className="px-1">
