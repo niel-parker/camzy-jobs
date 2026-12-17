@@ -1538,6 +1538,11 @@ export class SeedService implements OnModuleInit {
   }
 
   async seedLoginActivities() {
+    // Disabled: do not seed demo/mock login_activities in production.
+    return;
+  }
+
+  private async _disabledSeedLoginActivities() {
     const count = await this.loginActivityRepo.count();
     if (count > 0) return;
 

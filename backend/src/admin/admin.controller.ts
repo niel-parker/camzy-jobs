@@ -2608,12 +2608,6 @@ export class AdminController {
     const limitNum = Math.min(100, Math.max(1, parseInt(limit || '25', 10) || 25));
     const skip = (pageNum - 1) * limitNum;
 
-    // Check if table has records, if completely empty, auto-seed realistic demo activities
-    const currentCount = await this.loginActivityRepo.count();
-    if (currentCount === 0) {
-      await this.seedDemoLoginActivities();
-    }
-
     const qb = this.loginActivityRepo.createQueryBuilder('log');
 
     if (status && status !== 'ALL') {
@@ -2660,11 +2654,6 @@ export class AdminController {
   @Get('login-activities/stats')
   @ApiOperation({ summary: 'Super Admin: Fetch key metrics & analytics for login and authentication activities' })
   async getLoginActivityStats() {
-    const currentCount = await this.loginActivityRepo.count();
-    if (currentCount === 0) {
-      await this.seedDemoLoginActivities();
-    }
-
     const totalAllTime = await this.loginActivityRepo.count();
     const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
