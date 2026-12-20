@@ -100,8 +100,9 @@ export default function AdminInternalStaffPage() {
           role: 'SUPER_ADMIN',
           status,
         });
-        if (created?.id && internalRoleId) {
-          await sdk.request(`/admin/users/${created.id}/internal-role`, {
+        const createdId = created?.id || created?.user?.id || created?.data?.id;
+        if (createdId && internalRoleId) {
+          await sdk.request(`/admin/users/${createdId}/internal-role`, {
             method: 'PATCH',
             body: JSON.stringify({ internalRoleId }),
           });

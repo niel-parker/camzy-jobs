@@ -3976,6 +3976,26 @@ export class AdminController {
     return { success: true };
   }
 
+  @Patch('users/:id')
+  @ApiOperation({ summary: 'Update basic fields for an admin/internal staff user' })
+  async updateAdminUser(
+    @Param('id') userId: string,
+    @Body() body: { firstName?: string; lastName?: string; phoneNumber?: string; status?: string; password?: string },
+  ) {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found.');
+    if (body.firstName !== undefined) user.firstName = body.firstName.trim();
+    if (body.lastName !== undefined) user.lastName = body.lastName.trim();
+    if (body.phoneNumber !== undefined) user.phoneNumber = body.phoneNumber.trim() || null;
+    if (body.status !== undefined) user.status = body.status as any;
+    if (body.password && body.password.trim()) {
+      const bcrypt = await import('bcryptjs');
+      user.passwordHash = await bcrypt.hash(body.password.trim(), 10);
+    }
+    await this.userRepo.save(user);
+    return { success: true, id: user.id };
+  }
+
   @Patch('users/:id/internal-role')
   @ApiOperation({ summary: 'Assign an internal role to a Camzy Internal Staff user' })
   async assignInternalRole(
