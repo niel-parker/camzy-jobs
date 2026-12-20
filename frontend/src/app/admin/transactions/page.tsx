@@ -176,7 +176,7 @@ export default function AdminPaymentHistoryPage() {
                       className="hover:bg-slate-50/80 dark:hover:bg-slate-900/40 transition-colors"
                     >
                       <td className="py-3.5 px-4 font-mono font-bold theme-text">
-                        {txn.invoiceId}
+                        {txn.invoiceId || txn.invoiceNumber || '—'}
                       </td>
 
                       <td className="py-3.5 px-4 font-bold theme-text">
@@ -187,7 +187,7 @@ export default function AdminPaymentHistoryPage() {
                       </td>
 
                       <td className="py-3.5 px-4 font-medium theme-muted">
-                        {txn.planName}
+                        {txn.planName || txn.description || txn.planCode || '—'}
                       </td>
 
                       <td className="py-3.5 px-4 font-mono font-bold theme-text">

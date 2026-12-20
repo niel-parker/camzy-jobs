@@ -120,9 +120,15 @@ export class AdminController {
   @Get('transactions')
   @ApiOperation({ summary: 'Super Admin: Fetch global transactions and billing invoices for all companies' })
   async getTransactions() {
-    return await this.txnRepo.find({
+    const txns = await this.txnRepo.find({
       order: { createdAt: 'DESC' },
     });
+    return txns.map((t) => ({
+      ...t,
+      invoiceId: t.invoiceNumber,
+      planName: t.description || t.planCode || 'Subscription',
+      date: t.createdAt ? new Date(t.createdAt).toLocaleDateString('en-IN') : '',
+    }));
   }
 
   @Get('tenants')

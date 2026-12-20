@@ -432,6 +432,10 @@ export class JobsService implements OnModuleInit {
         ? Number(String(jobData.salaryMax).replace(/,/g, ''))
         : null;
 
+    if (rawSalaryMin !== null && rawSalaryMax !== null && Number.isFinite(rawSalaryMin) && Number.isFinite(rawSalaryMax) && rawSalaryMin > 0 && rawSalaryMax > 0 && rawSalaryMin > rawSalaryMax) {
+      throw new BadRequestException('Minimum salary cannot be greater than maximum salary.');
+    }
+
     const newJob = this.jobRepo.create({
       tenantId: tenantId || 'tnt-techcorp',
       postedByUserId: postedByUserId,
@@ -583,6 +587,22 @@ export class JobsService implements OnModuleInit {
     if (updateData.salaryMin !== undefined) {
       job.salaryMin = Number(String(updateData.salaryMin).replace(/,/g, '')) || 0;
     }
+    if (updateData.salaryMax !== undefined) {
+      job.salaryMax = Number(String(updateData.salaryMax).replace(/,/g, '')) || 0;
+    }
+    if (job.salaryMin && job.salaryMax && Number(job.salaryMin) > Number(job.salaryMax)) {
+      throw new BadRequestException('Minimum salary cannot be greater than maximum salary.');
+    }
+    if ((updateData as any).isSalaryVisible !== undefined) job.isSalaryVisible = Boolean((updateData as any).isSalaryVisible);
+    if ((updateData as any).showRecruiterPhone !== undefined) job.showRecruiterPhone = Boolean((updateData as any).showRecruiterPhone);
+    if ((updateData as any).showRecruiterEmail !== undefined) job.showRecruiterEmail = Boolean((updateData as any).showRecruiterEmail);
+    if ((updateData as any).applyType !== undefined) job.applyType = (updateData as any).applyType;
+    if ((updateData as any).applyUrl !== undefined) job.applyUrl = (updateData as any).applyUrl;
+    if ((updateData as any).benefits !== undefined) job.benefits = (updateData as any).benefits;
+    if ((updateData as any).genderPreference !== undefined) job.genderPreference = (updateData as any).genderPreference;
+    if ((updateData as any).locationCity !== undefined) job.locationCity = (updateData as any).locationCity;
+    if ((updateData as any).locationState !== undefined) job.locationState = (updateData as any).locationState;
+    if ((updateData as any).locationCountry !== undefined) job.locationCountry = (updateData as any).locationCountry;
     if (updateData.salaryMax !== undefined) {
       job.salaryMax = Number(String(updateData.salaryMax).replace(/,/g, '')) || 0;
     }

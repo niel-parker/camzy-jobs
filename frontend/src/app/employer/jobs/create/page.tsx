@@ -25,6 +25,7 @@ export default function CreateJobPage() {
   const router = useRouter();
 
   const [repostFromId, setRepostFromId] = useState<string | null>(null);
+  const [editFromId, setEditFromId] = useState<string | null>(null);
 
   const [formData, setFormData] = useState({
     title: '',
@@ -99,14 +100,17 @@ export default function CreateJobPage() {
     };
   }, [sdk, user?.tenantId]);
 
-  // Check if opened in repost mode (?repostFrom=<jobId>)
+  // Check if opened in edit (?edit=<jobId>) or repost mode (?repostFrom=<jobId>)
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const rf = params.get('repostFrom');
-      if (rf) {
-        setRepostFromId(rf);
-        sdk.getJobById(rf).then((orig: any) => {
+      const ef = params.get('edit');
+      const sourceId = ef || rf;
+      if (ef) setEditFromId(ef);
+      if (rf) setRepostFromId(rf);
+      if (sourceId) {
+        sdk.getJobById(sourceId).then((orig: any) => {
           if (orig) {
             setFormData((prev) => ({
               ...prev,
@@ -122,10 +126,23 @@ export default function CreateJobPage() {
               description: orig.description || prev.description,
               applyType: orig.applyType || prev.applyType,
               applyUrl: orig.applyUrl || prev.applyUrl,
+              isSalaryVisible: orig.isSalaryVisible ?? prev.isSalaryVisible,
+              isFeatured: orig.isFeatured ?? prev.isFeatured,
+              genderPreference: orig.genderPreference || prev.genderPreference,
             }));
             if (orig.minExperience !== undefined) setMinExperience(orig.minExperience);
             if (orig.maxExperience !== undefined) setMaxExperience(orig.maxExperience);
             if (orig.skills?.length) setSelectedSkills(orig.skills);
+            if (orig.benefits?.length) setSelectedBenefits(orig.benefits);
+            if (orig.showRecruiterPhone !== undefined) setShowRecruiterPhone(Boolean(orig.showRecruiterPhone));
+            if (orig.showRecruiterEmail !== undefined) setShowRecruiterEmail(Boolean(orig.showRecruiterEmail));
+            if (orig.locationCity || orig.location) {
+              setLocationDetails({
+                city: orig.locationCity || orig.location || '',
+                state: orig.locationState || '',
+                country: orig.locationCountry || '',
+              });
+            }
             if (orig.screeningQuestions?.length) {
               setScreeningQuestions(
                 orig.screeningQuestions.map((q: any) => ({
@@ -248,6 +265,12 @@ export default function CreateJobPage() {
       const parsedSalaryMin = formData.salaryMin ? Number(String(formData.salaryMin).replace(/,/g, '')) : null;
       const parsedSalaryMax = formData.salaryMax ? Number(String(formData.salaryMax).replace(/,/g, '')) : null;
 
+      if (parsedSalaryMin && parsedSalaryMax && parsedSalaryMin > parsedSalaryMax) {
+        setErrorMsg('Minimum salary cannot be greater than maximum salary.');
+        setIsSubmitting(false);
+        return;
+      }
+
       const jobPayload: any = {
         title: formData.title,
         category: formData.category || 'General',
@@ -280,7 +303,9 @@ export default function CreateJobPage() {
         screeningQuestions: formattedQuestions,
       };
 
-      if (repostFromId) {
+      if (editFromId) {
+        await sdk.updateJob(editFromId, jobPayload);
+      } else if (repostFromId) {
         // 2. Repost job: consumes -1 quota, applies fresh 30 days
         await sdk.repostJob(repostFromId, jobPayload);
       } else {
@@ -305,7 +330,7 @@ export default function CreateJobPage() {
         <div className="p-6 sm:p-8 rounded-2xl border theme-border theme-surface space-y-6 shadow-sm">
           <div>
             <h1 className="text-2xl font-extrabold theme-text tracking-tight">
-              {repostFromId ? '🔄 Repost Job Position' : 'Post a New Job Opening'}
+              {editFromId ? 'Edit Job Posting' : repostFromId ? '🔄 Repost Job Position' : 'Post a New Job Opening'}
             </h1>
             <p className="text-xs theme-muted">
               {repostFromId
@@ -748,9 +773,9 @@ export default function CreateJobPage() {
               style={{ backgroundColor: theme.primaryColor }}
             >
               {isSubmitting ? (
-                repostFromId ? 'Reposting Job...' : 'Publishing Job Posting...'
+                editFromId ? 'Saving Changes...' : repostFromId ? 'Reposting Job...' : 'Publishing Job Posting...'
               ) : (
-                repostFromId ? 'Confirm & Repost Job (-1 Quota)' : 'Publish Job Posting'
+                editFromId ? 'Save Job Changes' : repostFromId ? 'Confirm & Repost Job (-1 Quota)' : 'Publish Job Posting'
               )}
             </button>
           </form>
