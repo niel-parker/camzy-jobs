@@ -127,6 +127,8 @@ function AdminUserProfilesContent() {
   });
 
   // Add / Onboard User Modal State
+  const [internalRoles, setInternalRoles] = useState<any[]>([]);
+  const [selectedInternalRoleId, setSelectedInternalRoleId] = useState<string>('');
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
   const [addingUser, setAddingUser] = useState<boolean>(false);
   const [addError, setAddError] = useState<string | null>(null);
@@ -1474,19 +1476,35 @@ function AdminUserProfilesContent() {
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="space-y-1">
                         <label className="text-[11px] font-bold theme-text">
-                          Role <span className="text-rose-500">*</span>
+                          {activeTab === 'admins' ? 'Camzy Internal Role (RBAC)' : 'Role'} <span className="text-rose-500">*</span>
                         </label>
-                        <select
-                          value={newUserForm.role}
-                          onChange={(e) => setNewUserForm({ ...newUserForm, role: e.target.value })}
-                          className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                        >
-                          <option value="CANDIDATE">Candidate (Job Seeker)</option>
-                          <option value="COMPANY_ADMIN">Company Admin (Employer Owner)</option>
-                          <option value="RECRUITER">Recruiter (Team Member)</option>
-                          <option value="CONSULTANCY_ADMIN">Consultancy Admin</option>
-                          <option value="AGENCY_AGENT">Agency Agent</option>
-                        </select>
+                        {activeTab === 'admins' ? (
+                          <select
+                            value={selectedInternalRoleId}
+                            onChange={(e) => {
+                              setSelectedInternalRoleId(e.target.value);
+                              setNewUserForm({ ...newUserForm, role: 'SUPER_ADMIN' });
+                            }}
+                            className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          >
+                            <option value="">Root Super Admin (Full Access)</option>
+                            {internalRoles.map((r) => (
+                              <option key={r.id} value={r.id}>{r.name}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <select
+                            value={newUserForm.role}
+                            onChange={(e) => setNewUserForm({ ...newUserForm, role: e.target.value })}
+                            className="w-full px-3 py-2 rounded-xl text-xs theme-surface border theme-border theme-text focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          >
+                            <option value="CANDIDATE">Candidate (Job Seeker)</option>
+                            <option value="COMPANY_ADMIN">Company Admin (Employer Owner)</option>
+                            <option value="RECRUITER">Recruiter (Team Member)</option>
+                            <option value="CONSULTANCY_ADMIN">Consultancy Admin</option>
+                            <option value="AGENCY_AGENT">Agency Agent</option>
+                          </select>
+                        )}
                       </div>
 
                       <div className="space-y-1">
