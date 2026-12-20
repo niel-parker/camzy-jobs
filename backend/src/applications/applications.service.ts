@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException 
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ApplicationStage, JobApplication } from './entities/job-application.entity';
+import { ExternalApplyClick } from './entities/external-apply-click.entity';
 import { JobPosting, JobStatus } from '../jobs/entities/job-posting.entity';
 import { Candidate } from '../candidates/entities/candidate.entity';
 import { User, UserRole } from '../users/entities/user.entity';
@@ -48,6 +49,8 @@ export class ApplicationsService {
   constructor(
     @InjectRepository(JobApplication)
     private readonly appRepo: Repository<JobApplication>,
+    @InjectRepository(ExternalApplyClick)
+    private readonly externalClickRepo: Repository<ExternalApplyClick>,
     @InjectRepository(JobPosting)
     private readonly jobRepo: Repository<JobPosting>,
     @InjectRepository(Candidate)
@@ -347,6 +350,64 @@ export class ApplicationsService {
       stage: app.stage || ApplicationStage.APPLIED,
       rating: app.rating || 0,
       createdAt: app.createdAt ? app.createdAt.toISOString() : new Date().toISOString(),
+    };
+  }
+
+  async recordExternalClick(data: {
+    jobId: string;
+    targetUrl?: string;
+    candidateId?: string | null;
+    candidateName?: string | null;
+    candidateEmail?: string | null;
+    ipAddress?: string;
+    userAgent?: string;
+  }) {
+    const job = await this.jobRepo.findOne({ where: { id: data.jobId } });
+    if (!job) throw new NotFoundException('Job not found');
+
+    const ua = data.userAgent || '';
+    const deviceType = /mobile|android|iphone|ipad/i.test(ua) ? (/ipad|tablet/i.test(ua) ? 'Tablet' : 'Mobile') : 'Desktop';
+    const browser = /edg\//i.test(ua) ? 'Edge' : /chrome/i.test(ua) ? 'Chrome' : /safari/i.test(ua) ? 'Safari' : /firefox/i.test(ua) ? 'Firefox' : 'Other';
+    const os = /windows/i.test(ua) ? 'Windows' : /mac os|macintosh/i.test(ua) ? 'macOS' : /android/i.test(ua) ? 'Android' : /iphone|ipad|ios/i.test(ua) ? 'iOS' : /linux/i.test(ua) ? 'Linux' : 'Other';
+
+    const click = this.externalClickRepo.create({
+      jobId: job.id,
+      tenantId: job.tenantId || null,
+      candidateId: data.candidateId || null,
+      candidateName: data.candidateName || null,
+      candidateEmail: data.candidateEmail || null,
+      ipAddress: data.ipAddress || 'Unknown',
+      userAgent: ua || 'Unknown',
+      deviceType,
+      browser,
+      os,
+      targetUrl: data.targetUrl || job.applyUrl || '',
+    });
+    return this.externalClickRepo.save(click);
+  }
+
+  async getExternalClicks(tenantId?: string, jobId?: string) {
+    const qb = this.externalClickRepo
+      .createQueryBuilder('c')
+      .orderBy('c.createdAt', 'DESC')
+      .take(200);
+    if (tenantId) qb.andWhere('c.tenantId = :tenantId', { tenantId });
+    if (jobId) qb.andWhere('c.jobId = :jobId', { jobId });
+
+    const clicks = await qb.getMany();
+    const jobIds = Array.from(new Set(clicks.map((c) => c.jobId).filter(Boolean)));
+    const jobs = jobIds.length > 0 ? await this.jobRepo.findByIds(jobIds) : [];
+    const jobMap = new Map(jobs.map((j) => [j.id, j.title]));
+
+    const mapped = clicks.map((c) => ({
+      ...c,
+      jobTitle: jobMap.get(c.jobId) || 'Job Posting',
+      createdAt: c.createdAt ? c.createdAt.toISOString() : new Date().toISOString(),
+    }));
+
+    return {
+      identified: mapped.filter((c) => Boolean(c.candidateId || c.candidateEmail)),
+      unknown: mapped.filter((c) => !c.candidateId && !c.candidateEmail),
     };
   }
 }

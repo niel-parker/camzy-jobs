@@ -18,6 +18,7 @@ import { CandidateProfileUnlock } from './subscriptions/entities/candidate-profi
 import { JobPosting } from './jobs/entities/job-posting.entity';
 import { Candidate } from './candidates/entities/candidate.entity';
 import { JobApplication } from './applications/entities/job-application.entity';
+import { ExternalApplyClick } from './applications/entities/external-apply-click.entity';
 import { BillingTransaction } from './subscriptions/entities/billing-transaction.entity';
 import { Location } from './admin/entities/location.entity';
 import { SkillKeyword } from './admin/entities/skill-keyword.entity';
@@ -59,6 +60,7 @@ import { StorageModule } from './storage/storage.module';
         JobPosting,
         Candidate,
         JobApplication,
+        ExternalApplyClick,
         Location,
         SkillKeyword,
         ExperienceRange,

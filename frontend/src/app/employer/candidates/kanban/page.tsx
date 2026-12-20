@@ -48,7 +48,8 @@ function EmployerKanbanContent() {
   const [loading, setLoading] = useState(true);
 
   // View & Filter States
-  const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
+  const [viewMode, setViewMode] = useState<'kanban' | 'list' | 'external'>('kanban');
+  const [externalClicks, setExternalClicks] = useState<{ identified: any[]; unknown: any[] }>({ identified: [], unknown: [] });
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedJobFilter, setSelectedJobFilter] = useState(queryJobId || 'ALL');
   const [selectedStageFilter, setSelectedStageFilter] = useState('ALL');
@@ -142,6 +143,8 @@ function EmployerKanbanContent() {
           });
           setCandidates(scopedApps);
         }
+        const extRes = await sdk.request<{ identified: any[]; unknown: any[] }>('/applications/external-clicks').catch(() => null);
+        if (extRes && isMounted) setExternalClicks({ identified: extRes.identified || [], unknown: extRes.unknown || [] });
       } catch (err) {
         console.error('Error fetching applications for Kanban:', err);
         if (isMounted) {
@@ -340,6 +343,17 @@ function EmployerKanbanContent() {
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
                 <span>Kanban Board</span>
+              </button>
+              <button
+                onClick={() => setViewMode('external')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  viewMode === 'external'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'theme-muted hover:theme-text'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>External Clicks ({externalClicks.identified.length + externalClicks.unknown.length})</span>
               </button>
               <button
                 onClick={() => setViewMode('list')}
@@ -576,6 +590,69 @@ function EmployerKanbanContent() {
             >
               Reset Filters
             </button>
+          </div>
+        ) : viewMode === 'external' ? (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Bucket 1: Identified Candidate */}
+            <div className="p-5 rounded-2xl border theme-border theme-surface space-y-4">
+              <div className="flex items-center justify-between border-b theme-border pb-3">
+                <div>
+                  <h3 className="text-sm font-black theme-text">Identified Candidate</h3>
+                  <p className="text-[11px] theme-muted">Logged-in candidates who clicked Apply on company website</p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-black">
+                  {externalClicks.identified.length}
+                </span>
+              </div>
+              {externalClicks.identified.length === 0 ? (
+                <p className="text-xs theme-muted py-6 text-center">No identified external apply clicks yet.</p>
+              ) : (
+                <div className="space-y-3 max-h-[540px] overflow-y-auto pr-1">
+                  {externalClicks.identified.map((c) => (
+                    <div key={c.id} className="p-3.5 rounded-xl border theme-border bg-slate-50/60 dark:bg-slate-900/50 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black theme-text">{c.candidateName || 'Candidate'}</span>
+                        <span className="text-[10px] theme-muted">{new Date(c.createdAt).toLocaleString()}</span>
+                      </div>
+                      <div className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold">{c.candidateEmail}</div>
+                      <div className="text-[11px] theme-muted">Job: <span className="font-bold theme-text">{c.jobTitle}</span></div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Bucket 2: Unknown Candidate */}
+            <div className="p-5 rounded-2xl border theme-border theme-surface space-y-4">
+              <div className="flex items-center justify-between border-b theme-border pb-3">
+                <div>
+                  <h3 className="text-sm font-black theme-text">Unknown Candidate</h3>
+                  <p className="text-[11px] theme-muted">Guest visitors who clicked Apply on company website</p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-black">
+                  {externalClicks.unknown.length}
+                </span>
+              </div>
+              {externalClicks.unknown.length === 0 ? (
+                <p className="text-xs theme-muted py-6 text-center">No unknown external apply clicks yet.</p>
+              ) : (
+                <div className="space-y-3 max-h-[540px] overflow-y-auto pr-1">
+                  {externalClicks.unknown.map((c) => (
+                    <div key={c.id} className="p-3.5 rounded-xl border theme-border bg-slate-50/60 dark:bg-slate-900/50 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black text-amber-600 dark:text-amber-400">Guest / Unknown</span>
+                        <span className="text-[10px] theme-muted">{new Date(c.createdAt).toLocaleString()}</span>
+                      </div>
+                      <div className="text-[11px] theme-muted">Job: <span className="font-bold theme-text">{c.jobTitle}</span></div>
+                      <div className="flex flex-wrap gap-2 text-[10px] pt-1">
+                        <span className="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 font-bold theme-text">IP: {c.ipAddress || 'Unknown'}</span>
+                        <span className="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 font-bold theme-text">{c.deviceType || 'Desktop'} • {c.browser || 'Browser'} • {c.os || 'OS'}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         ) : viewMode === 'list' ? (
           /* ========================================================= */

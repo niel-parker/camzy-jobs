@@ -211,6 +211,17 @@ export default function JobDetailPage() {
       return;
     }
 
+    // External Apply URL Mode: track click (identified or unknown guest) and redirect immediately
+    if (job?.applyType === 'EXTERNAL' && job?.applyUrl) {
+      sdk.request('/applications/external-click', {
+        method: 'POST',
+        body: JSON.stringify({ jobId: id, targetUrl: job.applyUrl }),
+      }).catch(() => {});
+      setIsApplied(true);
+      window.open(job.applyUrl, '_blank');
+      return;
+    }
+
     // 1. Unauthenticated check - redirect immediately to login page
     if (!user) {
       router.push(`/auth/login?redirect=/jobs/${id}?apply=true`);

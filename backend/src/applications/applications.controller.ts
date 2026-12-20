@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ApplicationDto, ApplicationsService } from './applications.service';
 import { ApplicationStage } from './entities/job-application.entity';
@@ -60,5 +60,42 @@ export class ApplicationsController {
     const currentUser = token ? await this.authService.getCurrentUser(token).catch(() => null) : null;
 
     return await this.applicationsService.updateStage(id, body.stage, body.rating, currentUser);
+  }
+
+  @Post('external-click')
+  @ApiOperation({ summary: 'Track external company website apply clicks (identified or unknown guest)' })
+  async recordExternalClick(
+    @Body() body: { jobId: string; targetUrl?: string },
+    @Headers('authorization') authHeader?: string,
+    @Req() req?: any,
+  ) {
+    const token = authHeader ? authHeader.replace(/^Bearer\s+/i, '') : undefined;
+    const currentUser = token ? await this.authService.getCurrentUser(token).catch(() => null) : null;
+    const forwarded = req?.headers?.['x-forwarded-for'];
+    const ipAddress = (typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : req?.ip) || 'Unknown';
+    const userAgent = req?.headers?.['user-agent'] || '';
+
+    return this.applicationsService.recordExternalClick({
+      jobId: body.jobId,
+      targetUrl: body.targetUrl,
+      candidateId: currentUser?.id || null,
+      candidateName: currentUser ? `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() : null,
+      candidateEmail: currentUser?.email || null,
+      ipAddress,
+      userAgent,
+    });
+  }
+
+  @Get('external-clicks')
+  @ApiOperation({ summary: 'Fetch external website apply clicks grouped into Identified and Unknown candidates' })
+  async getExternalClicks(
+    @Query('tenantId') tenantId?: string,
+    @Query('jobId') jobId?: string,
+    @Headers('authorization') authHeader?: string,
+  ) {
+    const token = authHeader ? authHeader.replace(/^Bearer\s+/i, '') : undefined;
+    const currentUser = token ? await this.authService.getCurrentUser(token).catch(() => null) : null;
+    const effectiveTenantId = currentUser?.role === 'SUPER_ADMIN' ? tenantId : (currentUser?.tenantId || tenantId);
+    return this.applicationsService.getExternalClicks(effectiveTenantId, jobId);
   }
 }

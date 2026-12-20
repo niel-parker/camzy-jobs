@@ -298,11 +298,11 @@ function JobDirectoryContent() {
       const candSkills: string[] = Array.isArray(rawSkills)
         ? rawSkills.map((s: any) => String(s).trim().toLowerCase()).filter(Boolean)
         : typeof rawSkills === 'string'
-        ? rawSkills
+          ? rawSkills
             .split(',')
             .map((s) => s.trim().toLowerCase())
             .filter(Boolean)
-        : [];
+          : [];
 
       // Require real candidate skills before displaying a personalized match percentage
       if (candSkills.length === 0) {
@@ -894,128 +894,129 @@ function JobDirectoryContent() {
             pagedJobs.map((job) => {
               const matchScore = computeCandidateMatchScore(job);
               return (
-              <div
-                key={job.id}
-                className={`p-6 rounded-2xl border transition-all duration-200 theme-surface hover:shadow-lg space-y-4 ${job.isFeatured
-                  ? 'border-indigo-500/50 bg-indigo-50/20 dark:bg-indigo-950/20'
-                  : 'theme-border'
-                  }`}
-              >
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                  <div className="flex items-start gap-4 flex-1 min-w-0">
-                    {/* Company Logo Thumbnail */}
-                    <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 border theme-border flex items-center justify-center overflow-hidden flex-shrink-0 shadow-sm">
-                      {job.companyLogoUrl ? (
-                        <img
-                          src={resolveMediaUrl(job.companyLogoUrl)}
-                          alt={job.companyName}
-                          className="w-full h-full object-cover"
-                          onError={(e) => {
-                            (e.target as HTMLElement).style.display = 'none';
-                          }}
-                        />
-                      ) : (
-                        <Building2 className="w-6 h-6 sm:w-7 sm:h-7 text-indigo-500" />
-                      )}
-                    </div>
-
-                    <div className="space-y-1.5 flex-1 min-w-0">
-                      <div className="flex items-center space-x-2">
-                        <Link href={`/jobs/${job.id}`}>
-                          <h2 className="text-lg font-bold theme-text hover:text-indigo-500 cursor-pointer transition-colors">
-                            {job.title}
-                          </h2>
-                        </Link>
-                        {job.isFeatured && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-600 dark:text-amber-400">
-                            <Sparkles className="h-3 w-3 mr-0.5" /> Featured
-                          </span>
+                <div
+                  key={job.id}
+                  className={`p-6 rounded-2xl border transition-all duration-200 theme-surface hover:shadow-lg space-y-4 ${job.isFeatured
+                    ? 'border-indigo-500/50 bg-indigo-50/20 dark:bg-indigo-950/20'
+                    : 'theme-border'
+                    }`}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                    <div className="flex items-start gap-4 flex-1 min-w-0">
+                      {/* Company Logo Thumbnail */}
+                      <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 border theme-border flex items-center justify-center overflow-hidden flex-shrink-0 shadow-sm">
+                        {job.companyLogoUrl ? (
+                          <img
+                            src={resolveMediaUrl(job.companyLogoUrl)}
+                            alt={job.companyName}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              (e.target as HTMLElement).style.display = 'none';
+                            }}
+                          />
+                        ) : (
+                          <Building2 className="w-6 h-6 sm:w-7 sm:h-7 text-indigo-500" />
                         )}
                       </div>
 
-                      <div className="flex items-center space-x-1.5 text-xs font-semibold">
-                        <span className="text-indigo-600 dark:text-indigo-400 font-bold">{job.companyName}</span>
-                        <span title="Verified Employer" className="inline-flex items-center">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
-                        </span>
-                        <span className="theme-muted">•</span>
-                        <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] theme-text">
-                          {job.companyType}
-                        </span>
-                      </div>
+                      <div className="space-y-1.5 flex-1 min-w-0">
+                        <div className="flex items-center space-x-2">
+                          <Link href={`/jobs/${job.id}`}>
+                            <h2 className="text-lg font-bold theme-text hover:text-indigo-500 cursor-pointer transition-colors">
+                              {job.title}
+                            </h2>
+                          </Link>
+                          {job.isFeatured && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-600 dark:text-amber-400">
+                              <Sparkles className="h-3 w-3 mr-0.5" /> Featured
+                            </span>
+                          )}
+                        </div>
 
-                      {/* Metadata Pill Specs */}
-                      <div className="flex flex-wrap items-center gap-3 pt-1 text-xs theme-muted">
-                        <span className="inline-flex items-center">
-                          <Briefcase className="h-3.5 w-3.5 mr-1 text-indigo-500" /> {job.experienceYears}
-                        </span>
-                        <span className="inline-flex items-center font-bold theme-text">
-                          <IndianRupee className="h-3.5 w-3.5 text-emerald-500" /> {job.salary}
-                        </span>
-                        <span className="inline-flex items-center">
-                          <MapPin className="h-3.5 w-3.5 mr-1" /> {job.location} ({job.workMode})
-                        </span>
-                        <span className="inline-flex items-center">
-                          <Clock className="h-3.5 w-3.5 mr-1" /> {job.postedAt}
-                        </span>
-                      </div>
-
-                      <p className="text-xs theme-muted line-clamp-2 pt-1 leading-relaxed">
-                        {job.description}
-                      </p>
-
-                      {/* Skill Tag Pills */}
-                      <div className="flex flex-wrap gap-1.5 pt-2">
-                        {job.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-slate-800/80 theme-text border theme-border"
-                          >
-                            {tag}
+                        <div className="flex items-center space-x-1.5 text-xs font-semibold">
+                          <span className="text-indigo-600 dark:text-indigo-400 font-bold">{job.companyName}</span>
+                          <span title="Verified Employer" className="inline-flex items-center">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
                           </span>
-                        ))}
+                          <span className="theme-muted">•</span>
+                          <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] theme-text">
+                            {job.companyType}
+                          </span>
+                        </div>
+
+                        {/* Metadata Pill Specs */}
+                        <div className="flex flex-wrap items-center gap-3 pt-1 text-xs theme-muted">
+                          <span className="inline-flex items-center">
+                            <Briefcase className="h-3.5 w-3.5 mr-1 text-indigo-500" /> {job.experienceYears}
+                          </span>
+                          <span className="inline-flex items-center font-bold theme-text">
+                            {/* <IndianRupee className="h-3.5 w-3.5 text-emerald-500" /> */}
+                            {job.salary}
+                          </span>
+                          <span className="inline-flex items-center">
+                            <MapPin className="h-3.5 w-3.5 mr-1" /> {job.location} ({job.workMode})
+                          </span>
+                          <span className="inline-flex items-center">
+                            <Clock className="h-3.5 w-3.5 mr-1" /> {job.postedAt}
+                          </span>
+                        </div>
+
+                        <p className="text-xs theme-muted line-clamp-2 pt-1 leading-relaxed">
+                          {job.description}
+                        </p>
+
+                        {/* Skill Tag Pills */}
+                        <div className="flex flex-wrap gap-1.5 pt-2">
+                          {job.tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-slate-800/80 theme-text border theme-border"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Actions */}
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 theme-border">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setShareModalJob({
-                            id: job.id,
-                            title: job.title,
-                            companyName: job.companyName,
-                          })
-                        }
-                        className="p-2 rounded-lg border theme-border theme-muted hover:text-indigo-500 hover:border-indigo-500/40 transition-all cursor-pointer"
-                        title="Share Job via Email"
-                      >
-                        <Share2 className="h-4 w-4" />
-                      </button>
+                    {/* Actions */}
+                    <div className="flex sm:flex-col items-center sm:items-end justify-between gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 theme-border">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShareModalJob({
+                              id: job.id,
+                              title: job.title,
+                              companyName: job.companyName,
+                            })
+                          }
+                          className="p-2 rounded-lg border theme-border theme-muted hover:text-indigo-500 hover:border-indigo-500/40 transition-all cursor-pointer"
+                          title="Share Job via Email"
+                        >
+                          <Share2 className="h-4 w-4" />
+                        </button>
+
+                        <button
+                          onClick={() => toggleBookmark(job.id)}
+                          className={`p-2 rounded-lg border theme-border transition-all cursor-pointer ${savedJobsMap[job.id] ? 'text-amber-500 bg-amber-500/10' : 'theme-muted hover:theme-text'
+                            }`}
+                          title="Save Job"
+                        >
+                          <Bookmark className="h-4 w-4" />
+                        </button>
+                      </div>
 
                       <button
-                        onClick={() => toggleBookmark(job.id)}
-                        className={`p-2 rounded-lg border theme-border transition-all cursor-pointer ${savedJobsMap[job.id] ? 'text-amber-500 bg-amber-500/10' : 'theme-muted hover:theme-text'
-                          }`}
-                        title="Save Job"
+                        onClick={() => handleApplyClick(job.id)}
+                        className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all flex items-center space-x-1 cursor-pointer"
                       >
-                        <Bookmark className="h-4 w-4" />
+                        <span>Apply Now</span>
+                        <ArrowRight className="h-3.5 w-3.5 ml-1" />
                       </button>
                     </div>
-
-                    <button
-                      onClick={() => handleApplyClick(job.id)}
-                      className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all flex items-center space-x-1 cursor-pointer"
-                    >
-                      <span>Apply Now</span>
-                      <ArrowRight className="h-3.5 w-3.5 ml-1" />
-                    </button>
                   </div>
                 </div>
-              </div>
               );
             })
           )}
