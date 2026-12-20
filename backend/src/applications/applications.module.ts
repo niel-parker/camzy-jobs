@@ -7,11 +7,13 @@ import { JobPosting } from '../jobs/entities/job-posting.entity';
 import { Candidate } from '../candidates/entities/candidate.entity';
 import { User } from '../users/entities/user.entity';
 import { AuthModule } from '../auth/auth.module';
+import { MailModule } from '../mail/mail.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([JobApplication, JobPosting, Candidate, User]),
     AuthModule,
+    MailModule,
   ],
   controllers: [ApplicationsController],
   providers: [ApplicationsService],
