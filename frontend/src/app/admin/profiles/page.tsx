@@ -194,14 +194,16 @@ function AdminUserProfilesContent() {
       else if (activeTab === 'employers') roleFilter = 'EMPLOYER';
       else if (activeTab === 'admins') roleFilter = 'SUPER_ADMIN';
 
-      const [data, companiesList, planList] = await Promise.all([
+      const [data, companiesList, planList, iRoles] = await Promise.all([
         sdk.getAdminProfiles(roleFilter, searchQuery || undefined),
         sdk.getAdminCompanies().catch(() => []),
         sdk.getPackages('PLAN').catch(() => []),
+        sdk.request<any[]>('/admin/internal-roles').catch(() => []),
       ]);
       setProfiles(data);
       setCompanies(companiesList);
       setPlans(planList);
+      setInternalRoles(Array.isArray(iRoles) ? iRoles : []);
     } catch (err: any) {
       console.error('Failed to load profiles:', err);
       setProfiles([]);
