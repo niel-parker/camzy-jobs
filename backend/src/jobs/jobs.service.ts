@@ -8,6 +8,10 @@ import { TenantSubscription, SubscriptionStatus } from '../subscriptions/entitie
 import { buildBooleanSearchCondition } from '../common/utils/boolean-search.util';
 
 export interface JobListingDto {
+  showRecruiterPhone?: boolean;
+  showRecruiterEmail?: boolean;
+  recruiterPhone?: string | null;
+  recruiterEmail?: string | null;
   id: string;
   tenantId?: string;
   title: string;
