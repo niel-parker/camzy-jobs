@@ -61,7 +61,7 @@ export default function AdminInternalStaffPage() {
     setFirstName(u.firstName || '');
     setLastName(u.lastName || '');
     setEmail(u.email || '');
-    setPhoneNumber(u.phoneNumber || '');
+    setPhoneNumber(u.phoneNumber || u.phone || '');
     setPassword('');
     setInternalRoleId(u.internalRoleId || '');
     setStatus(u.status || 'ACTIVE');
@@ -95,10 +95,11 @@ export default function AdminInternalStaffPage() {
           phoneNumber: phoneNumber.trim() || undefined,
           password: password.trim() || 'CamzyStaff@2026!',
           role: 'SUPER_ADMIN',
+          internalRoleId: internalRoleId || null,
           status,
         });
         const createdId = created?.id || created?.user?.id || created?.data?.id;
-        if (createdId && internalRoleId) {
+        if (createdId && internalRoleId && !created?.internalRoleId) {
           await sdk.request(`/admin/users/${createdId}/internal-role`, {
             method: 'PATCH',
             body: JSON.stringify({ internalRoleId }),
@@ -188,10 +189,10 @@ export default function AdminInternalStaffPage() {
                   <tr key={u.id} className="border-b theme-border/60">
                     <td className="py-3 px-4 font-bold theme-text">{`${u.firstName || ''} ${u.lastName || ''}`.trim() || 'Admin'}</td>
                     <td className="py-3 px-4 theme-muted">{u.email}</td>
-                    <td className="py-3 px-4 theme-muted">{u.phoneNumber || '—'}</td>
+                    <td className="py-3 px-4 theme-muted">{u.phoneNumber || u.phone || '—'}</td>
                     <td className="py-3 px-4">
                       <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-bold text-[11px]">
-                        {u.internalRoleId ? (roleMap.get(u.internalRoleId) || 'Custom Role') : 'Root Super Admin'}
+                        {u.internalRoleName || (u.internalRoleId ? (roleMap.get(u.internalRoleId) || 'Custom Role') : 'Root Super Admin')}
                       </span>
                     </td>
                     <td className="py-3 px-4 font-bold theme-text">{u.status || 'ACTIVE'}</td>
@@ -222,7 +223,7 @@ export default function AdminInternalStaffPage() {
 
         {modalOpen && (
           <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-            <form onSubmit={handleSave} className="w-full max-w-lg rounded-2xl border theme-border theme-surface p-6 space-y-4 shadow-xl">
+            <form onSubmit={handleSave} autoComplete="off" className="w-full max-w-lg rounded-2xl border theme-border theme-surface p-6 space-y-4 shadow-xl">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-black theme-text">
                   {editingUser ? 'Edit Internal Staff' : 'Add Camzy Internal Staff'}
@@ -249,11 +250,11 @@ export default function AdminInternalStaffPage() {
                 </div>
                 <div>
                   <label className="text-[11px] font-bold theme-text block mb-1">Mobile No</label>
-                  <input value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} className="w-full px-3 py-2 rounded-xl border theme-border bg-slate-50 dark:bg-slate-900/50 text-xs theme-text outline-none" />
+                  <input type="tel" name="staff_mobile" autoComplete="off" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="e.g. +919876543210" className="w-full px-3 py-2 rounded-xl border theme-border bg-slate-50 dark:bg-slate-900/50 text-xs theme-text outline-none" />
                 </div>
                 <div>
                   <label className="text-[11px] font-bold theme-text block mb-1">{editingUser ? 'New Password (optional)' : 'Password *'}</label>
-                  <input type="password" required={!editingUser} value={password} onChange={(e) => setPassword(e.target.value)} className="w-full px-3 py-2 rounded-xl border theme-border bg-slate-50 dark:bg-slate-900/50 text-xs theme-text outline-none" />
+                  <input type="password" name="staff_password" autoComplete="new-password" required={!editingUser} value={password} onChange={(e) => setPassword(e.target.value)} className="w-full px-3 py-2 rounded-xl border theme-border bg-slate-50 dark:bg-slate-900/50 text-xs theme-text outline-none" />
                 </div>
                 <div>
                   <label className="text-[11px] font-bold theme-text block mb-1">Camzy Internal Role (RBAC)</label>
@@ -262,6 +263,14 @@ export default function AdminInternalStaffPage() {
                     {roles.map((r) => (
                       <option key={r.id} value={r.id}>{r.name}</option>
                     ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-[11px] font-bold theme-text block mb-1">Account Status</label>
+                  <select value={status} onChange={(e) => setStatus(e.target.value)} className="w-full px-3 py-2 rounded-xl border theme-border bg-slate-50 dark:bg-slate-900/50 text-xs theme-text outline-none">
+                    <option value="ACTIVE">Active</option>
+                    <option value="INACTIVE">Inactive</option>
+                    <option value="SUSPENDED">Suspended</option>
                   </select>
                 </div>
               </div>

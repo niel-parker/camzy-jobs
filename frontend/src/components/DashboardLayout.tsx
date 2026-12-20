@@ -557,6 +557,46 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
     }
   }
 
+  // Enforce direct URL RBAC guard for restricted internal staff (SUPER_ADMIN with internalRoleId / allowedMenus)
+  const adminAllowedMenus: string[] | undefined =
+    role === 'SUPER_ADMIN' && user?.role === 'SUPER_ADMIN' ? (user as any)?.allowedMenus : undefined;
+  let isAdminRouteBlocked = false;
+  let firstAllowedAdminHref = '/admin/dashboard';
+  if (Array.isArray(adminAllowedMenus) && !adminAllowedMenus.includes('*')) {
+    const pathToKey: Array<{ prefix: string; key: string; href: string }> = [
+      { prefix: '/admin/dashboard', key: 'dashboard', href: '/admin/dashboard' },
+      { prefix: '/admin/companies', key: 'companies', href: '/admin/companies' },
+      { prefix: '/admin/staff', key: 'internal-staff', href: '/admin/staff' },
+      { prefix: '/admin/roles', key: 'roles', href: '/admin/roles' },
+      { prefix: '/admin/demo-requests', key: 'demo-requests', href: '/admin/demo-requests?source=REQUEST_A_DEMO' },
+      { prefix: '/admin/login-activity', key: 'login-activity', href: '/admin/login-activity' },
+      { prefix: '/admin/jobs', key: 'jobs', href: '/admin/jobs' },
+      { prefix: '/admin/cms', key: 'cms', href: '/admin/cms' },
+      { prefix: '/admin/govt-jobs', key: 'govt-jobs', href: '/admin/govt-jobs' },
+      { prefix: '/admin/blogs', key: 'blogs', href: '/admin/blogs' },
+      { prefix: '/admin/seo', key: 'seo', href: '/admin/seo' },
+      { prefix: '/admin/faqs', key: 'faqs', href: '/admin/faqs' },
+      { prefix: '/admin/broadcast', key: 'broadcast', href: '/admin/broadcast' },
+      { prefix: '/admin/packages', key: 'packages', href: '/admin/packages' },
+      { prefix: '/admin/locations', key: 'locations', href: '/admin/locations' },
+      { prefix: '/admin/transactions', key: 'transactions', href: '/admin/transactions' },
+      { prefix: '/admin/taxonomies', key: 'taxonomies', href: '/admin/taxonomies' },
+      { prefix: '/admin/settings', key: 'settings', href: '/admin/settings' },
+    ];
+    const firstMatch = pathToKey.find((p) => adminAllowedMenus.includes(p.key));
+    if (firstMatch) firstAllowedAdminHref = firstMatch.href;
+    const currentMatch = pathToKey.find((p) => pathname?.startsWith(p.prefix));
+    if (currentMatch && !adminAllowedMenus.includes(currentMatch.key)) {
+      isAdminRouteBlocked = true;
+    } else if (pathname === '/admin/profiles') {
+      const tab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
+      const neededKey = tab === 'employers' ? 'employers' : tab === 'admins' ? 'internal-staff' : 'candidates';
+      if (!adminAllowedMenus.includes(neededKey)) {
+        isAdminRouteBlocked = true;
+      }
+    }
+  }
+
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 theme-transition">
       {/* SIDEBAR NAVIGATION */}
@@ -1025,7 +1065,23 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
 
         {/* PAGE BODY */}
         <main className="flex-1 p-6 sm:p-8">
-          {children}
+          {isAdminRouteBlocked ? (
+            <div className="max-w-lg mx-auto mt-16 p-8 rounded-2xl border theme-border theme-surface text-center space-y-3 shadow-sm">
+              <ShieldAlert className="w-10 h-10 text-rose-500 mx-auto" />
+              <h2 className="text-lg font-black theme-text">Access Restricted</h2>
+              <p className="text-xs theme-muted">
+                Your internal role ({(user as any)?.internalRoleName || 'Staff'}) does not have permission to view this menu.
+              </p>
+              <Link
+                href={firstAllowedAdminHref}
+                className="inline-block mt-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+              >
+                Go to Allowed Menu
+              </Link>
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
 

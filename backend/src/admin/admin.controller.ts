@@ -625,7 +625,11 @@ export class AdminController {
     }
 
     qb.orderBy('user.createdAt', 'DESC');
-    const users = await qb.getMany();
+    const [users, allInternalRoles] = await Promise.all([
+      qb.getMany(),
+      this.internalRoleRepo.find().catch(() => []),
+    ]);
+    const internalRoleNameMap = new Map(allInternalRoles.map((r) => [r.id, r.name]));
     return users.map((u) => {
       const cand = u.candidate;
       let resumeUrl = cand?.resumeUrl || null;
@@ -640,6 +644,8 @@ export class AdminController {
         lastName: u.lastName,
         name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email,
         role: u.role,
+        internalRoleId: u.internalRoleId || null,
+        internalRoleName: u.internalRoleId ? (internalRoleNameMap.get(u.internalRoleId) || null) : null,
         status: u.status,
         tenantId: u.tenantId,
         companyName: u.tenant?.name || null,
@@ -666,6 +672,7 @@ export class AdminController {
         experienceCount: Array.isArray(cand?.experience) ? cand.experience.length : 0,
         educationCount: Array.isArray(cand?.education) ? cand.education.length : 0,
         phone: u.phoneNumber || null,
+        phoneNumber: u.phoneNumber || null,
         avatarUrl: u.avatarUrl || null,
         isEmailVerified: u.isEmailVerified,
         isPhoneVerified: u.isPhoneVerified,
@@ -758,6 +765,7 @@ export class AdminController {
       firstName: body.firstName?.trim() || 'User',
       lastName: body.lastName?.trim() || '',
       role: assignedRole,
+      internalRoleId: assignedRole === UserRole.SUPER_ADMIN ? (body.internalRoleId || null) : null,
       phoneNumber: (body.phoneNumber ?? body.phone)?.trim() || null,
       avatarUrl: body.avatarUrl?.trim() || null,
       status: body.status ? this.normalizeUserStatus(body.status) : UserStatus.ACTIVE,
@@ -874,6 +882,7 @@ export class AdminController {
       user.status = this.normalizeUserStatus(body.status);
     }
     if (body.role !== undefined) user.role = body.role;
+    if (body.internalRoleId !== undefined) user.internalRoleId = body.internalRoleId || null;
     if (body.tenantId !== undefined) user.tenantId = body.tenantId || null;
     if (body.avatarUrl !== undefined) user.avatarUrl = body.avatarUrl?.trim() || null;
     if (body.isEmailVerified !== undefined) user.isEmailVerified = Boolean(body.isEmailVerified);
@@ -1406,7 +1415,9 @@ export class AdminController {
         name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email,
         email: u.email,
         phone: u.phoneNumber || null,
+        phoneNumber: u.phoneNumber || null,
         role: u.role,
+        internalRoleId: u.internalRoleId || null,
         status: u.status,
         avatarUrl: u.avatarUrl || null,
         isEmailVerified: u.isEmailVerified,
@@ -3987,14 +3998,14 @@ export class AdminController {
     if (body.firstName !== undefined) user.firstName = body.firstName.trim();
     if (body.lastName !== undefined) user.lastName = body.lastName.trim();
     if (body.phoneNumber !== undefined) user.phoneNumber = body.phoneNumber.trim() || null;
-    if (body.status !== undefined) user.status = body.status as any;
+    if (body.status !== undefined) user.status = this.normalizeUserStatus(body.status);
     if (body.internalRoleId !== undefined) user.internalRoleId = body.internalRoleId || null;
     if (body.password && body.password.trim()) {
       const bcrypt = await import('bcryptjs');
       user.passwordHash = await bcrypt.hash(body.password.trim(), 10);
     }
     await this.userRepo.save(user);
-    return { success: true, id: user.id };
+    return { success: true, id: user.id, internalRoleId: user.internalRoleId || null };
   }
 
   @Patch('users/:id/internal-role')
