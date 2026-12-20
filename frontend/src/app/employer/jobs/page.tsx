@@ -159,7 +159,7 @@ export default function EmployerJobListingsPage() {
   };
 
   const openEditModal = (job: JobListing) => {
-    router.push(`/employer/jobs/create?edit=${job.id}`);
+    window.location.href = `/employer/jobs/create?edit=${job.id}`;
   };
 
   const openRepostModal = (job: JobListing) => {
