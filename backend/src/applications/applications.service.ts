@@ -396,7 +396,7 @@ export class ApplicationsService {
 
     const clicks = await qb.getMany();
     const jobIds = Array.from(new Set(clicks.map((c) => c.jobId).filter(Boolean)));
-    const jobs = jobIds.length > 0 ? await this.jobRepo.findByIds(jobIds) : [];
+    const jobs = jobIds.length > 0 ? await this.jobRepo.createQueryBuilder('j').whereInIds(jobIds).getMany() : [];
     const jobMap = new Map(jobs.map((j) => [j.id, j.title]));
 
     const mapped = clicks.map((c) => ({
