@@ -64,6 +64,12 @@ export class Tenant {
   @OneToMany(() => JobPosting, (job) => job.tenant)
   jobs: JobPosting[];
 
+  @Column({ type: 'boolean', default: true })
+  otpEmailEnabled: boolean;
+
+  @Column({ type: 'boolean', default: false })
+  otpSmsEnabled: boolean;
+
   @OneToMany(() => TenantSubscription, (sub) => sub.tenant)
   subscriptions: TenantSubscription[];
 

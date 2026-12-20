@@ -106,7 +106,7 @@ export class SeatsController {
   @ApiResponse({ status: 201, description: 'Recruiter invitation dispatched' })
   @ApiResponse({ status: 403, description: 'Recruiter seat limit reached for company plan' })
   async inviteMember(
-    @Body() body: { email: string; firstName: string; lastName: string; role?: UserRole; tenantId?: string },
+    @Body() body: { email: string; firstName: string; lastName: string; password?: string; phone?: string; role?: UserRole; tenantId?: string },
     @Req() req: any,
   ) {
     const authUser = await this.requireAuthUser(req);
@@ -136,16 +136,20 @@ export class SeatsController {
     if (existing) {
       existing.tenantId = tenant.id;
       existing.role = body.role || UserRole.RECRUITER;
+      if (body.phone && body.phone.trim()) existing.phone = body.phone.trim();
+      if (body.password && body.password.trim()) existing.passwordHash = bcrypt.hashSync(body.password.trim(), 10);
       await this.userRepo.save(existing);
     } else {
+      const rawPassword = (body.password && body.password.trim()) || process.env.DEFAULT_USER_PASSWORD || Math.random().toString(36);
       existing = await this.userRepo.save(
         this.userRepo.create({
           email: body.email,
           firstName: body.firstName || body.email.split('@')[0],
           lastName: body.lastName || 'Recruiter',
+          phone: body.phone?.trim() || undefined,
           role: body.role || UserRole.RECRUITER,
           tenantId: tenant.id,
-          passwordHash: bcrypt.hashSync(process.env.DEFAULT_USER_PASSWORD || Math.random().toString(36), 10),
+          passwordHash: bcrypt.hashSync(rawPassword, 10),
           isEmailVerified: true,
         }),
       );
@@ -201,5 +205,38 @@ export class SeatsController {
     const clean = (body.notificationCcEmail || '').trim();
     await this.userRepo.update({ id: authUser.id }, { notificationCcEmail: clean || null });
     return { notificationCcEmail: clean, message: 'Notification settings saved.' };
+  }
+
+  @Get('otp-settings')
+  @ApiOperation({ summary: 'Get company OTP channel settings (Email / SMS)' })
+  async getOtpSettings(@Req() req: any, @Query('tenantId') tenantId?: string) {
+    const authUser = await this.requireAuthUser(req);
+    const targetTenantId = authUser.role === UserRole.SUPER_ADMIN ? tenantId : (authUser.tenantId || tenantId);
+    const tenant = await this.resolveTenant(targetTenantId);
+    return {
+      otpEmailEnabled: tenant.otpEmailEnabled ?? true,
+      otpSmsEnabled: tenant.otpSmsEnabled ?? false,
+    };
+  }
+
+  @Patch('otp-settings')
+  @ApiOperation({ summary: 'Update company OTP channel settings (COMPANY_ADMIN / SUPER_ADMIN only)' })
+  async updateOtpSettings(
+    @Req() req: any,
+    @Body() body: { otpEmailEnabled?: boolean; otpSmsEnabled?: boolean; tenantId?: string },
+  ) {
+    const authUser = await this.requireAuthUser(req);
+    if (authUser.role !== UserRole.COMPANY_ADMIN && authUser.role !== UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('Only Company Super Admin can update OTP channel settings.');
+    }
+    const targetTenantId = authUser.role === UserRole.SUPER_ADMIN ? body.tenantId : (authUser.tenantId || body.tenantId);
+    const tenant = await this.resolveTenant(targetTenantId);
+    const emailOn = body.otpEmailEnabled ?? tenant.otpEmailEnabled ?? true;
+    const smsOn = body.otpSmsEnabled ?? tenant.otpSmsEnabled ?? false;
+    if (!emailOn && !smsOn) {
+      throw new ForbiddenException('At least one OTP channel (Email or Mobile) must be enabled.');
+    }
+    await this.tenantRepo.update({ id: tenant.id }, { otpEmailEnabled: emailOn, otpSmsEnabled: smsOn });
+    return { otpEmailEnabled: emailOn, otpSmsEnabled: smsOn, message: 'Company OTP settings updated.' };
   }
 }

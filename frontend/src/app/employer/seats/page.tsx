@@ -23,7 +23,13 @@ export default function RecruiterSeatsPage() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteFirstName, setInviteFirstName] = useState('');
   const [inviteLastName, setInviteLastName] = useState('');
+  const [invitePassword, setInvitePassword] = useState('');
+  const [invitePhone, setInvitePhone] = useState('');
   const [inviteRole, setInviteRole] = useState<'COMPANY_ADMIN' | 'RECRUITER'>('RECRUITER');
+  const [otpEmailEnabled, setOtpEmailEnabled] = useState(true);
+  const [otpSmsEnabled, setOtpSmsEnabled] = useState(false);
+  const [savingOtp, setSavingOtp] = useState(false);
+  const [otpFeedback, setOtpFeedback] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -80,6 +86,8 @@ export default function RecruiterSeatsPage() {
           email: inviteEmail,
           firstName: inviteFirstName || inviteEmail.split('@')[0],
           lastName: inviteLastName || 'Recruiter',
+          password: invitePassword || undefined,
+          phone: invitePhone || undefined,
           role: inviteRole,
           tenantId: effectiveTenantId,
         }),
@@ -92,6 +100,8 @@ export default function RecruiterSeatsPage() {
       setInviteEmail('');
       setInviteFirstName('');
       setInviteLastName('');
+      setInvitePassword('');
+      setInvitePhone('');
       await fetchMembers();
     } catch (err: any) {
       setFeedback({
@@ -296,6 +306,28 @@ export default function RecruiterSeatsPage() {
                   </select>
                 </div>
 
+                <div>
+                  <label className="text-xs font-bold theme-text block mb-1">Password (Optional)</label>
+                  <input
+                    type="password"
+                    value={invitePassword}
+                    onChange={(e) => setInvitePassword(e.target.value)}
+                    placeholder="Set initial password (optional)"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-slate-50 dark:bg-slate-900/50 text-xs theme-text outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold theme-text block mb-1">Mobile No (Optional)</label>
+                  <input
+                    type="tel"
+                    value={invitePhone}
+                    onChange={(e) => setInvitePhone(e.target.value)}
+                    placeholder="e.g. +919876543210"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-slate-50 dark:bg-slate-900/50 text-xs theme-text outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
                 <button
                   type="submit"
                   disabled={isSubmitting || usedSeats >= maxSeats}
@@ -305,6 +337,55 @@ export default function RecruiterSeatsPage() {
                   <span>{usedSeats >= maxSeats ? 'Seat Limit Reached' : 'Send Seat Invitation'}</span>
                 </button>
               </form>
+
+              {/* Team OTP Channel Settings */}
+              <div className="pt-4 mt-4 border-t theme-border space-y-3">
+                <h4 className="text-xs font-black theme-text">Team Login OTP Channels</h4>
+                <p className="text-[11px] theme-muted">Choose where your team members can receive 2FA OTPs during login:</p>
+                <div className="flex items-center gap-4 text-xs theme-text font-bold">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={otpEmailEnabled}
+                      onChange={(e) => setOtpEmailEnabled(e.target.checked)}
+                      className="rounded border-slate-300 text-indigo-600"
+                    />
+                    <span>Email</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={otpSmsEnabled}
+                      onChange={(e) => setOtpSmsEnabled(e.target.checked)}
+                      className="rounded border-slate-300 text-indigo-600"
+                    />
+                    <span>Mobile (SMS)</span>
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingOtp || (!otpEmailEnabled && !otpSmsEnabled)}
+                  onClick={async () => {
+                    setSavingOtp(true);
+                    setOtpFeedback(null);
+                    try {
+                      await sdk.request('/tenants/seats/otp-settings', {
+                        method: 'PATCH',
+                        body: JSON.stringify({ otpEmailEnabled, otpSmsEnabled, tenantId: effectiveTenantId }),
+                      });
+                      setOtpFeedback('OTP channel settings saved.');
+                    } catch {
+                      setOtpFeedback('Failed to save OTP settings.');
+                    } finally {
+                      setSavingOtp(false);
+                    }
+                  }}
+                  className="w-full py-2 rounded-xl border border-indigo-500/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {savingOtp ? 'Saving...' : 'Save OTP Channel Settings'}
+                </button>
+                {otpFeedback && <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">{otpFeedback}</p>}
+              </div>
             </div>
             ) : (
               <div className="p-6 rounded-2xl border theme-border theme-surface space-y-2 shadow-sm">
