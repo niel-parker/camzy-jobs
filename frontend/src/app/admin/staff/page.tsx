@@ -83,12 +83,9 @@ export default function AdminInternalStaffPage() {
             lastName: lastName.trim(),
             phoneNumber: phoneNumber.trim() || undefined,
             status,
+            internalRoleId: internalRoleId || null,
             ...(password.trim() ? { password: password.trim() } : {}),
           }),
-        });
-        await sdk.request(`/admin/users/${editingUser.id}/internal-role`, {
-          method: 'PATCH',
-          body: JSON.stringify({ internalRoleId: internalRoleId || null }),
         });
       } else {
         const created: any = await sdk.createAdminUser({

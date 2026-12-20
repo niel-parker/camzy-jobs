@@ -3980,7 +3980,7 @@ export class AdminController {
   @ApiOperation({ summary: 'Update basic fields for an admin/internal staff user' })
   async updateAdminUser(
     @Param('id') userId: string,
-    @Body() body: { firstName?: string; lastName?: string; phoneNumber?: string; status?: string; password?: string },
+    @Body() body: { firstName?: string; lastName?: string; phoneNumber?: string; status?: string; password?: string; internalRoleId?: string | null },
   ) {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found.');
@@ -3988,6 +3988,7 @@ export class AdminController {
     if (body.lastName !== undefined) user.lastName = body.lastName.trim();
     if (body.phoneNumber !== undefined) user.phoneNumber = body.phoneNumber.trim() || null;
     if (body.status !== undefined) user.status = body.status as any;
+    if (body.internalRoleId !== undefined) user.internalRoleId = body.internalRoleId || null;
     if (body.password && body.password.trim()) {
       const bcrypt = await import('bcryptjs');
       user.passwordHash = await bcrypt.hash(body.password.trim(), 10);
