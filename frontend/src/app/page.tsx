@@ -337,7 +337,13 @@ export default function HomePage() {
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {jobs.map((job) => (
-                <JobCard key={job.id} job={job} />
+                <div
+                  key={job.id}
+                  onClick={() => router.push(`/jobs/${job.id}`)}
+                  className="cursor-pointer"
+                >
+                  <JobCard job={job} />
+                </div>
               ))}
             </div>
             <div className="pt-2 text-center">

@@ -616,10 +616,13 @@ Hiring Team | ${comp}`,
       }
 
       const targetUrl = `/employer/candidates/${cand.id}?unlocked=1`;
-      if (newTab) {
+      if (newTab && !newTab.closed) {
         newTab.location.href = targetUrl;
       } else {
-        window.open(targetUrl, '_blank', 'noopener,noreferrer');
+        const opened = window.open(targetUrl, '_blank', 'noopener,noreferrer');
+        if (!opened) {
+          window.location.href = targetUrl;
+        }
       }
     } catch (err: any) {
       if (newTab) newTab.close();
