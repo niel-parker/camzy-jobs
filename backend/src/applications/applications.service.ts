@@ -259,19 +259,75 @@ export class ApplicationsService {
             .forEach((e) => ccEmails.push(e));
         }
 
-        const candName = fullApp?.candidate?.user
-          ? `${fullApp.candidate.user.firstName} ${fullApp.candidate.user.lastName}`.trim()
+        const cand = fullApp?.candidate;
+        const candName = cand?.user
+          ? `${cand.user.firstName} ${cand.user.lastName}`.trim()
           : 'Candidate';
-        const candEmail = fullApp?.candidate?.user?.email || '';
+        const candEmail = cand?.user?.email || '';
+        const candPhone = cand?.user?.phoneNumber || '';
+        const candHeadline = cand?.headline || cand?.currentTitle || '';
+        const expYears = cand?.experienceYears ?? 0;
+        const expText = expYears > 0 ? `${expYears} Years` : 'Fresher';
+        const curSal = Number(cand?.currentSalary || 0);
+        const ctcText = curSal > 0
+          ? (curSal >= 100000 ? `${(curSal / 100000).toFixed(2)} Lacs` : `₹${curSal.toLocaleString('en-IN')}`)
+          : '00';
+        const prefLocs = Array.isArray(cand?.preferredLocations) && cand.preferredLocations.length > 0
+          ? cand.preferredLocations.join(', ')
+          : '';
+        const expList = Array.isArray(cand?.experience) ? cand.experience : [];
+        const pastExpObj = expList.length > 1 ? expList[1] : expList[0];
+        const pastExpText = pastExpObj
+          ? `${pastExpObj.designation || pastExpObj.title || 'Role'} at ${pastExpObj.companyName || pastExpObj.company || 'Company'}`
+          : '';
+        const eduList = Array.isArray(cand?.education) ? cand.education : [];
+        const eduObj = eduList[0];
+        const eduText = eduObj
+          ? `${eduObj.degree || eduObj.degree_title || ''}${eduObj.institution ? ` at ${eduObj.institution}` : ''}`
+          : '';
+        const skillsText = Array.isArray(cand?.skills) && cand.skills.length > 0 ? cand.skills.join(', ') : '';
+        const jobLoc = [job.locationCity, job.locationState, job.locationCountry].filter(Boolean).join(', ');
+        const daysAgo = job.createdAt ? Math.max(0, Math.floor((Date.now() - new Date(job.createdAt).getTime()) / 86400000)) : 0;
+        const postedAgoText = daysAgo === 0 ? 'Posted today' : `Posted ${daysAgo} day${daysAgo > 1 ? 's' : ''} ago`;
+
+        let resumeAttachment: { filename: string; content: Buffer } | null = null;
+        const rawResumeUrl = saved.resumeUrlSnapshot || cand?.resumeUrl || '';
+        if (rawResumeUrl && !rawResumeUrl.includes('example.com')) {
+          try {
+            if (/^https?:\/\//i.test(rawResumeUrl)) {
+              const r = await fetch(rawResumeUrl);
+              if (r.ok) {
+                const buf = Buffer.from(await r.arrayBuffer());
+                const fname = rawResumeUrl.split('/').pop()?.split('?')[0] || `${candName.replace(/\s+/g, '_')}_Resume.pdf`;
+                resumeAttachment = { filename: fname, content: buf };
+              }
+            }
+          } catch {}
+        }
+
         const frontendUrl = process.env.FRONTEND_URL || 'https://jobs.camzytech.com';
         await this.mailService.sendApplicationNotificationEmail({
           toEmail,
           ccEmails,
           candidateName: candName,
           candidateEmail: candEmail,
+          candidatePhone: candPhone,
+          candidateHeadline: candHeadline,
+          experienceText: expText,
+          currentCtcText: ctcText,
+          locationText: prefLocs,
+          pastExperienceText: pastExpText,
+          noticePeriodText: cand?.noticePeriod || '',
+          educationText: eduText,
+          skillsText,
           jobTitle: job.title,
+          jobLocation: jobLoc,
+          applicantsCount: (job.applicationsCount || 0) + 1,
+          postedAgoText,
           companyName: fullApp?.job?.tenant?.name || 'Your Company',
           applicationUrl: `${frontendUrl}/employer/candidates/kanban`,
+          candidateProfileUrl: cand?.id ? `${frontendUrl}/employer/candidates/${cand.id}` : undefined,
+          resumeAttachment,
         });
       }).catch(() => {});
     }

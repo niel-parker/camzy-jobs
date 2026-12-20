@@ -911,26 +911,70 @@ export class MailService {
     ccEmails?: string[];
     candidateName: string;
     candidateEmail: string;
+    candidatePhone?: string;
+    candidateHeadline?: string;
+    experienceText?: string;
+    currentCtcText?: string;
+    locationText?: string;
+    pastExperienceText?: string;
+    noticePeriodText?: string;
+    educationText?: string;
+    skillsText?: string;
     jobTitle: string;
+    jobLocation?: string;
+    applicantsCount?: number;
+    postedAgoText?: string;
     companyName: string;
     applicationUrl: string;
+    candidateProfileUrl?: string;
+    resumeAttachment?: { filename: string; content: Buffer } | null;
   }): Promise<boolean> {
     const defaultFrom = process.env.SMTP_FROM || process.env.SMTP_USER || '"Camzy Jobs" <noreply@camzyjobs.com>';
     const ccList = Array.from(new Set((options.ccEmails || []).map((e) => e.trim()).filter((e) => e && e.toLowerCase() !== options.toEmail.toLowerCase())));
     const html = `
       <!DOCTYPE html>
       <html>
-      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8fafc; padding: 24px;">
-        <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 14px; border: 1px solid #e2e8f0; overflow: hidden;">
-          <div style="background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%); padding: 24px 32px; color: #ffffff;">
-            <h2 style="margin: 0; font-size: 20px;">New Job Application Received</h2>
-            <p style="margin: 6px 0 0; font-size: 13px; opacity: 0.9;">${options.companyName} • ${options.jobTitle}</p>
+      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f1f5f9; padding: 24px; margin: 0;">
+        <div style="max-width: 620px; margin: 0 auto; background: #ffffff; border-radius: 14px; border: 1px solid #e2e8f0; overflow: hidden;">
+          <div style="background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%); padding: 22px 28px; color: #ffffff;">
+            <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; opacity: 0.9;">You have a new response</div>
+            <h2 style="margin: 6px 0 4px; font-size: 20px; font-weight: 800;">${options.jobTitle}</h2>
+            <div style="font-size: 12px; opacity: 0.92;">
+              ${options.companyName}
+              ${options.jobLocation ? ` &bull; ${options.jobLocation}` : ''}
+              ${options.applicantsCount ? ` &bull; Applicants: <strong>${options.applicantsCount}</strong>` : ''}
+              ${options.postedAgoText ? ` &bull; ${options.postedAgoText}` : ''}
+            </div>
           </div>
-          <div style="padding: 28px 32px; color: #334155; font-size: 14px; line-height: 1.6;">
-            <p style="margin-top: 0;"><strong>${options.candidateName}</strong> (${options.candidateEmail}) has applied for <strong>${options.jobTitle}</strong>.</p>
-            <p style="margin: 20px 0;">
-              <a href="${options.applicationUrl}" style="display: inline-block; background: #4f46e5; color: #ffffff; text-decoration: none; padding: 10px 20px; border-radius: 8px; font-weight: 700;">Review Application</a>
-            </p>
+
+          <div style="padding: 24px 28px; color: #1e293b; font-size: 13px; line-height: 1.55;">
+            <div style="border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px 20px; background: #f8fafc;">
+              <div style="font-size: 17px; font-weight: 800; color: #0f172a;">${options.candidateName}</div>
+              ${options.candidateHeadline ? `<div style="font-size: 13px; font-weight: 600; color: #4f46e5; margin-top: 2px;">${options.candidateHeadline}</div>` : ''}
+              <div style="margin-top: 8px; font-size: 12px; color: #475569;">
+                ${options.experienceText ? `<span style="margin-right: 14px;"><strong>Exp:</strong> ${options.experienceText}</span>` : ''}
+                ${options.currentCtcText ? `<span><strong>CTC:</strong> ${options.currentCtcText}</span>` : ''}
+              </div>
+
+              <div style="margin-top: 12px; padding: 10px 12px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 12px;">
+                <div><strong>Contact Details:</strong> ${options.candidateEmail}${options.candidatePhone ? ` &bull; ${options.candidatePhone}` : ''}</div>
+                <div style="font-size: 11px; color: #64748b; margin-top: 2px;">This doesn&apos;t consume CV view quota</div>
+              </div>
+
+              <table style="width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px;">
+                ${options.locationText ? `<tr><td style="padding: 5px 0; color: #64748b; width: 130px; vertical-align: top;"><strong>Location</strong></td><td style="padding: 5px 0; color: #0f172a;">${options.locationText}</td></tr>` : ''}
+                ${options.pastExperienceText ? `<tr><td style="padding: 5px 0; color: #64748b; vertical-align: top;"><strong>Past Experience</strong></td><td style="padding: 5px 0; color: #0f172a;">${options.pastExperienceText}</td></tr>` : ''}
+                ${options.noticePeriodText ? `<tr><td style="padding: 5px 0; color: #64748b; vertical-align: top;"><strong>Notice Period</strong></td><td style="padding: 5px 0; color: #0f172a;">${options.noticePeriodText}</td></tr>` : ''}
+                ${options.educationText ? `<tr><td style="padding: 5px 0; color: #64748b; vertical-align: top;"><strong>Education</strong></td><td style="padding: 5px 0; color: #0f172a;">${options.educationText}</td></tr>` : ''}
+                ${options.skillsText ? `<tr><td style="padding: 5px 0; color: #64748b; vertical-align: top;"><strong>Keyskills</strong></td><td style="padding: 5px 0; color: #0f172a;">${options.skillsText}</td></tr>` : ''}
+              </table>
+            </div>
+
+            <div style="margin-top: 20px; text-align: left;">
+              <a href="${options.applicationUrl}" style="display: inline-block; background: #4f46e5; color: #ffffff; text-decoration: none; padding: 10px 20px; border-radius: 8px; font-weight: 700; font-size: 13px; margin-right: 10px;">View Response</a>
+              ${options.candidateProfileUrl ? `<a href="${options.candidateProfileUrl}" style="display: inline-block; background: #0f172a; color: #ffffff; text-decoration: none; padding: 10px 20px; border-radius: 8px; font-weight: 700; font-size: 13px;">View Candidate Profile</a>` : ''}
+            </div>
+            ${options.resumeAttachment ? `<p style="font-size: 11px; color: #64748b; margin-top: 14px;">📎 Candidate resume attached: <strong>${options.resumeAttachment.filename}</strong></p>` : ''}
           </div>
         </div>
       </body>
@@ -941,8 +985,11 @@ export class MailService {
         from: defaultFrom,
         to: options.toEmail,
         cc: ccList.length > 0 ? ccList.join(', ') : undefined,
-        subject: `New Application: ${options.candidateName} applied for ${options.jobTitle}`,
+        subject: `New Response for ${options.jobTitle}: ${options.candidateName}`,
         html,
+        attachments: options.resumeAttachment
+          ? [{ filename: options.resumeAttachment.filename, content: options.resumeAttachment.content }]
+          : undefined,
       });
       return true;
     } catch (err: any) {
