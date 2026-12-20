@@ -278,12 +278,12 @@ export class ApplicationsService {
         const expList = Array.isArray(cand?.experience) ? cand.experience : [];
         const pastExpObj = expList.length > 1 ? expList[1] : expList[0];
         const pastExpText = pastExpObj
-          ? `${pastExpObj.designation || pastExpObj.title || 'Role'} at ${pastExpObj.companyName || pastExpObj.company || 'Company'}`
+          ? `${pastExpObj.designation || 'Role'} at ${pastExpObj.companyName || 'Company'}`
           : '';
         const eduList = Array.isArray(cand?.education) ? cand.education : [];
         const eduObj = eduList[0];
         const eduText = eduObj
-          ? `${eduObj.degree || eduObj.degree_title || ''}${eduObj.institution ? ` at ${eduObj.institution}` : ''}`
+          ? `${eduObj.degree || ''}${eduObj.institution ? ` at ${eduObj.institution}` : ''}`
           : '';
         const skillsText = Array.isArray(cand?.skills) && cand.skills.length > 0 ? cand.skills.join(', ') : '';
         const jobLoc = [job.locationCity, job.locationState, job.locationCountry].filter(Boolean).join(', ');
