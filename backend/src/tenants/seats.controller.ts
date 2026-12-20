@@ -88,10 +88,17 @@ export class SeatsController {
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     if (!token) throw new UnauthorizedException('Authentication required');
     try {
-      const parts = token.split('.');
-      if (parts.length < 2) throw new UnauthorizedException('Invalid token');
-      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-      const userId = payload?.sub || payload?.id;
+      let userId: string | undefined;
+      const customMatch = token.match(/^jwt-[^-]+-token-([0-9a-fA-F-]{36})-\d+$/);
+      if (customMatch) {
+        userId = customMatch[1];
+      } else {
+        const parts = token.split('.');
+        if (parts.length >= 2) {
+          const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+          userId = payload?.sub || payload?.id;
+        }
+      }
       if (!userId) throw new UnauthorizedException('Invalid token');
       const user = await this.userRepo.findOne({ where: { id: userId } });
       if (!user) throw new UnauthorizedException('User not found');
