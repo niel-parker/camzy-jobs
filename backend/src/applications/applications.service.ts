@@ -5,6 +5,7 @@ import { ApplicationStage, JobApplication } from './entities/job-application.ent
 import { JobPosting, JobStatus } from '../jobs/entities/job-posting.entity';
 import { Candidate } from '../candidates/entities/candidate.entity';
 import { User, UserRole } from '../users/entities/user.entity';
+import { MailService } from '../mail/mail.service';
 
 export interface ApplicationDto {
   id: string;
@@ -53,6 +54,7 @@ export class ApplicationsService {
     private readonly candidateRepo: Repository<Candidate>,
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
+    private readonly mailService: MailService,
   ) {}
 
   async findAll(options: FindApplicationsOptions = {}): Promise<ApplicationDto[]> {
@@ -232,6 +234,44 @@ export class ApplicationsService {
       where: { id: saved.id },
       relations: { job: { tenant: true }, candidate: { user: true } },
     });
+
+    // Notify job poster (TO) + company COMPANY_ADMIN(s) & custom notificationCcEmail (CC)
+    if (job.tenantId) {
+      Promise.resolve().then(async () => {
+        const companyAdmins = await this.userRepo.find({
+          where: { tenantId: job.tenantId, role: UserRole.COMPANY_ADMIN },
+        });
+        const poster = job.postedByUserId
+          ? await this.userRepo.findOne({ where: { id: job.postedByUserId } })
+          : companyAdmins[0] || null;
+        const toEmail = poster?.email || companyAdmins[0]?.email;
+        if (!toEmail) return;
+
+        const ccEmails: string[] = companyAdmins.map((a) => a.email).filter(Boolean);
+        if (poster?.notificationCcEmail) {
+          poster.notificationCcEmail
+            .split(',')
+            .map((e) => e.trim())
+            .filter(Boolean)
+            .forEach((e) => ccEmails.push(e));
+        }
+
+        const candName = fullApp?.candidate?.user
+          ? `${fullApp.candidate.user.firstName} ${fullApp.candidate.user.lastName}`.trim()
+          : 'Candidate';
+        const candEmail = fullApp?.candidate?.user?.email || '';
+        const frontendUrl = process.env.FRONTEND_URL || 'https://jobs.camzytech.com';
+        await this.mailService.sendApplicationNotificationEmail({
+          toEmail,
+          ccEmails,
+          candidateName: candName,
+          candidateEmail: candEmail,
+          jobTitle: job.title,
+          companyName: fullApp?.job?.tenant?.name || 'Your Company',
+          applicationUrl: `${frontendUrl}/employer/candidates/kanban`,
+        });
+      }).catch(() => {});
+    }
 
     return this.mapToDto(fullApp || saved);
   }

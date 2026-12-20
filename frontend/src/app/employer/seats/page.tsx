@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { DashboardLayout } from '../../../components/DashboardLayout';
 import { useTheme } from '../../../context/ThemeContext';
-import { Users, UserPlus, Shield, Check, Trash2, Mail, Crown, Loader2, RefreshCw, AlertCircle } from 'lucide-react';
+import { Users, UserPlus, Shield, ShieldCheck, Check, Trash2, Mail, Crown, Loader2, RefreshCw, AlertCircle } from 'lucide-react';
 
 interface TeamMember {
   id: string;
@@ -222,8 +222,9 @@ export default function RecruiterSeatsPage() {
             </div>
           </div>
 
-          {/* Right Column: Invite Form */}
+          {/* Right Column: Invite Form (COMPANY_ADMIN / SUPER_ADMIN only) */}
           <div>
+            {user?.role === 'COMPANY_ADMIN' || user?.role === 'SUPER_ADMIN' ? (
             <div className="p-6 rounded-2xl border theme-border theme-surface space-y-4 shadow-sm">
               <h3 className="text-base font-black theme-text flex items-center">
                 <UserPlus className="h-5 w-5 text-amber-500 mr-2" /> Invite Team Recruiter
@@ -305,6 +306,16 @@ export default function RecruiterSeatsPage() {
                 </button>
               </form>
             </div>
+            ) : (
+              <div className="p-6 rounded-2xl border theme-border theme-surface space-y-2 shadow-sm">
+                <h3 className="text-sm font-black theme-text flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-indigo-500" /> Admin-Only Action
+                </h3>
+                <p className="text-xs theme-muted">
+                  Only your company&apos;s Super Admin (Company Admin) can invite or manage team members.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>

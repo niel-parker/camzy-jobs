@@ -905,4 +905,49 @@ export class MailService {
       return false;
     }
   }
+
+  async sendApplicationNotificationEmail(options: {
+    toEmail: string;
+    ccEmails?: string[];
+    candidateName: string;
+    candidateEmail: string;
+    jobTitle: string;
+    companyName: string;
+    applicationUrl: string;
+  }): Promise<boolean> {
+    const defaultFrom = process.env.SMTP_FROM || process.env.SMTP_USER || '"Camzy Jobs" <noreply@camzyjobs.com>';
+    const ccList = Array.from(new Set((options.ccEmails || []).map((e) => e.trim()).filter((e) => e && e.toLowerCase() !== options.toEmail.toLowerCase())));
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8fafc; padding: 24px;">
+        <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 14px; border: 1px solid #e2e8f0; overflow: hidden;">
+          <div style="background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%); padding: 24px 32px; color: #ffffff;">
+            <h2 style="margin: 0; font-size: 20px;">New Job Application Received</h2>
+            <p style="margin: 6px 0 0; font-size: 13px; opacity: 0.9;">${options.companyName} • ${options.jobTitle}</p>
+          </div>
+          <div style="padding: 28px 32px; color: #334155; font-size: 14px; line-height: 1.6;">
+            <p style="margin-top: 0;"><strong>${options.candidateName}</strong> (${options.candidateEmail}) has applied for <strong>${options.jobTitle}</strong>.</p>
+            <p style="margin: 20px 0;">
+              <a href="${options.applicationUrl}" style="display: inline-block; background: #4f46e5; color: #ffffff; text-decoration: none; padding: 10px 20px; border-radius: 8px; font-weight: 700;">Review Application</a>
+            </p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+    try {
+      await this.dispatchMail({
+        from: defaultFrom,
+        to: options.toEmail,
+        cc: ccList.length > 0 ? ccList.join(', ') : undefined,
+        subject: `New Application: ${options.candidateName} applied for ${options.jobTitle}`,
+        html,
+      });
+      return true;
+    } catch (err: any) {
+      this.logger.error(`Failed to send application notification to ${options.toEmail}: ${err?.message || err}`);
+      return false;
+    }
+  }
 }

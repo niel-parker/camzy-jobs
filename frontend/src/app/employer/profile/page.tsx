@@ -47,6 +47,33 @@ export default function EmployerCompanyProfilePage() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [notificationCcEmail, setNotificationCcEmail] = useState('');
+  const [savingCc, setSavingCc] = useState(false);
+  const [ccSavedMsg, setCcSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!sdk) return;
+    sdk.request<{ notificationCcEmail?: string }>('/tenants/seats/notification-settings')
+      .then((res) => { if (res?.notificationCcEmail) setNotificationCcEmail(res.notificationCcEmail); })
+      .catch(() => {});
+  }, [sdk]);
+
+  const handleSaveNotificationCc = async () => {
+    if (!sdk) return;
+    setSavingCc(true);
+    setCcSavedMsg(null);
+    try {
+      await sdk.request('/tenants/seats/notification-settings', {
+        method: 'PATCH',
+        body: JSON.stringify({ notificationCcEmail }),
+      });
+      setCcSavedMsg('Saved! These email(s) will be CCed on all application notifications for your jobs.');
+    } catch {
+      setCcSavedMsg('Failed to save notification settings.');
+    } finally {
+      setSavingCc(false);
+    }
+  };
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [isUploadingGst, setIsUploadingGst] = useState(false);
   const [imgError, setImgError] = useState(false);
@@ -293,6 +320,37 @@ export default function EmployerCompanyProfilePage() {
             <p className="text-xs theme-muted font-bold">Loading company profile details...</p>
           </div>
         ) : (
+          <>
+          {/* Personal Application Notification CC Settings (available to all team members) */}
+          <div className="theme-surface border theme-border rounded-3xl p-6 shadow-sm space-y-3 mb-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-black theme-text">Application Notification CC Email(s)</h3>
+                <p className="text-xs theme-muted">
+                  When a candidate applies to a job you posted, you receive the email (TO) and your Company Admin is automatically CCed. Add any extra CC email(s) below (comma-separated).
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="text"
+                value={notificationCcEmail}
+                onChange={(e) => setNotificationCcEmail(e.target.value)}
+                placeholder="e.g. manager@company.com, hr@company.com"
+                className="flex-1 px-4 py-2.5 rounded-xl border theme-border bg-slate-50 dark:bg-slate-900/50 text-xs theme-text outline-none focus:ring-2 focus:ring-indigo-500/30"
+              />
+              <button
+                type="button"
+                onClick={handleSaveNotificationCc}
+                disabled={savingCc}
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition-all cursor-pointer disabled:opacity-50"
+              >
+                {savingCc ? 'Saving...' : 'Save CC Emails'}
+              </button>
+            </div>
+            {ccSavedMsg && <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{ccSavedMsg}</p>}
+          </div>
+
           <form onSubmit={handleSaveProfile} className="space-y-6">
             
             {/* HERO / LOGO & IMMUTABLE NAME SECTION */}
@@ -684,6 +742,7 @@ export default function EmployerCompanyProfilePage() {
             </div>
 
           </form>
+          </>
         )}
       </div>
     </DashboardLayout>

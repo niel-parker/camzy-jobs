@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Body, Controller, Get, Post, Patch, Query, ForbiddenException, NotFoundException, UnauthorizedException, Req } from '@nestjs/common';
 import { ApiOperation, ApiTags, ApiResponse } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -6,6 +6,7 @@ import { User, UserRole } from '../users/entities/user.entity';
 import { Tenant } from './entities/tenant.entity';
 import { TenantSubscription } from '../subscriptions/entities/tenant-subscription.entity';
 import * as bcrypt from 'bcryptjs';
+import * as jwt from 'jsonwebtoken';
 import { MailService } from '../mail/mail.service';
 
 export interface RecruiterMemberDto {
@@ -83,14 +84,37 @@ export class SeatsController {
     };
   }
 
+  private async requireAuthUser(req: any): Promise<User> {
+    const authHeader = req?.headers?.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (!token) throw new UnauthorizedException('Authentication required');
+    try {
+      const secret = process.env.JWT_SECRET || 'camzy_super_secret_jwt_key_2026';
+      const payload = jwt.verify(token, secret) as any;
+      const userId = payload?.sub || payload?.id;
+      if (!userId) throw new UnauthorizedException('Invalid token');
+      const user = await this.userRepo.findOne({ where: { id: userId } });
+      if (!user) throw new UnauthorizedException('User not found');
+      return user;
+    } catch {
+      throw new UnauthorizedException('Invalid or expired token');
+    }
+  }
+
   @Post('invite')
   @ApiOperation({ summary: 'Invite a new recruiter sub-account to company hiring team (Guarded by PlanMaxSeats)' })
   @ApiResponse({ status: 201, description: 'Recruiter invitation dispatched' })
   @ApiResponse({ status: 403, description: 'Recruiter seat limit reached for company plan' })
   async inviteMember(
     @Body() body: { email: string; firstName: string; lastName: string; role?: UserRole; tenantId?: string },
+    @Req() req: any,
   ) {
-    const tenant = await this.resolveTenant(body.tenantId);
+    const authUser = await this.requireAuthUser(req);
+    if (authUser.role !== UserRole.COMPANY_ADMIN && authUser.role !== UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('Only Company Super Admin can invite or add team members.');
+    }
+    const targetTenantId = authUser.role === UserRole.SUPER_ADMIN ? body.tenantId : (authUser.tenantId || body.tenantId);
+    const tenant = await this.resolveTenant(targetTenantId);
 
     const currentUsers = await this.userRepo.find({ where: { tenantId: tenant.id } });
 
@@ -158,5 +182,24 @@ export class SeatsController {
       usedSeats: updatedUsers.length,
       maxSeats,
     };
+  }
+
+  @Get('notification-settings')
+  @ApiOperation({ summary: 'Get current user notification CC email settings' })
+  async getNotificationSettings(@Req() req: any) {
+    const authUser = await this.requireAuthUser(req);
+    return { notificationCcEmail: authUser.notificationCcEmail || '' };
+  }
+
+  @Patch('notification-settings')
+  @ApiOperation({ summary: 'Update current user notification CC email settings' })
+  async updateNotificationSettings(
+    @Req() req: any,
+    @Body() body: { notificationCcEmail?: string },
+  ) {
+    const authUser = await this.requireAuthUser(req);
+    const clean = (body.notificationCcEmail || '').trim();
+    await this.userRepo.update({ id: authUser.id }, { notificationCcEmail: clean || null });
+    return { notificationCcEmail: clean, message: 'Notification settings saved.' };
   }
 }

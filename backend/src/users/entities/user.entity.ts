@@ -63,6 +63,9 @@ export class User {
   @Column({ name: 'tenant_id', nullable: true })
   tenantId: string;
 
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  notificationCcEmail?: string | null;
+
   @OneToOne(() => Candidate, (candidate) => candidate.user)
   candidate: Candidate;
 
