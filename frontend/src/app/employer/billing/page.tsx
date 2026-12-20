@@ -329,6 +329,18 @@ export default function EmployerBillingPage() {
     },
   ];
 
+  if (user && user.role !== 'COMPANY_ADMIN' && user.role !== 'SUPER_ADMIN') {
+    return (
+      <DashboardLayout role="EMPLOYER">
+        <div className="max-w-xl mx-auto mt-16 p-8 rounded-2xl border theme-border theme-surface text-center space-y-3 shadow-sm">
+          <Lock className="w-10 h-10 text-rose-500 mx-auto" />
+          <h2 className="text-lg font-black theme-text">Access Restricted</h2>
+          <p className="text-xs theme-muted">Only your company&apos;s Super Admin (Company Admin) can access Plan Billing &amp; Quotas.</p>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout role="EMPLOYER">
       <div className="space-y-8 max-w-7xl mx-auto">
