@@ -223,7 +223,7 @@ export class JobsService implements OnModuleInit {
     await this.expireOverdueJobs();
     const job = await this.jobRepo.findOne({
       where: { id },
-      relations: { tenant: true },
+      relations: { tenant: true, postedByUser: true },
     });
 
     if (!job) {
@@ -438,6 +438,8 @@ export class JobsService implements OnModuleInit {
       salaryMax: rawSalaryMax !== null && Number.isFinite(rawSalaryMax) && rawSalaryMax > 0 ? rawSalaryMax : null,
       currency: jobData.currency || 'INR',
       isSalaryVisible: jobData.isSalaryVisible ?? true,
+      showRecruiterPhone: Boolean((jobData as any).showRecruiterPhone),
+      showRecruiterEmail: Boolean((jobData as any).showRecruiterEmail),
       locationCountry: (jobData as any).locationCountry || '',
       locationState: (jobData as any).locationState || null,
       locationCity: (jobData as any).locationCity || jobData.location || 'Remote',
@@ -683,6 +685,10 @@ export class JobsService implements OnModuleInit {
       salaryMax: job.salaryMax ? Number(job.salaryMax) : undefined,
       currency: job.currency || 'INR',
       isSalaryVisible: job.isSalaryVisible,
+      showRecruiterPhone: Boolean(job.showRecruiterPhone),
+      showRecruiterEmail: Boolean(job.showRecruiterEmail),
+      recruiterPhone: job.showRecruiterPhone ? (job.postedByUser?.phoneNumber || null) : null,
+      recruiterEmail: job.showRecruiterEmail ? (job.postedByUser?.email || null) : null,
       category: job.category,
       experienceLevel: job.experienceLevel || 'Mid',
       minExperience: job.minExperience ?? 0,

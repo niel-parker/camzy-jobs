@@ -81,6 +81,12 @@ export class JobPosting {
   @Column({ default: true })
   isSalaryVisible: boolean;
 
+  @Column({ default: false })
+  showRecruiterPhone: boolean;
+
+  @Column({ default: false })
+  showRecruiterEmail: boolean;
+
   @Column({ length: 100 })
   locationCountry: string;
 

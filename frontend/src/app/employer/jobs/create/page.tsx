@@ -56,6 +56,8 @@ export default function CreateJobPage() {
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
 
   const [selectedBenefits, setSelectedBenefits] = useState<string[]>([]);
+  const [showRecruiterPhone, setShowRecruiterPhone] = useState(false);
+  const [showRecruiterEmail, setShowRecruiterEmail] = useState(false);
 
   const [screeningQuestions, setScreeningQuestions] = useState<ScreeningQItem[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -273,6 +275,8 @@ export default function CreateJobPage() {
         postedByUserId: user?.id,
         companyName: user?.tenantName || 'Company Tenant',
         isConsultancy: false,
+        showRecruiterPhone,
+        showRecruiterEmail,
         screeningQuestions: formattedQuestions,
       };
 
@@ -480,6 +484,32 @@ export default function CreateJobPage() {
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* Recruiter Contact Visibility Options */}
+            <div className="p-4 rounded-xl border theme-border theme-surface space-y-2">
+              <label className="text-xs font-bold theme-text block">Recruiter Contact Visibility (with Job Description)</label>
+              <div className="flex flex-wrap gap-6 text-xs theme-text">
+                <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={showRecruiterPhone}
+                    onChange={(e) => setShowRecruiterPhone(e.target.checked)}
+                    className="rounded border-slate-300 text-indigo-600"
+                  />
+                  <span>Show Recruiter&apos;s Contact</span>
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={showRecruiterEmail}
+                    onChange={(e) => setShowRecruiterEmail(e.target.checked)}
+                    className="rounded border-slate-300 text-indigo-600"
+                  />
+                  <span>Show Recruiter&apos;s Email</span>
+                </label>
+              </div>
+              <p className="text-[11px] theme-muted">Only logged-in candidates can view your selected contact details on the job page.</p>
             </div>
 
             {/* Perks & Benefits Selector */}

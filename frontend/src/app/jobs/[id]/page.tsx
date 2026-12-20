@@ -612,6 +612,42 @@ export default function JobDetailPage() {
         <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
           {job.description}
         </div>
+
+        {(job.showRecruiterPhone || job.showRecruiterEmail) && (
+          <div className="mt-6 pt-5 border-t theme-border">
+            <h3 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-3">
+              Recruiter Contact Details
+            </h3>
+            {user ? (
+              <div className="flex flex-wrap gap-4 text-xs">
+                {job.showRecruiterPhone && (
+                  <div className="px-4 py-2.5 rounded-xl border theme-border bg-slate-50/70 dark:bg-slate-900/50">
+                    <span className="theme-muted block text-[10px]">Contact Number</span>
+                    <span className="font-bold theme-text">{job.recruiterPhone || 'Not provided'}</span>
+                  </div>
+                )}
+                {job.showRecruiterEmail && (
+                  <div className="px-4 py-2.5 rounded-xl border theme-border bg-slate-50/70 dark:bg-slate-900/50">
+                    <span className="theme-muted block text-[10px]">Email Address</span>
+                    <span className="font-bold theme-text">{job.recruiterEmail || 'Not provided'}</span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                  Please log in as a candidate to view the recruiter&apos;s contact details.
+                </p>
+                <Link
+                  href={`/auth/login?redirect=/jobs/${id}`}
+                  className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all"
+                >
+                  Login to View
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* SHARE JOB MODAL (Email to Friend) */}
