@@ -50,6 +50,39 @@ export default function EmployerCompanyProfilePage() {
   const [notificationCcEmail, setNotificationCcEmail] = useState('');
   const [savingCc, setSavingCc] = useState(false);
   const [ccSavedMsg, setCcSavedMsg] = useState<string | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordMsg, setPasswordMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const handleChangePassword = async () => {
+    if (!sdk) return;
+    if (!currentPassword || !newPassword || newPassword.length < 6) {
+      setPasswordMsg({ type: 'error', text: 'New password must be at least 6 characters.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordMsg({ type: 'error', text: 'New password and confirm password do not match.' });
+      return;
+    }
+    setChangingPassword(true);
+    setPasswordMsg(null);
+    try {
+      const res = await sdk.request<{ message?: string }>('/tenants/seats/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      setPasswordMsg({ type: 'success', text: res?.message || 'Password updated successfully.' });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err: any) {
+      setPasswordMsg({ type: 'error', text: err?.message || 'Failed to update password.' });
+    } finally {
+      setChangingPassword(false);
+    }
+  };
 
   useEffect(() => {
     if (!sdk) return;
@@ -351,6 +384,87 @@ export default function EmployerCompanyProfilePage() {
             {ccSavedMsg && <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{ccSavedMsg}</p>}
           </div>
 
+          {/* Change Password Card (available to all employer/team members) */}
+          <div className="theme-surface border theme-border rounded-3xl p-6 shadow-sm space-y-3 mb-6">
+            <div>
+              <h3 className="text-sm font-black theme-text">Change Password</h3>
+              <p className="text-xs theme-muted">Update your account password securely.</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Current Password"
+                className="px-4 py-2.5 rounded-xl border theme-border bg-slate-50 dark:bg-slate-900/50 text-xs theme-text outline-none focus:ring-2 focus:ring-indigo-500/30"
+              />
+              <input
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="New Password (min 6 chars)"
+                className="px-4 py-2.5 rounded-xl border theme-border bg-slate-50 dark:bg-slate-900/50 text-xs theme-text outline-none focus:ring-2 focus:ring-indigo-500/30"
+              />
+              <input
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Confirm New Password"
+                className="px-4 py-2.5 rounded-xl border theme-border bg-slate-50 dark:bg-slate-900/50 text-xs theme-text outline-none focus:ring-2 focus:ring-indigo-500/30"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              {passwordMsg ? (
+                <p className={`text-xs font-bold ${passwordMsg.type === 'success' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}`}>
+                  {passwordMsg.text}
+                </p>
+              ) : <span />}
+              <button
+                type="button"
+                onClick={handleChangePassword}
+                disabled={changingPassword}
+                className="px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-indigo-600 hover:opacity-90 text-white font-bold text-xs shadow-sm transition-all cursor-pointer disabled:opacity-50"
+              >
+                {changingPassword ? 'Updating...' : 'Update Password'}
+              </button>
+            </div>
+          </div>
+
+          {user?.role === 'RECRUITER' ? (
+            <div className="theme-surface border theme-border rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
+              <div className="flex items-center gap-4">
+                <div className="w-16 h-16 rounded-2xl border theme-border bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden">
+                  {company.logoUrl ? (
+                    <img src={company.logoUrl} alt={company.name || 'Company'} className="w-full h-full object-cover" />
+                  ) : (
+                    <Building2 className="w-7 h-7 text-indigo-500" />
+                  )}
+                </div>
+                <div>
+                  <h2 className="text-lg font-black theme-text">{company.name || 'Company'}</h2>
+                  <p className="text-xs theme-muted">Recruiter Team Account</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs pt-2 border-t theme-border">
+                <div>
+                  <span className="theme-muted block">Full Name</span>
+                  <span className="font-bold theme-text">{`${user?.firstName || ''} ${user?.lastName || ''}`.trim() || 'Team Member'}</span>
+                </div>
+                <div>
+                  <span className="theme-muted block">Email</span>
+                  <span className="font-bold theme-text">{user?.email || '—'}</span>
+                </div>
+                <div>
+                  <span className="theme-muted block">Mobile No</span>
+                  <span className="font-bold theme-text">{(user as any)?.phoneNumber || '—'}</span>
+                </div>
+                <div>
+                  <span className="theme-muted block">Role</span>
+                  <span className="font-bold text-indigo-600 dark:text-indigo-400">Recruiter</span>
+                </div>
+              </div>
+            </div>
+          ) : (
           <form onSubmit={handleSaveProfile} className="space-y-6">
             
             {/* HERO / LOGO & IMMUTABLE NAME SECTION */}
@@ -742,6 +856,7 @@ export default function EmployerCompanyProfilePage() {
             </div>
 
           </form>
+          )}
           </>
         )}
       </div>

@@ -246,4 +246,23 @@ export class SeatsController {
     await this.tenantRepo.update({ id: tenant.id }, { otpEmailEnabled: emailOn, otpSmsEnabled: smsOn });
     return { otpEmailEnabled: emailOn, otpSmsEnabled: smsOn, message: 'Company OTP settings updated.' };
   }
+
+  @Post('change-password')
+  @ApiOperation({ summary: 'Change password for logged-in employer/recruiter' })
+  async changePassword(
+    @Req() req: any,
+    @Body() body: { currentPassword: string; newPassword: string },
+  ) {
+    const authUser = await this.requireAuthUser(req);
+    if (!body.currentPassword || !body.newPassword || body.newPassword.trim().length < 6) {
+      throw new ForbiddenException('New password must be at least 6 characters.');
+    }
+    const valid = await bcrypt.compare(body.currentPassword, authUser.passwordHash);
+    if (!valid) {
+      throw new ForbiddenException('Current password is incorrect.');
+    }
+    const newHash = await bcrypt.hash(body.newPassword.trim(), 10);
+    await this.userRepo.update({ id: authUser.id }, { passwordHash: newHash });
+    return { message: 'Password updated successfully.' };
+  }
 }

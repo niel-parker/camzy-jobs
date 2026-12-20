@@ -463,9 +463,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
       { label: 'Post New Job', href: '/employer/jobs/create', icon: Plus, badge: 'New' },
       { label: 'Manage Job Listings', href: '/employer/jobs', icon: Briefcase },
       { label: 'Applicant ATS Kanban', href: '/employer/candidates/kanban', icon: Users },
-      { label: 'Recruiter Team Seats', href: '/employer/seats', icon: UserCheck },
-      { label: 'Plan Billing & Quotas', href: '/employer/billing', icon: Sparkles },
-      { label: 'Company Profile', href: '/employer/profile', icon: Building2 },
+      ...(role === 'COMPANY_ADMIN' || role === 'SUPER_ADMIN'
+        ? [
+            { label: 'Recruiter Team Seats', href: '/employer/seats', icon: UserCheck },
+            { label: 'Plan Billing & Quotas', href: '/employer/billing', icon: Sparkles },
+          ]
+        : []),
+      { label: role === 'RECRUITER' ? 'My Profile' : 'Company Profile', href: '/employer/profile', icon: Building2 },
     ];
   } else if (role === 'CANDIDATE') {
     navItems = [
