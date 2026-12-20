@@ -175,6 +175,8 @@ function JobDirectoryContent() {
                 : 'Competitive',
             salaryMin: j.salaryMin || 0,
             isFeatured: j.isFeatured || false,
+            applyType: j.applyType,
+            applyUrl: j.applyUrl,
             postedAt: 'Verified Position',
             createdAt: j.createdAt,
             description: j.description,
@@ -1011,7 +1013,7 @@ function JobDirectoryContent() {
                         onClick={() => handleApplyClick(job.id)}
                         className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all flex items-center space-x-1 cursor-pointer"
                       >
-                        <span>Apply Now</span>
+                        <span>{job.applyType === 'EXTERNAL' && job.applyUrl ? 'Apply on Company Website' : 'Apply Now'}</span>
                         <ArrowRight className="h-3.5 w-3.5 ml-1" />
                       </button>
                     </div>
