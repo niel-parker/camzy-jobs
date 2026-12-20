@@ -388,11 +388,19 @@ function JobDirectoryContent() {
     }
   };
 
-  const handleApplyClick = (jobId: string) => {
+  const handleApplyClick = (job: any) => {
+    if (job?.applyType === 'EXTERNAL' && job?.applyUrl) {
+      sdk.request('/applications/external-click', {
+        method: 'POST',
+        body: JSON.stringify({ jobId: job.id, targetUrl: job.applyUrl }),
+      }).catch(() => {});
+      window.open(job.applyUrl, '_blank');
+      return;
+    }
     if (!user) {
-      router.push(`/auth/login?redirect=/jobs/${jobId}?apply=true`);
+      router.push(`/auth/login?redirect=/jobs/${job.id}?apply=true`);
     } else {
-      router.push(`/jobs/${jobId}?apply=true`);
+      router.push(`/jobs/${job.id}?apply=true`);
     }
   };
 
@@ -1010,7 +1018,7 @@ function JobDirectoryContent() {
                       </div>
 
                       <button
-                        onClick={() => handleApplyClick(job.id)}
+                        onClick={() => handleApplyClick(job)}
                         className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all flex items-center space-x-1 cursor-pointer"
                       >
                         <span>{(job as any).applyType === 'EXTERNAL' && (job as any).applyUrl ? 'Apply on Company Website' : 'Apply Now'}</span>
