@@ -1373,6 +1373,6 @@ export class AuthService {
       tenantType: resolvedTenant ? (resolvedTenant.type as any) : undefined,
       candidateId,
       avatarUrl: u.avatarUrl || undefined,
-    };
+    } as any;
   }
 }
