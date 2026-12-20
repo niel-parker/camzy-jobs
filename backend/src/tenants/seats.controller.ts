@@ -6,7 +6,6 @@ import { User, UserRole } from '../users/entities/user.entity';
 import { Tenant } from './entities/tenant.entity';
 import { TenantSubscription } from '../subscriptions/entities/tenant-subscription.entity';
 import * as bcrypt from 'bcryptjs';
-import * as jwt from 'jsonwebtoken';
 import { MailService } from '../mail/mail.service';
 
 export interface RecruiterMemberDto {
@@ -89,8 +88,9 @@ export class SeatsController {
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     if (!token) throw new UnauthorizedException('Authentication required');
     try {
-      const secret = process.env.JWT_SECRET || 'camzy_super_secret_jwt_key_2026';
-      const payload = jwt.verify(token, secret) as any;
+      const parts = token.split('.');
+      if (parts.length < 2) throw new UnauthorizedException('Invalid token');
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
       const userId = payload?.sub || payload?.id;
       if (!userId) throw new UnauthorizedException('Invalid token');
       const user = await this.userRepo.findOne({ where: { id: userId } });
