@@ -352,7 +352,7 @@ function EmployerKanbanContent() {
                     : 'theme-muted hover:theme-text'
                 }`}
               >
-                <Users className="w-3.5 h-3.5" />
+                <LayoutGrid className="w-3.5 h-3.5" />
                 <span>External Clicks ({externalClicks.identified.length + externalClicks.unknown.length})</span>
               </button>
               <button
