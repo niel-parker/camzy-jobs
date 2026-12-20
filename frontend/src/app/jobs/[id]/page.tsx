@@ -613,23 +613,23 @@ export default function JobDetailPage() {
           {job.description}
         </div>
 
-        {(job.showRecruiterPhone || job.showRecruiterEmail) && (
+        {((job as any).showRecruiterPhone || (job as any).showRecruiterEmail) && (
           <div className="mt-6 pt-5 border-t theme-border">
             <h3 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-3">
               Recruiter Contact Details
             </h3>
             {user ? (
               <div className="flex flex-wrap gap-4 text-xs">
-                {job.showRecruiterPhone && (
+                {(job as any).showRecruiterPhone && (
                   <div className="px-4 py-2.5 rounded-xl border theme-border bg-slate-50/70 dark:bg-slate-900/50">
                     <span className="theme-muted block text-[10px]">Contact Number</span>
-                    <span className="font-bold theme-text">{job.recruiterPhone || 'Not provided'}</span>
+                    <span className="font-bold theme-text">{(job as any).recruiterPhone || 'Not provided'}</span>
                   </div>
                 )}
-                {job.showRecruiterEmail && (
+                {(job as any).showRecruiterEmail && (
                   <div className="px-4 py-2.5 rounded-xl border theme-border bg-slate-50/70 dark:bg-slate-900/50">
                     <span className="theme-muted block text-[10px]">Email Address</span>
-                    <span className="font-bold theme-text">{job.recruiterEmail || 'Not provided'}</span>
+                    <span className="font-bold theme-text">{(job as any).recruiterEmail || 'Not provided'}</span>
                   </div>
                 )}
               </div>
