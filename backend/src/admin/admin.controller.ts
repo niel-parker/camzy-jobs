@@ -629,7 +629,7 @@ export class AdminController {
       qb.getMany(),
       this.internalRoleRepo.find().catch(() => []),
     ]);
-    const internalRoleNameMap = new Map(allInternalRoles.map((r) => [r.id, r.name]));
+    const internalRoleNameMap = new Map<string, string>(allInternalRoles.map((r) => [r.id, r.name] as [string, string]));
     return users.map((u) => {
       const cand = u.candidate;
       let resumeUrl = cand?.resumeUrl || null;
