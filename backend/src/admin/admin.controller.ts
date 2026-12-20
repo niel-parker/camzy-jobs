@@ -31,6 +31,7 @@ import { FaqItem } from './entities/faq-item.entity';
 import { EmailBroadcast } from './entities/email-broadcast.entity';
 import { RestrictedDomain } from './entities/restricted-domain.entity';
 import { LoginActivity, LoginStatus, LoginMethod } from './entities/login-activity.entity';
+import { InternalRole } from './entities/internal-role.entity';
 import { GovtJob, GovtJobCategory } from './entities/govt-job.entity';
 import { GovtExamCalendarItem } from './entities/govt-exam-calendar.entity';
 import { GovtCommissionPortal } from './entities/govt-commission-portal.entity';
@@ -62,6 +63,7 @@ export class AdminController {
     @InjectRepository(EmailBroadcast) private readonly broadcastRepo: Repository<EmailBroadcast>,
     @InjectRepository(RestrictedDomain) private readonly domainRepo: Repository<RestrictedDomain>,
     @InjectRepository(LoginActivity) private readonly loginActivityRepo: Repository<LoginActivity>,
+    @InjectRepository(InternalRole) private readonly internalRoleRepo: Repository<InternalRole>,
     @InjectRepository(GovtJob) private readonly govtJobRepo: Repository<GovtJob>,
     @InjectRepository(GovtExamCalendarItem) private readonly govtExamCalendarRepo: Repository<GovtExamCalendarItem>,
     @InjectRepository(GovtCommissionPortal) private readonly govtCommissionPortalRepo: Repository<GovtCommissionPortal>,
@@ -3923,5 +3925,67 @@ export class AdminController {
       }
     }
     return { success: true, message: `Seeded ${created} commission portals`, count: created };
+  }
+
+  @Get('internal-roles')
+  @ApiOperation({ summary: 'List all internal staff roles and their allowed menus' })
+  async listInternalRoles() {
+    return this.internalRoleRepo.find({ order: { createdAt: 'ASC' } });
+  }
+
+  @Post('internal-roles')
+  @ApiOperation({ summary: 'Create a new internal staff role with menu permissions' })
+  async createInternalRole(
+    @Body() body: { name: string; description?: string; allowedMenus: string[] },
+  ) {
+    const cleanName = (body.name || '').trim();
+    if (!cleanName) throw new BadRequestException('Role name is required.');
+    const existing = await this.internalRoleRepo.findOne({ where: { name: cleanName } });
+    if (existing) throw new BadRequestException('A role with this name already exists.');
+    const role = this.internalRoleRepo.create({
+      name: cleanName,
+      description: body.description?.trim() || null,
+      allowedMenus: Array.isArray(body.allowedMenus) ? body.allowedMenus : [],
+      isSystem: false,
+    });
+    return this.internalRoleRepo.save(role);
+  }
+
+  @Patch('internal-roles/:id')
+  @ApiOperation({ summary: 'Update an internal staff role and its menu permissions' })
+  async updateInternalRole(
+    @Param('id') id: string,
+    @Body() body: { name?: string; description?: string; allowedMenus?: string[] },
+  ) {
+    const role = await this.internalRoleRepo.findOne({ where: { id } });
+    if (!role) throw new NotFoundException('Internal role not found.');
+    if (body.name !== undefined) role.name = body.name.trim() || role.name;
+    if (body.description !== undefined) role.description = body.description?.trim() || null;
+    if (Array.isArray(body.allowedMenus)) role.allowedMenus = body.allowedMenus;
+    return this.internalRoleRepo.save(role);
+  }
+
+  @Delete('internal-roles/:id')
+  @ApiOperation({ summary: 'Delete a custom internal staff role' })
+  async deleteInternalRole(@Param('id') id: string) {
+    const role = await this.internalRoleRepo.findOne({ where: { id } });
+    if (!role) throw new NotFoundException('Internal role not found.');
+    if (role.isSystem) throw new BadRequestException('System roles cannot be deleted.');
+    await this.userRepo.update({ internalRoleId: id }, { internalRoleId: null });
+    await this.internalRoleRepo.delete({ id });
+    return { success: true };
+  }
+
+  @Patch('users/:id/internal-role')
+  @ApiOperation({ summary: 'Assign an internal role to a Camzy Internal Staff user' })
+  async assignInternalRole(
+    @Param('id') userId: string,
+    @Body() body: { internalRoleId?: string | null },
+  ) {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found.');
+    user.internalRoleId = body.internalRoleId || null;
+    await this.userRepo.save(user);
+    return { success: true, internalRoleId: user.internalRoleId };
   }
 }

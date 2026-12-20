@@ -66,6 +66,9 @@ export class User {
   @Column({ type: 'varchar', length: 500, nullable: true })
   notificationCcEmail?: string | null;
 
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  internalRoleId?: string | null;
+
   @OneToOne(() => Candidate, (candidate) => candidate.user)
   candidate: Candidate;
 

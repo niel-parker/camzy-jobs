@@ -487,6 +487,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
       { label: 'Employers', href: '/admin/profiles?tab=employers', icon: UserCheck, section: 'Operations & Access' },
       { label: 'Companies', href: '/admin/companies', icon: Building2, section: 'Operations & Access' },
       { label: 'Camzy Internal Staff', href: '/admin/profiles?tab=admins', icon: ShieldCheck, section: 'Operations & Access' },
+      { label: 'Roles & Permissions', href: '/admin/roles', icon: ShieldCheck, section: 'Operations & Access' },
       { label: 'Demo Requests', href: '/admin/demo-requests?source=REQUEST_A_DEMO', icon: Headphones, section: 'Operations & Access' },
       { label: 'Talk to Us (Callbacks)', href: '/admin/demo-requests?source=TALK_TO_US', icon: PhoneCall, section: 'Operations & Access' },
       { label: 'Contact Us Messages', href: '/admin/demo-requests?source=CONTACT_US', icon: MessageSquare, section: 'Operations & Access' },
@@ -521,6 +522,38 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
       { label: 'Domain Restrictions', href: '/admin/settings?tab=restricted-domains', icon: ShieldAlert, section: 'Master System Data' },
       { label: 'Global Settings', href: '/admin/settings', icon: Settings, section: 'Master System Data' },
     ];
+    const allowedMenus: string[] | undefined = (user as any)?.allowedMenus;
+    if (Array.isArray(allowedMenus) && !allowedMenus.includes('*')) {
+      const menuKeyMap: Record<string, string> = {
+        '/admin/dashboard': 'dashboard',
+        '/admin/profiles?tab=candidates': 'candidates',
+        '/admin/profiles?tab=employers': 'employers',
+        '/admin/companies': 'companies',
+        '/admin/profiles?tab=admins': 'internal-staff',
+        '/admin/roles': 'roles',
+        '/admin/demo-requests?source=REQUEST_A_DEMO': 'demo-requests',
+        '/admin/demo-requests?source=TALK_TO_US': 'demo-requests',
+        '/admin/demo-requests?source=CONTACT_US': 'demo-requests',
+        '/admin/login-activity': 'login-activity',
+        '/admin/jobs': 'jobs',
+        '/admin/cms': 'cms',
+        '/admin/govt-jobs': 'govt-jobs',
+        '/admin/blogs': 'blogs',
+        '/admin/seo': 'seo',
+        '/admin/faqs': 'faqs',
+        '/admin/broadcast': 'broadcast',
+        '/admin/packages': 'packages',
+        '/admin/locations': 'locations',
+        '/admin/transactions': 'transactions',
+        '/admin/taxonomies': 'taxonomies',
+        '/admin/settings?tab=restricted-domains': 'settings',
+        '/admin/settings': 'settings',
+      };
+      navItems = navItems.filter((item) => {
+        const key = menuKeyMap[item.href];
+        return !key || allowedMenus.includes(key);
+      });
+    }
   }
 
   return (

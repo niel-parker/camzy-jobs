@@ -9,13 +9,14 @@ import { TenantSubscription } from '../subscriptions/entities/tenant-subscriptio
 import { SubscriptionPlan } from '../subscriptions/entities/subscription-plan.entity';
 import { RestrictedDomain } from '../admin/entities/restricted-domain.entity';
 import { LoginActivity } from '../admin/entities/login-activity.entity';
+import { InternalRole } from '../admin/entities/internal-role.entity';
 import { DemoRequest } from '../admin/entities/demo-request.entity';
 import { MailModule } from '../mail/mail.module';
 import { SmsModule } from '../sms/sms.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, Tenant, Candidate, TenantSubscription, SubscriptionPlan, RestrictedDomain, LoginActivity, DemoRequest]),
+    TypeOrmModule.forFeature([User, Tenant, Candidate, TenantSubscription, SubscriptionPlan, RestrictedDomain, LoginActivity, InternalRole, DemoRequest]),
     MailModule,
     SmsModule,
   ],

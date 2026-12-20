@@ -20,6 +20,7 @@ import { FaqItem } from './entities/faq-item.entity';
 import { EmailBroadcast } from './entities/email-broadcast.entity';
 import { RestrictedDomain } from './entities/restricted-domain.entity';
 import { LoginActivity } from './entities/login-activity.entity';
+import { InternalRole } from './entities/internal-role.entity';
 import { GovtJob } from './entities/govt-job.entity';
 import { GovtExamCalendarItem } from './entities/govt-exam-calendar.entity';
 import { GovtCommissionPortal } from './entities/govt-commission-portal.entity';
@@ -50,6 +51,7 @@ import { MailModule } from '../mail/mail.module';
       EmailBroadcast,
       RestrictedDomain,
       LoginActivity,
+      InternalRole,
       GovtJob,
       GovtExamCalendarItem,
       GovtCommissionPortal,

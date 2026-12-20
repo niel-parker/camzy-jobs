@@ -11,6 +11,7 @@ import { SubscriptionPlan, PlanCode } from '../subscriptions/entities/subscripti
 import { resolvePlanForRegistration } from '../subscriptions/subscription-helpers';
 import { RestrictedDomain } from '../admin/entities/restricted-domain.entity';
 import { LoginActivity, LoginStatus, LoginMethod } from '../admin/entities/login-activity.entity';
+import { InternalRole } from '../admin/entities/internal-role.entity';
 import { DemoRequest, DemoRequestStatus } from '../admin/entities/demo-request.entity';
 import { MailService } from '../mail/mail.service';
 import { SmsService } from '../sms/sms.service';
@@ -71,6 +72,8 @@ export class AuthService {
     private readonly domainRepo: Repository<RestrictedDomain>,
     @InjectRepository(LoginActivity)
     private readonly activityRepo: Repository<LoginActivity>,
+    @InjectRepository(InternalRole)
+    private readonly internalRoleRepo: Repository<InternalRole>,
     @InjectRepository(DemoRequest)
     private readonly demoRepo: Repository<DemoRequest>,
     private readonly mailService: MailService,
@@ -1105,7 +1108,18 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or expired authentication session.');
     }
 
-    return await this.mapToDto(foundUser);
+    const dto: any = await this.mapToDto(foundUser);
+    if (foundUser.role === UserRole.SUPER_ADMIN) {
+      if (foundUser.internalRoleId) {
+        const iRole = await this.internalRoleRepo.findOne({ where: { id: foundUser.internalRoleId } });
+        dto.allowedMenus = iRole?.allowedMenus || ['dashboard'];
+        dto.internalRoleId = foundUser.internalRoleId;
+        dto.internalRoleName = iRole?.name || 'Staff';
+      } else {
+        dto.allowedMenus = ['*'];
+      }
+    }
+    return dto;
   }
 
   async requestOtp(identifier: string) {
