@@ -328,9 +328,16 @@ function AdminUserProfilesContent() {
         payload.languages = newUserForm.languages.filter((x) => x.language.trim());
       }
 
-      await sdk.createAdminUser(payload);
+      const createdUser: any = await sdk.createAdminUser(payload);
+      if (activeTab === 'admins' && selectedInternalRoleId && createdUser?.id) {
+        await sdk.request(`/admin/users/${createdUser.id}/internal-role`, {
+          method: 'PATCH',
+          body: JSON.stringify({ internalRoleId: selectedInternalRoleId }),
+        });
+      }
 
       setIsAddModalOpen(false);
+      setSelectedInternalRoleId('');
       setNewUserForm(buildEmptyUserForm(activeTab));
       loadProfiles();
     } catch (err: any) {

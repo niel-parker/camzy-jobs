@@ -866,7 +866,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
                       {topRightDisplayName}
                     </span>
                     <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold uppercase tracking-wider">
-                      {user.role === 'CANDIDATE' ? 'Candidate' : user.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Employer'}
+                      {user.role === 'CANDIDATE' ? 'Candidate' : user.role === 'SUPER_ADMIN' ? ((user as any).internalRoleName || 'Super Admin') : 'Employer'}
                     </span>
                   </div>
 

@@ -1342,12 +1342,27 @@ export class AuthService {
       resolvedTenant = (await this.tenantRepo.findOne({ where: { id: u.tenantId } })) || undefined;
     }
 
+    let allowedMenus: string[] | undefined = undefined;
+    let internalRoleName: string | undefined = undefined;
+    if (u.role === UserRole.SUPER_ADMIN) {
+      if (u.internalRoleId) {
+        const iRole = await this.internalRoleRepo.findOne({ where: { id: u.internalRoleId } });
+        allowedMenus = iRole?.allowedMenus || ['dashboard'];
+        internalRoleName = iRole?.name || 'Staff';
+      } else {
+        allowedMenus = ['*'];
+      }
+    }
+
     return {
       id: u.id,
       email: u.email,
       firstName: u.firstName,
       lastName: u.lastName,
       role: u.role as any,
+      internalRoleId: u.internalRoleId || undefined,
+      internalRoleName,
+      allowedMenus,
       phoneNumber: u.phoneNumber || undefined,
       isEmailVerified: u.isEmailVerified,
       isPhoneVerified: u.isPhoneVerified,
