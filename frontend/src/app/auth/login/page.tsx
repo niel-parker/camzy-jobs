@@ -74,17 +74,17 @@ export default function LoginPage() {
 
     try {
       const authRes = await sdk.verifyOtp(identifier, otpCode);
+      if (authRes.user?.role !== 'CANDIDATE') {
+        sdk.setToken(null);
+        setUser(null);
+        setError('This is the Candidate login portal. Please sign in on the Employer login page.');
+        return;
+      }
       setUser(authRes.user);
       setSuccessMsg(authRes.message || 'Authentication successful!');
 
       setTimeout(() => {
-        if (authRes.user.role === 'SUPER_ADMIN') {
-          router.push('/admin/dashboard');
-        } else if (authRes.user.role === 'COMPANY_ADMIN' || authRes.user.role === 'RECRUITER') {
-          router.push('/employer/dashboard');
-        } else {
-          router.push('/candidate/profile');
-        }
+        router.push('/candidate/profile');
       }, 1000);
     } catch (err: any) {
       setError(err.message || 'Invalid verification OTP code.');

@@ -340,6 +340,15 @@ export class AuthService {
 
   async employerLogin(email: string, rawPassword?: string, meta?: { ipAddress?: string; userAgent?: string }) {
     const user = await this.authenticateUserCredentials(email, rawPassword, meta);
+    const employerRoles = [
+      UserRole.COMPANY_ADMIN,
+      UserRole.RECRUITER,
+      UserRole.CONSULTANCY_ADMIN,
+      UserRole.AGENCY_AGENT,
+    ];
+    if (!employerRoles.includes(user.role)) {
+      throw new ForbiddenException('Only Employer / Recruiter accounts can sign in on the Employer portal.');
+    }
 
     const challengeToken = crypto.randomUUID();
     const expiresAt = Date.now() + 5 * 60 * 1000; // 5 minutes
@@ -1223,6 +1232,10 @@ export class AuthService {
         const allUsers = await this.userRepo.find({ relations: { tenant: true } });
         user = allUsers.find((u) => u.phoneNumber && u.phoneNumber.replace(/[^0-9]/g, '').endsWith(digitsOnly.slice(-10))) || null;
       }
+    }
+
+    if (user && user.role !== UserRole.CANDIDATE) {
+      throw new ForbiddenException('This account is registered as an Employer/Admin. Please use the Employer login portal.');
     }
 
     let isNewAccount = false;
