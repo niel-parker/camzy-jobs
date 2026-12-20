@@ -151,7 +151,7 @@ export const PricingTable: React.FC = () => {
                   <div className="space-y-2 mb-6 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 text-xs">
                     <div className="flex items-center justify-between text-slate-700 dark:text-slate-300">
                       <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                        <Building2 className="w-3.5 h-3.5 text-indigo-500" /> Active Jobs
+                        <Building2 className="w-3.5 h-3.5 text-indigo-500" /> Job Post Count
                       </span>
                       <span className="font-bold text-slate-900 dark:text-white">{plan.jobLimit}</span>
                     </div>

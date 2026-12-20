@@ -330,7 +330,7 @@ const EmployerMandatoryVerificationBlock: React.FC<{
             <span>Sign Out</span>
           </button>
           <span className="text-slate-500 text-[11px]">
-            Toll Free Support: 1800-419-6666
+            Support: +91 9021480051
           </span>
         </div>
       </div>
@@ -465,9 +465,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
       { label: 'Applicant ATS Kanban', href: '/employer/candidates/kanban', icon: Users },
       ...(user?.role === 'COMPANY_ADMIN' || user?.role === 'SUPER_ADMIN'
         ? [
-            { label: 'Recruiter Team Seats', href: '/employer/seats', icon: UserCheck },
-            { label: 'Plan Billing & Quotas', href: '/employer/billing', icon: Sparkles },
-          ]
+          { label: 'Recruiter Team Seats', href: '/employer/seats', icon: UserCheck },
+          { label: 'Plan Billing & Quotas', href: '/employer/billing', icon: Sparkles },
+        ]
         : []),
       { label: user?.role === 'RECRUITER' ? 'My Profile' : 'Company Profile', href: '/employer/profile', icon: Building2 },
     ];

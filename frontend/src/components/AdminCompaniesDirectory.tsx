@@ -815,7 +815,7 @@ export function AdminCompaniesDirectory() {
                       {companyUsersData.subscription && (
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-1">
                           <div className="p-2.5 rounded-lg theme-surface border theme-border">
-                            <div className="text-[10px] theme-muted font-bold">Active Jobs</div>
+                            <div className="text-[10px] theme-muted font-bold">Job Post Count</div>
                             <div className="font-black theme-text mt-0.5">
                               {companyUsersData.subscription.activeJobsUsed} /{' '}
                               {companyUsersData.subscription.activeJobsLimit === -1 ? '∞' : companyUsersData.subscription.activeJobsLimit}

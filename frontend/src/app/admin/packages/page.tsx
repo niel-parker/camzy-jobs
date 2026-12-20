@@ -291,7 +291,7 @@ export default function AdminSubscriptionPackagesPage() {
                   {/* Quotas Box */}
                   <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-900/60 border theme-border space-y-2 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="theme-muted font-medium">Active Jobs:</span>
+                      <span className="theme-muted font-medium">Job Post Count:</span>
                       <span className="font-extrabold theme-text font-mono">{pkg.maxActiveJobs}</span>
                     </div>
                     <div className="flex items-center justify-between">
@@ -452,7 +452,7 @@ export default function AdminSubscriptionPackagesPage() {
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     <div className="space-y-1">
                       <label className="text-[10px] font-black uppercase tracking-wider theme-text">
-                        Max Active Jobs
+                        Max Job Post Count
                       </label>
                       <input
                         type="number"

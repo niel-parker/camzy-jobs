@@ -280,10 +280,12 @@ export class SubscriptionsService {
       sub.plan = plan;
     }
 
-    // Compute live active jobs count
-    const liveActiveJobs = await this.jobRepo.count({
-      where: { tenantId: tenant.id, status: JobStatus.PUBLISHED },
-    });
+    // Compute job post count in current billing period
+    const jobCountQb = this.jobRepo.createQueryBuilder('job').where('job.tenantId = :tenantId', { tenantId: tenant.id });
+    if (sub.currentPeriodStart) {
+      jobCountQb.andWhere('job.createdAt >= :periodStart', { periodStart: sub.currentPeriodStart });
+    }
+    const liveActiveJobs = await jobCountQb.getCount();
 
     // Compute live team recruiter seats used
     const liveTeamSeats = await this.userRepo.count({

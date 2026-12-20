@@ -264,9 +264,12 @@ export class JobsService implements OnModuleInit {
     await this.expireOverdueJobs();
     const tenant = await this.tenantRepo.findOne({ where: { id: tenantId } });
     if (!tenant) return 0;
-    return await this.jobRepo.count({
-      where: { tenantId: tenant.id, status: JobStatus.PUBLISHED },
-    });
+    const sub = await this.subRepo.findOne({ where: { tenantId: tenant.id } });
+    const qb = this.jobRepo.createQueryBuilder('job').where('job.tenantId = :tenantId', { tenantId: tenant.id });
+    if (sub?.currentPeriodStart) {
+      qb.andWhere('job.createdAt >= :periodStart', { periodStart: sub.currentPeriodStart });
+    }
+    return await qb.getCount();
   }
 
   async getPlanJobLimitForTenant(tenantId: string): Promise<number> {
@@ -487,15 +490,12 @@ export class JobsService implements OnModuleInit {
 
     // Check active jobs quota for company (unless Super Admin)
     if (user?.role !== 'SUPER_ADMIN') {
-      const activeJobs = await this.getActiveJobsCountForTenant(tenantId);
+      const postedJobs = await this.getActiveJobsCountForTenant(tenantId);
       const planMaxJobs = await this.getPlanJobLimitForTenant(tenantId);
 
-      // If original job is active (PUBLISHED), archiving it frees 1 slot.
-      // If original job was already EXPIRED, activeJobs + 1 must be <= planMaxJobs.
-      const slotsOccupied = originalJob.status === JobStatus.PUBLISHED ? activeJobs - 1 : activeJobs;
-      if (slotsOccupied + 1 > planMaxJobs) {
+      if (planMaxJobs !== -1 && postedJobs + 1 > planMaxJobs) {
         throw new ForbiddenException(
-          `Job posting quota exceeded! Your plan limit is ${planMaxJobs} active jobs. Upgrade your company subscription to repost.`
+          `Job post count quota exceeded! Your plan limit is ${planMaxJobs} job posts. Upgrade your company subscription to repost.`
         );
       }
     }

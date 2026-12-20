@@ -472,7 +472,7 @@ export default function EmployerBillingPage() {
             {/* Active Job Quota */}
             <div className="p-4 rounded-xl border theme-border bg-slate-50/50 dark:bg-slate-900/50 space-y-2">
               <div className="flex items-center justify-between text-xs font-bold theme-muted">
-                <span className="flex items-center gap-1.5"><Briefcase className="w-4 h-4 text-indigo-500" /> Active Job Postings</span>
+                <span className="flex items-center gap-1.5"><Briefcase className="w-4 h-4 text-indigo-500" /> Job Post Count</span>
                 <span className="theme-text">{quotas?.activeJobs?.used ?? 0} / {quotas?.activeJobs?.limit ?? 15} Used</span>
               </div>
               <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
@@ -971,7 +971,7 @@ export default function EmployerBillingPage() {
                 {checkoutModal.quotaSummary && (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t theme-border text-center">
                     <div className="p-2 rounded-xl bg-white dark:bg-slate-900/60 border theme-border">
-                      <span className="text-[10px] theme-muted block font-bold">Active Jobs</span>
+                      <span className="text-[10px] theme-muted block font-bold">Job Post Count</span>
                       <strong className="text-sm font-black theme-text">{checkoutModal.quotaSummary.activeJobs}</strong>
                     </div>
                     <div className="p-2 rounded-xl bg-white dark:bg-slate-900/60 border theme-border">
