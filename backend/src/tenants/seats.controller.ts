@@ -136,7 +136,7 @@ export class SeatsController {
     if (existing) {
       existing.tenantId = tenant.id;
       existing.role = body.role || UserRole.RECRUITER;
-      if (body.phone && body.phone.trim()) existing.phone = body.phone.trim();
+      if (body.phone && body.phone.trim()) existing.phoneNumber = body.phone.trim();
       if (body.password && body.password.trim()) existing.passwordHash = bcrypt.hashSync(body.password.trim(), 10);
       await this.userRepo.save(existing);
     } else {
@@ -146,7 +146,7 @@ export class SeatsController {
           email: body.email,
           firstName: body.firstName || body.email.split('@')[0],
           lastName: body.lastName || 'Recruiter',
-          phone: body.phone?.trim() || undefined,
+          phoneNumber: body.phone?.trim() || undefined,
           role: body.role || UserRole.RECRUITER,
           tenantId: tenant.id,
           passwordHash: bcrypt.hashSync(rawPassword, 10),
