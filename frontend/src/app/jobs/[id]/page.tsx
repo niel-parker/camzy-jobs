@@ -106,9 +106,15 @@ export default function JobDetailPage() {
       if (!user || !id || user.role !== 'CANDIDATE') return;
       try {
         const candidateId = user.candidateId || user.id;
-        const profile = await sdk.getCandidateProfile(candidateId);
+        const [profile, apps] = await Promise.all([
+          sdk.getCandidateProfile(candidateId).catch(() => null),
+          sdk.request<any[]>(`/applications?candidateId=${candidateId}`).catch(() => []),
+        ]);
         if (profile?.savedJobIds?.includes(id as string)) {
           setIsSaved(true);
+        }
+        if (Array.isArray(apps) && apps.some((a) => a.jobId === id)) {
+          setIsApplied(true);
         }
       } catch (err) {
         console.warn('Could not check saved job status:', err);
@@ -520,7 +526,7 @@ export default function JobDetailPage() {
               >
                 {isApplied ? (
                   <>
-                    <CheckCircle2 className="w-4.5 h-4.5" /> Application Submitted
+                    <CheckCircle2 className="w-4.5 h-4.5" /> Already Applied
                   </>
                 ) : job.applyType === 'EXTERNAL' ? (
                   <>

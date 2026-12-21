@@ -113,6 +113,22 @@ function JobDirectoryContent() {
 
   // Committed Filter State (updated only on initial load, Search click, or Reset click)
   const [appliedFilters, setAppliedFilters] = useState<JobFilterState>(DEFAULT_FILTERS);
+  const [appliedJobIds, setAppliedJobIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!sdk || !user || user.role !== 'CANDIDATE') {
+      setAppliedJobIds(new Set());
+      return;
+    }
+    const candidateId = user.candidateId || user.id;
+    sdk.request<any[]>(`/applications?candidateId=${candidateId}`)
+      .then((apps) => {
+        if (Array.isArray(apps)) {
+          setAppliedJobIds(new Set(apps.map((a) => a.jobId).filter(Boolean)));
+        }
+      })
+      .catch(() => {});
+  }, [sdk, user]);
   const [sortBy, setSortBy] = useState<'relevance' | 'date' | 'salary'>('relevance');
 
   // Bookmark Saved & Candidate Profile State
@@ -481,6 +497,7 @@ function JobDirectoryContent() {
   // Filter & sort using ONLY committed appliedFilters
   const filteredJobs = useMemo(() => {
     return jobsList
+      .filter((job) => !appliedJobIds.has(job.id))
       .filter((job) => {
         // 1. Multi-Skills Matching
         const matchesSkills = (() => {
