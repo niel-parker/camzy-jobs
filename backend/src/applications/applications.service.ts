@@ -386,8 +386,15 @@ export class ApplicationsService {
     const category = app.job?.category || 'General';
 
     const cand = app.candidate as any;
-    const expArr = Array.isArray(cand?.experience) ? cand.experience : [];
-    const projArr = Array.isArray(cand?.projects) ? cand.projects : [];
+    const parseArr = (val: any): any[] => {
+      if (Array.isArray(val)) return val;
+      if (typeof val === 'string') {
+        try { const parsed = JSON.parse(val); return Array.isArray(parsed) ? parsed : []; } catch { return []; }
+      }
+      return [];
+    };
+    const expArr = parseArr(cand?.experience);
+    const projArr = parseArr(cand?.projects);
     const curCompany = expArr.find((e: any) => e.isCurrentJob || e.isCurrent)?.companyName || expArr[0]?.companyName || '';
 
     return {
@@ -413,7 +420,10 @@ export class ApplicationsService {
       candidateLocation: Array.isArray(cand?.preferredLocations) ? cand.preferredLocations.join(', ') : '',
       candidateExperienceYears: cand?.experienceYears ?? '',
       candidateExperience: expArr.map((e: any) => `${e.designation || ''} at ${e.companyName || ''}`.trim()).filter(Boolean).join('; '),
-      candidateProjects: projArr.map((p: any) => p.title || p.name || '').filter(Boolean).join('; '),
+      candidateProjects: projArr.map((p: any) => {
+        const t = p.projectTitle || p.title || p.name || '';
+        return t ? (p.client ? `${t} (${p.client})` : t) : '';
+      }).filter(Boolean).join('; '),
       candidateCurrentCompany: curCompany,
       candidateNoticePeriod: cand?.noticePeriod || '',
       coverLetter: app.coverLetter || '',
