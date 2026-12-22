@@ -221,30 +221,30 @@ export default function CreateJobPage() {
   const categories = functionalAreaTaxonomies.length > 0
     ? functionalAreaTaxonomies.map((t) => ({ value: t.name, label: t.name }))
     : [
-        { value: 'Engineering', label: 'Engineering & Software' },
-        { value: 'DevOps & Architecture', label: 'DevOps & Cloud Architecture' },
-        { value: 'Design & Creative', label: 'Design & UI/UX' },
-        { value: 'Artificial Intelligence', label: 'Artificial Intelligence & Data' },
-      ];
+      { value: 'Engineering', label: 'Engineering & Software' },
+      { value: 'DevOps & Architecture', label: 'DevOps & Cloud Architecture' },
+      { value: 'Design & Creative', label: 'Design & UI/UX' },
+      { value: 'Artificial Intelligence', label: 'Artificial Intelligence & Data' },
+    ];
 
   const employmentTypes = jobTypeTaxonomies.length > 0
     ? jobTypeTaxonomies.map((t) => ({ value: t.name, label: t.name }))
     : [
-        { value: 'Full-time', label: 'Full-time Permanent' },
-        { value: 'Part-time', label: 'Part-time Contract' },
-        { value: 'Contract', label: 'Independent Contract' },
-        { value: 'Internship', label: 'Graduate Internship' },
-      ];
+      { value: 'Full-time', label: 'Full-time Permanent' },
+      { value: 'Part-time', label: 'Part-time Contract' },
+      { value: 'Contract', label: 'Independent Contract' },
+      { value: 'Internship', label: 'Graduate Internship' },
+    ];
 
   const experienceLevels = careerLevelTaxonomies.length > 0
     ? careerLevelTaxonomies.map((t) => ({ value: t.name, label: t.name }))
     : [
-        { value: 'Entry', label: 'Entry Level (0-2 Yrs)' },
-        { value: 'Mid', label: 'Mid Level (2-5 Yrs)' },
-        { value: 'Senior', label: 'Senior Level (5-8 Yrs)' },
-        { value: 'Lead', label: 'Lead / Principal (8+ Yrs)' },
-        { value: 'Executive', label: 'Executive Director' },
-      ];
+      { value: 'Entry', label: 'Entry Level (0-2 Yrs)' },
+      { value: 'Mid', label: 'Mid Level (2-5 Yrs)' },
+      { value: 'Senior', label: 'Senior Level (5-8 Yrs)' },
+      { value: 'Lead', label: 'Lead / Principal (8+ Yrs)' },
+      { value: 'Executive', label: 'Executive Director' },
+    ];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -496,11 +496,10 @@ export default function CreateJobPage() {
                               setSelectedSkills([sk, ...selectedSkills.filter((s) => s !== sk)]);
                             }
                           }}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
-                            isPrimary
-                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40 shadow-2xs'
-                              : 'bg-slate-100 dark:bg-slate-800 theme-muted border-slate-200 dark:border-slate-700'
-                          }`}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${isPrimary
+                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40 shadow-2xs'
+                            : 'bg-slate-100 dark:bg-slate-800 theme-muted border-slate-200 dark:border-slate-700'
+                            }`}
                         >
                           {isPrimary ? `★ ${sk}` : sk}
                         </button>
@@ -509,32 +508,6 @@ export default function CreateJobPage() {
                   </div>
                 </div>
               )}
-            </div>
-
-            {/* Recruiter Contact Visibility Options */}
-            <div className="p-4 rounded-xl border theme-border theme-surface space-y-2">
-              <label className="text-xs font-bold theme-text block">Recruiter Contact Visibility (with Job Description)</label>
-              <div className="flex flex-wrap gap-6 text-xs theme-text">
-                <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
-                  <input
-                    type="checkbox"
-                    checked={showRecruiterPhone}
-                    onChange={(e) => setShowRecruiterPhone(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600"
-                  />
-                  <span>Show Recruiter&apos;s Contact</span>
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
-                  <input
-                    type="checkbox"
-                    checked={showRecruiterEmail}
-                    onChange={(e) => setShowRecruiterEmail(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600"
-                  />
-                  <span>Show Recruiter&apos;s Email</span>
-                </label>
-              </div>
-              <p className="text-[11px] theme-muted">Only logged-in candidates can view your selected contact details on the job page.</p>
             </div>
 
             {/* Perks & Benefits Selector */}
@@ -561,9 +534,8 @@ export default function CreateJobPage() {
             <div className="p-4 rounded-xl border theme-border theme-surface space-y-3">
               <label className="text-xs font-bold theme-text block">Application Apply Mode *</label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className={`p-3.5 rounded-xl border cursor-pointer flex items-start gap-3 transition-all ${
-                  formData.applyType === 'INTERNAL' ? 'border-indigo-600 bg-indigo-500/10' : 'theme-border'
-                }`}>
+                <label className={`p-3.5 rounded-xl border cursor-pointer flex items-start gap-3 transition-all ${formData.applyType === 'INTERNAL' ? 'border-indigo-600 bg-indigo-500/10' : 'theme-border'
+                  }`}>
                   <input
                     type="radio"
                     name="applyType"
@@ -579,9 +551,8 @@ export default function CreateJobPage() {
                   </div>
                 </label>
 
-                <label className={`p-3.5 rounded-xl border cursor-pointer flex items-start gap-3 transition-all ${
-                  formData.applyType === 'EXTERNAL' ? 'border-indigo-600 bg-indigo-500/10' : 'theme-border'
-                }`}>
+                <label className={`p-3.5 rounded-xl border cursor-pointer flex items-start gap-3 transition-all ${formData.applyType === 'EXTERNAL' ? 'border-indigo-600 bg-indigo-500/10' : 'theme-border'
+                  }`}>
                   <input
                     type="radio"
                     name="applyType"
@@ -648,8 +619,21 @@ export default function CreateJobPage() {
                     placeholder="e.g. 15,00,000"
                     value={formData.salaryMax}
                     onChangeValue={(cleanVal) => setFormData({ ...formData, salaryMax: cleanVal })}
-                    className="w-full px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs theme-text outline-none focus:border-indigo-500"
+                    className={`w-full px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border text-xs theme-text outline-none ${
+                      Number(String(formData.salaryMin || '').replace(/,/g, '')) > 0 &&
+                      Number(String(formData.salaryMax || '').replace(/,/g, '')) > 0 &&
+                      Number(String(formData.salaryMax || '').replace(/,/g, '')) < Number(String(formData.salaryMin || '').replace(/,/g, ''))
+                        ? 'border-rose-500 focus:border-rose-500'
+                        : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500'
+                    }`}
                   />
+                  {Number(String(formData.salaryMin || '').replace(/,/g, '')) > 0 &&
+                    Number(String(formData.salaryMax || '').replace(/,/g, '')) > 0 &&
+                    Number(String(formData.salaryMax || '').replace(/,/g, '')) < Number(String(formData.salaryMin || '').replace(/,/g, '')) && (
+                      <p className="text-[11px] font-bold text-rose-500 mt-1">
+                        Max salary cannot be less than min salary.
+                      </p>
+                    )}
                 </div>
               </div>
             </div>
@@ -734,9 +718,8 @@ export default function CreateJobPage() {
                       />
                       <label
                         htmlFor="isFeatured"
-                        className={`text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5 ${
-                          disabledFeatured ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
-                        }`}
+                        className={`text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5 ${disabledFeatured ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                          }`}
                       >
                         <Sparkles className="w-4 h-4 text-amber-500" /> Promote Job as Featured Listing
                       </label>
@@ -764,6 +747,32 @@ export default function CreateJobPage() {
                 </div>
               );
             })()}
+
+            {/* Recruiter Contact Visibility Options */}
+            <div className="p-4 rounded-xl border theme-border theme-surface space-y-2">
+              <label className="text-xs font-bold theme-text block">Recruiter Contact Visibility (with Job Description)</label>
+              <div className="flex flex-wrap gap-6 text-xs theme-text">
+                <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={showRecruiterPhone}
+                    onChange={(e) => setShowRecruiterPhone(e.target.checked)}
+                    className="rounded border-slate-300 text-indigo-600"
+                  />
+                  <span>Show Recruiter&apos;s Contact</span>
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={showRecruiterEmail}
+                    onChange={(e) => setShowRecruiterEmail(e.target.checked)}
+                    className="rounded border-slate-300 text-indigo-600"
+                  />
+                  <span>Show Recruiter&apos;s Email</span>
+                </label>
+              </div>
+              <p className="text-[11px] theme-muted">Only logged-in candidates can view your selected contact details on the job page.</p>
+            </div>
 
             {/* Submit */}
             <button
