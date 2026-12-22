@@ -69,6 +69,12 @@ export class User {
   @Column({ type: 'varchar', length: 36, nullable: true })
   internalRoleId?: string | null;
 
+  @Column({ type: 'boolean', default: true })
+  otpEmailEnabled: boolean;
+
+  @Column({ type: 'boolean', default: false })
+  otpSmsEnabled: boolean;
+
   @OneToOne(() => Candidate, (candidate) => candidate.user)
   candidate: Candidate;
 

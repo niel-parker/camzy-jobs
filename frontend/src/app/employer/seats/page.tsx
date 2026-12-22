@@ -90,6 +90,8 @@ export default function RecruiterSeatsPage() {
           phone: invitePhone || undefined,
           role: inviteRole,
           tenantId: effectiveTenantId,
+          otpEmailEnabled,
+          otpSmsEnabled,
         }),
       });
 
@@ -341,90 +343,43 @@ export default function RecruiterSeatsPage() {
                   />
                 </div>
 
+                <div>
+                  <label className="text-xs font-bold theme-text block mb-1.5">Login OTP Channels</label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <label className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer text-xs font-bold transition-all ${
+                      otpEmailEnabled ? 'border-indigo-500/50 bg-indigo-500/5 theme-text' : 'theme-border theme-muted'
+                    }`}>
+                      <input
+                        type="checkbox"
+                        checked={otpEmailEnabled}
+                        onChange={(e) => setOtpEmailEnabled(e.target.checked)}
+                        className="rounded border-slate-300 text-indigo-600"
+                      />
+                      <span>Email OTP</span>
+                    </label>
+                    <label className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer text-xs font-bold transition-all ${
+                      otpSmsEnabled ? 'border-indigo-500/50 bg-indigo-500/5 theme-text' : 'theme-border theme-muted'
+                    }`}>
+                      <input
+                        type="checkbox"
+                        checked={otpSmsEnabled}
+                        onChange={(e) => setOtpSmsEnabled(e.target.checked)}
+                        className="rounded border-slate-300 text-indigo-600"
+                      />
+                      <span>Mobile (SMS)</span>
+                    </label>
+                  </div>
+                </div>
+
                 <button
                   type="submit"
-                  disabled={isSubmitting || usedSeats >= maxSeats}
+                  disabled={isSubmitting || usedSeats >= maxSeats || (!otpEmailEnabled && !otpSmsEnabled)}
                   className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md transition-all flex items-center justify-center space-x-1 cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Mail className="h-4 w-4 mr-1" />}
                   <span>{usedSeats >= maxSeats ? 'Seat Limit Reached' : 'Send Seat Invitation'}</span>
                 </button>
               </form>
-            </div>
-
-            {/* Separate Enterprise Card: Team Login OTP Channels */}
-            <div className="mt-6 p-6 rounded-2xl border theme-border theme-surface space-y-4 shadow-sm">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="text-base font-black theme-text flex items-center gap-2">
-                    <ShieldCheck className="h-5 w-5 text-indigo-500" />
-                    <span>Team Login OTP Channels</span>
-                  </h3>
-                  <p className="text-xs theme-muted mt-1">
-                    Configure which verification channels your team members can use during 2FA login.
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
-                  otpEmailEnabled
-                    ? 'border-indigo-500/50 bg-indigo-500/5'
-                    : 'theme-border bg-slate-50/50 dark:bg-slate-900/40'
-                }`}>
-                  <input
-                    type="checkbox"
-                    checked={otpEmailEnabled}
-                    onChange={(e) => setOtpEmailEnabled(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600"
-                  />
-                  <div>
-                    <div className="text-xs font-bold theme-text">Email OTP</div>
-                    <div className="text-[11px] theme-muted">Send code to work email</div>
-                  </div>
-                </label>
-
-                <label className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
-                  otpSmsEnabled
-                    ? 'border-indigo-500/50 bg-indigo-500/5'
-                    : 'theme-border bg-slate-50/50 dark:bg-slate-900/40'
-                }`}>
-                  <input
-                    type="checkbox"
-                    checked={otpSmsEnabled}
-                    onChange={(e) => setOtpSmsEnabled(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600"
-                  />
-                  <div>
-                    <div className="text-xs font-bold theme-text">Mobile (SMS) OTP</div>
-                    <div className="text-[11px] theme-muted">Send code to mobile</div>
-                  </div>
-                </label>
-              </div>
-
-              <button
-                type="button"
-                disabled={savingOtp || (!otpEmailEnabled && !otpSmsEnabled)}
-                onClick={async () => {
-                  setSavingOtp(true);
-                  setOtpFeedback(null);
-                  try {
-                    await sdk.request('/tenants/seats/otp-settings', {
-                      method: 'PATCH',
-                      body: JSON.stringify({ otpEmailEnabled, otpSmsEnabled, tenantId: effectiveTenantId }),
-                    });
-                    setOtpFeedback('OTP channel settings saved.');
-                  } catch {
-                    setOtpFeedback('Failed to save OTP settings.');
-                  } finally {
-                    setSavingOtp(false);
-                  }
-                }}
-                className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-indigo-600 hover:opacity-90 text-white font-bold text-xs shadow-sm transition-all cursor-pointer disabled:opacity-50"
-              >
-                {savingOtp ? 'Saving...' : 'Save OTP Channel Settings'}
-              </button>
-              {otpFeedback && <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{otpFeedback}</p>}
             </div>
             </>
             ) : (

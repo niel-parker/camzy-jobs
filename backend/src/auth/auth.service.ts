@@ -300,10 +300,12 @@ export class AuthService {
     return { emailDispatched, smsDispatched };
   }
 
-  private getActiveEmployerOtpChannels(tenant?: Tenant | null) {
+  private getActiveEmployerOtpChannels(tenant?: Tenant | null, user?: User | null) {
     const cfg = this.appConfigService.getAppConfig();
-    const emailChannelEnabled = (cfg.employerOtpEmailEnabled !== false) && (tenant ? tenant.otpEmailEnabled !== false : true);
-    const smsChannelEnabled = (cfg.employerOtpSmsEnabled !== false) && (tenant ? tenant.otpSmsEnabled === true : true);
+    const userEmailAllowed = user?.otpEmailEnabled !== undefined && user?.otpEmailEnabled !== null ? user.otpEmailEnabled : true;
+    const userSmsAllowed = user?.otpSmsEnabled !== undefined && user?.otpSmsEnabled !== null ? user.otpSmsEnabled : false;
+    const emailChannelEnabled = (cfg.employerOtpEmailEnabled !== false) && (tenant ? tenant.otpEmailEnabled !== false : true) && userEmailAllowed;
+    const smsChannelEnabled = (cfg.employerOtpSmsEnabled !== false) && ((tenant ? tenant.otpSmsEnabled === true : false) || userSmsAllowed);
     const availableChannels: Array<'EMAIL' | 'SMS'> = [];
     if (emailChannelEnabled) availableChannels.push('EMAIL');
     if (smsChannelEnabled) availableChannels.push('SMS');
@@ -353,7 +355,7 @@ export class AuthService {
     const challengeToken = crypto.randomUUID();
     const expiresAt = Date.now() + 5 * 60 * 1000; // 5 minutes
     const tenant = user.tenantId ? await this.tenantRepo.findOne({ where: { id: user.tenantId } }) : null;
-    const { emailChannelEnabled, smsChannelEnabled, availableChannels } = this.getActiveEmployerOtpChannels(tenant);
+    const { emailChannelEnabled, smsChannelEnabled, availableChannels } = this.getActiveEmployerOtpChannels(tenant, user);
     const hasEmail = Boolean(user.email && user.email.includes('@') && !user.email.endsWith('@phoneuser.com'));
     const hasPhone = Boolean(user.phoneNumber && this.smsService.normalizeMobileNumber(user.phoneNumber).length >= 10);
 

@@ -73,6 +73,8 @@ export class SeatsController {
       role: u.role,
       status: 'ACTIVE',
       invitedAt: u.createdAt ? u.createdAt.toISOString() : new Date().toISOString(),
+      otpEmailEnabled: u.otpEmailEnabled ?? true,
+      otpSmsEnabled: u.otpSmsEnabled ?? false,
     }));
 
     return {
@@ -113,7 +115,7 @@ export class SeatsController {
   @ApiResponse({ status: 201, description: 'Recruiter invitation dispatched' })
   @ApiResponse({ status: 403, description: 'Recruiter seat limit reached for company plan' })
   async inviteMember(
-    @Body() body: { email: string; firstName: string; lastName: string; password?: string; phone?: string; role?: UserRole; tenantId?: string },
+    @Body() body: { email: string; firstName: string; lastName: string; password?: string; phone?: string; role?: UserRole; tenantId?: string; otpEmailEnabled?: boolean; otpSmsEnabled?: boolean },
     @Req() req: any,
   ) {
     const authUser = await this.requireAuthUser(req);
@@ -138,11 +140,16 @@ export class SeatsController {
       );
     }
 
+    const otpEmail = body.otpEmailEnabled !== undefined ? Boolean(body.otpEmailEnabled) : true;
+    const otpSms = body.otpSmsEnabled !== undefined ? Boolean(body.otpSmsEnabled) : false;
+
     // Check if user already exists
     let existing = await this.userRepo.findOne({ where: { email: body.email } });
     if (existing) {
       existing.tenantId = tenant.id;
       existing.role = body.role || UserRole.RECRUITER;
+      existing.otpEmailEnabled = otpEmail;
+      existing.otpSmsEnabled = otpSms;
       if (body.phone && body.phone.trim()) existing.phoneNumber = body.phone.trim();
       if (body.password && body.password.trim()) existing.passwordHash = bcrypt.hashSync(body.password.trim(), 10);
       await this.userRepo.save(existing);
@@ -156,6 +163,8 @@ export class SeatsController {
           phoneNumber: body.phone?.trim() || undefined,
           role: body.role || UserRole.RECRUITER,
           tenantId: tenant.id,
+          otpEmailEnabled: otpEmail,
+          otpSmsEnabled: otpSms,
           passwordHash: bcrypt.hashSync(rawPassword, 10),
           isEmailVerified: true,
         }),
