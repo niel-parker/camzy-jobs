@@ -154,6 +154,7 @@ export default function CandidateProfilePage() {
   // Real Avatar Upload State
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [avatarUploadError, setAvatarUploadError] = useState<string | null>(null);
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
 
   // Multi-Entry Section Arrays (Clean - populated from database)
   const [experienceList, setExperienceList] = useState<ExperienceItem[]>([]);
@@ -699,25 +700,30 @@ export default function CandidateProfilePage() {
     if (!file) return;
     setIsUploadingAvatar(true);
     setAvatarUploadError(null);
+    const localPreview = URL.createObjectURL(file);
+    setAvatarPreviewUrl(localPreview);
     try {
       const res = await sdk.uploadAvatar(file);
-      const fullUrl = resolveMediaUrl(res.url || res.fullUrl);
-      setUserForm((prev) => ({ ...prev, avatarUrl: fullUrl }));
+      const rawUrl = resolveMediaUrl(res.url || res.fullUrl);
+      const bustedUrl = rawUrl ? `${rawUrl}${rawUrl.includes('?') ? '&' : '?'}v=${Date.now()}` : rawUrl;
+      setUserForm((prev) => ({ ...prev, avatarUrl: bustedUrl }));
       if (setUser && user) {
-        setUser({ ...user, avatarUrl: fullUrl });
+        setUser({ ...user, avatarUrl: bustedUrl });
       }
-      // Immediately persist avatarUrl to candidate profile in database
+      // Immediately persist clean avatarUrl to candidate profile in database
       const candidateId = user?.candidateId || user?.id;
       if (candidateId) {
         await sdk.request(`/candidates/${candidateId}`, {
           method: 'PUT',
-          body: JSON.stringify({ avatarUrl: fullUrl }),
+          body: JSON.stringify({ avatarUrl: rawUrl }),
         });
       }
+      setAvatarPreviewUrl(null);
       setIsSaved(true);
       setTimeout(() => setIsSaved(false), 3000);
     } catch (err: any) {
       console.error('Failed to upload avatar:', err);
+      setAvatarPreviewUrl(null);
       setAvatarUploadError(err.message || 'Failed to upload profile picture.');
     } finally {
       setIsUploadingAvatar(false);
@@ -1345,9 +1351,9 @@ export default function CandidateProfilePage() {
               <div className="flex flex-col sm:flex-row sm:items-start gap-5">
                 {/* Avatar */}
                 <div className="relative group shrink-0">
-                  {userForm.avatarUrl || user?.avatarUrl ? (
+                  {avatarPreviewUrl || userForm.avatarUrl || user?.avatarUrl ? (
                     <img
-                      src={userForm.avatarUrl || user?.avatarUrl}
+                      src={avatarPreviewUrl || userForm.avatarUrl || user?.avatarUrl}
                       alt="Profile Avatar"
                       className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl object-cover border-2 border-indigo-500/30 shadow-lg ring-4 ring-indigo-500/10"
                     />
@@ -2725,9 +2731,9 @@ export default function CandidateProfilePage() {
 
                 <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 pt-1">
                   <div className="relative">
-                    {userForm.avatarUrl ? (
+                    {avatarPreviewUrl || userForm.avatarUrl ? (
                       <img
-                        src={userForm.avatarUrl}
+                        src={avatarPreviewUrl || userForm.avatarUrl}
                         alt="Preview"
                         className="w-16 h-16 rounded-2xl object-cover border-2 border-indigo-500 shadow-sm"
                       />
