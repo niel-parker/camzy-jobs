@@ -495,6 +495,59 @@ function EmployerKanbanContent() {
               </select>
             </div>
 
+            {selectedJobFilter !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const headers = [
+                    'Name',
+                    'Designation',
+                    'Email',
+                    'Mobile',
+                    'Address',
+                    'Current CTC',
+                    'Expected CTC',
+                    'Skills',
+                    'Location',
+                    'Year of Exp',
+                    'Experience',
+                    'Project',
+                    'Current Company',
+                    'Notice Period',
+                  ];
+                  const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+                  const rows = filteredCandidates.map((c: any) => [
+                    c.candidateName || '',
+                    c.candidateDesignation || c.candidateHeadline || '',
+                    c.candidateEmail || '',
+                    c.candidatePhone || '',
+                    c.candidateAddress || '',
+                    c.candidateCurrentSalary || c.answersJson?.currentCtc || '',
+                    c.candidateExpectedSalary || c.answersJson?.expectedCtc || '',
+                    c.candidateSkills || '',
+                    c.candidateLocation || '',
+                    c.candidateExperienceYears ?? '',
+                    c.candidateExperience || '',
+                    c.candidateProjects || '',
+                    c.candidateCurrentCompany || '',
+                    c.candidateNoticePeriod || '',
+                  ].map(esc).join(','));
+                  const csvContent = '\uFEFF' + [headers.map(esc).join(','), ...rows].join('\n');
+                  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  const jobName = (activeJob?.title || 'Job').replace(/[^a-zA-Z0-9_-]+/g, '_');
+                  a.href = url;
+                  a.download = `${jobName}_Candidates.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                <span>Export Excel ({filteredCandidates.length})</span>
+              </button>
+            )}
+
             {/* Sort Dropdown */}
             <select
               value={sortBy}

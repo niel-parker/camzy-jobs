@@ -385,6 +385,11 @@ export class ApplicationsService {
     const employmentType = app.job?.employmentType || 'Full-time';
     const category = app.job?.category || 'General';
 
+    const cand = app.candidate as any;
+    const expArr = Array.isArray(cand?.experience) ? cand.experience : [];
+    const projArr = Array.isArray(cand?.projects) ? cand.projects : [];
+    const curCompany = expArr.find((e: any) => e.isCurrentJob || e.isCurrent)?.companyName || expArr[0]?.companyName || '';
+
     return {
       id: app.id,
       jobId: app.jobId,
@@ -399,14 +404,25 @@ export class ApplicationsService {
       candidateName,
       candidateEmail,
       candidatePhone,
-      candidateHeadline: app.candidate?.headline || 'Candidate',
+      candidateHeadline: cand?.headline || 'Candidate',
+      candidateDesignation: cand?.currentTitle || cand?.headline || '',
+      candidateAddress: cand?.address || cand?.city || '',
+      candidateCurrentSalary: cand?.currentSalary ?? '',
+      candidateExpectedSalary: cand?.expectedSalary ?? '',
+      candidateSkills: Array.isArray(cand?.skills) ? cand.skills.join(', ') : '',
+      candidateLocation: Array.isArray(cand?.preferredLocations) ? cand.preferredLocations.join(', ') : '',
+      candidateExperienceYears: cand?.experienceYears ?? '',
+      candidateExperience: expArr.map((e: any) => `${e.designation || ''} at ${e.companyName || ''}`.trim()).filter(Boolean).join('; '),
+      candidateProjects: projArr.map((p: any) => p.title || p.name || '').filter(Boolean).join('; '),
+      candidateCurrentCompany: curCompany,
+      candidateNoticePeriod: cand?.noticePeriod || '',
       coverLetter: app.coverLetter || '',
       resumeUrlSnapshot: app.resumeUrlSnapshot || '',
       answersJson: app.answersJson || {},
       stage: app.stage || ApplicationStage.APPLIED,
       rating: app.rating || 0,
       createdAt: app.createdAt ? app.createdAt.toISOString() : new Date().toISOString(),
-    };
+    } as any;
   }
 
   async recordExternalClick(data: {
