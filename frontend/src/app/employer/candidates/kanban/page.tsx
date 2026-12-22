@@ -920,8 +920,8 @@ function EmployerKanbanContent() {
                             </p>
                           )}
 
-                          <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800/80">
-                            <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                            <div className="flex items-center gap-2 whitespace-nowrap">
                               {c.candidateId ? (
                                 <a
                                   href={`/employer/candidates/${c.candidateId}`}
@@ -952,12 +952,12 @@ function EmployerKanbanContent() {
                               </button>
                             </div>
 
-                            <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-1 min-w-0 max-w-full">
                               {c.stage !== 'REJECTED' && (
                                 <button
                                   type="button"
                                   onClick={() => moveStage(c.id, 'REJECTED')}
-                                  className="p-1 rounded-md text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 transition-colors"
+                                  className="p-1 rounded-md text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 transition-colors shrink-0"
                                   title="Reject Candidate"
                                 >
                                   <UserX className="w-3.5 h-3.5" />
@@ -966,7 +966,7 @@ function EmployerKanbanContent() {
                               <select
                                 value={c.stage}
                                 onChange={(e) => moveStage(c.id, e.target.value)}
-                                className={`text-[10px] rounded px-1.5 py-0.5 outline-none cursor-pointer font-bold border transition-colors max-w-[110px] truncate ${
+                                className={`text-[10px] rounded px-1.5 py-0.5 outline-none cursor-pointer font-bold border transition-colors max-w-[110px] min-w-0 truncate ${
                                   c.stage === 'REJECTED'
                                     ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400'
                                     : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
