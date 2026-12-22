@@ -300,6 +300,23 @@ export default function LoginPage() {
               </form>
             ) : (
               <form onSubmit={handleVerifyOtp} className="space-y-4">
+                <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-100/80 dark:bg-slate-800/60 border theme-border text-xs">
+                  <span className="theme-muted truncate">
+                    Code sent to <strong className="theme-text">{identifier}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOtpSent(false);
+                      setOtpCode('');
+                      setError(null);
+                      setSuccessMsg(null);
+                    }}
+                    className="text-indigo-600 dark:text-indigo-400 hover:underline font-bold shrink-0 cursor-pointer"
+                  >
+                    &larr; Back / Edit
+                  </button>
+                </div>
                 {/* <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-indigo-700 dark:text-indigo-300">
                   OTP sent to <strong>{identifier}</strong>.{' '}
                   {identifier.includes('@') ? 'Check your email inbox!' : 'Check your mobile SMS messages!'}
