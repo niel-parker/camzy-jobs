@@ -1131,6 +1131,28 @@ export class AuthService {
     return dto;
   }
 
+  private async findUsersByIdentifier(clean: string): Promise<{ candidateUser: User | null; nonCandidateUser: User | null }> {
+    const isEmail = clean.includes('@');
+    const digitsOnly = clean.replace(/[^0-9]/g, '');
+    let matches: User[] = [];
+    if (isEmail) {
+      matches = await this.userRepo.find({ where: { email: clean }, relations: { tenant: true } });
+    } else if (digitsOnly.length >= 10) {
+      const last10 = digitsOnly.slice(-10);
+      matches = await this.userRepo
+        .createQueryBuilder('u')
+        .leftJoinAndSelect('u.tenant', 'tenant')
+        .where('u.phoneNumber = :exact OR REPLACE(REPLACE(REPLACE(COALESCE(u.phoneNumber, \'\'), \'+\', \'\'), \' \', \'\'), \'-\', \'\') LIKE :suffix', {
+          exact: clean,
+          suffix: `%${last10}`,
+        })
+        .getMany();
+    }
+    const candidateUser = matches.find((u) => u.role === UserRole.CANDIDATE) || null;
+    const nonCandidateUser = matches.find((u) => u.role !== UserRole.CANDIDATE) || null;
+    return { candidateUser, nonCandidateUser };
+  }
+
   async requestOtp(identifier: string) {
     if (!identifier) {
       throw new BadRequestException('Email address or phone number is required.');
@@ -1143,6 +1165,11 @@ export class AuthService {
 
     if (!isEmail && normalizedPhone.length < 10) {
       throw new BadRequestException('Please enter a valid 10-digit mobile number or email address.');
+    }
+
+    const { candidateUser, nonCandidateUser } = await this.findUsersByIdentifier(clean);
+    if (!candidateUser && nonCandidateUser) {
+      throw new ForbiddenException('This email/mobile is registered as an Employer/Admin. Please use the Employer login portal.');
     }
 
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
@@ -1224,13 +1251,11 @@ export class AuthService {
     }
 
     if (!user) {
-      user = await this.userRepo.findOne({
-        where: clean.includes('@') ? { email: clean } : { phoneNumber: clean },
-        relations: { tenant: true },
-      });
-      if (!user && !clean.includes('@') && digitsOnly.length >= 10) {
-        const allUsers = await this.userRepo.find({ relations: { tenant: true } });
-        user = allUsers.find((u) => u.phoneNumber && u.phoneNumber.replace(/[^0-9]/g, '').endsWith(digitsOnly.slice(-10))) || null;
+      const { candidateUser, nonCandidateUser } = await this.findUsersByIdentifier(clean);
+      if (candidateUser) {
+        user = candidateUser;
+      } else if (nonCandidateUser) {
+        throw new ForbiddenException('This account is registered as an Employer/Admin. Please use the Employer login portal.');
       }
     }
 
